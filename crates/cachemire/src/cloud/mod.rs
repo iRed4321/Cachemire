@@ -1,6 +1,6 @@
 //! The title bar's cloud account (AWS): its pill signs in, then lists the local profiles
 //! (with their account's settings) to pick one or sign out, and the picked profile's
-//! ElastiCache connections show in the connection dropdown (see `cachemire_core::aws`).
+//! ElastiCache connections and EKS clusters show in the connection dropdown (see `cachemire_core::aws`).
 
 use crate::error::Localize;
 use rustc_hash::FxHashSet;
@@ -15,6 +15,8 @@ use crate::app::App;
 use crate::t;
 use crate::{AwsAccount, AwsChip, AwsProfileRow, MainWindow};
 use cachemire_core::aws;
+use cachemire_core::aws::AwsError;
+use cachemire_core::error::Error;
 use cachemire_core::settings::{CloudScope, PinnedCloud};
 
 pub mod settings;
@@ -32,6 +34,8 @@ pub struct Cloud {
     resume: Option<Resume>,
     // what the list's filter box last held, to list again after a pin
     filter: String,
+    // the EKS clusters of the profile listed
+    eks_clusters: Vec<String>,
 }
 
 impl Cloud {
@@ -44,6 +48,11 @@ impl Cloud {
     /// The profile whose connections are listed ("" for none).
     pub fn profile(&self) -> &str {
         &self.profile
+    }
+
+    /// The EKS clusters of the profile listed.
+    pub fn eks_clusters(&self) -> &[String] {
+        &self.eks_clusters
     }
 }
 
@@ -121,13 +130,16 @@ pub(crate) fn bring_to_front(window: &MainWindow) {
     });
 }
 
-/// The page the browser shows once an AWS sign-in there is over.
+/// The page the browser shows once an AWS sign-in there is over, also kept for the sign-ins
+/// a connection makes (an EKS cluster's).
 fn sign_in_page() -> aws::SignInPage {
-    aws::SignInPage {
+    let page = aws::SignInPage {
         title: "Cachemire".to_string(),
         signed_in: t!("You're signed in to AWS. You can close this tab and go back to Cachemire.").into_owned(),
         refused: t!("The AWS sign-in didn't go through. You can close this tab and try again from Cachemire.").into_owned(),
-    }
+    };
+    aws::set_sign_in_page(page.clone());
+    page
 }
 
 /// The account profile `name` signs in to: the one it lists now or last listed, else the one
@@ -322,12 +334,14 @@ fn clear_connections(app: &App, window: &MainWindow) {
         crate::connections::disconnect(app, window);
     }
     app.state.connections.lock().set_cloud_connections("", "", Vec::new());
+    app.cloud.borrow_mut().eks_clusters.clear();
     window.global::<AwsAccount>().set_account_known(false);
     crate::connections::refresh(app, window);
 }
 
 pub fn init(app: &Rc<App>, window: &MainWindow) {
     window.global::<AwsAccount>().set_available(aws::aws_dir().is_some());
+    sign_in_page();
 
     window.global::<AwsAccount>().on_list_requested({
         let app = app.clone();
@@ -478,7 +492,16 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
 
             let page = sign_in_page();
             let profile = name.clone();
-            let listed = async move { aws::redis_connections(&profile, &page).await };
+            // the EKS clusters after the endpoints, so a sign-in in the browser happens once
+            let listed = async move {
+                let endpoints = aws::redis_connections(&profile, &page).await;
+                let signed_in = match &endpoints {
+                    Ok(_) => true,
+                    Err(error) => matches!(error, Error::Cloud(AwsError::Service { .. })),
+                };
+                let clusters = if signed_in { Some(aws::eks::clusters(&profile).await) } else { None };
+                (endpoints, clusters)
+            };
             crate::app::spawn(&app.rt, listed, move |app, window, result| {
                 if app.cloud.borrow().generation != generation {
                     return;
@@ -486,7 +509,37 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
                 let state = &app.state;
                 window.global::<AwsAccount>().set_busy(false);
                 bring_to_front(window);
-                match result.flatten() {
+                let (endpoints, clusters) = match result {
+                    Ok(listed) => listed,
+                    Err(error) => (Err(error), None),
+                };
+                let clusters = match clusters {
+                    Some(Ok(listing)) => Some(listing),
+                    Some(Err(error)) => {
+                        tracing::info!("listing the EKS clusters failed: {error}");
+                        None
+                    }
+                    None => None,
+                };
+                // the endpoints refused but the clusters listed: only the clusters show
+                let endpoints = match (endpoints, &clusters) {
+                    (Err(error), Some(listing)) => {
+                        tracing::warn!("listing the ElastiCache endpoints failed: {error}");
+                        let text = t!("The ElastiCache endpoints couldn't be listed: %{error}", error = error.localized());
+                        crate::toast::show(window, &text);
+                        let mut cloud = app.cloud.borrow_mut();
+                        cloud.eks_clusters = listing.clusters.clone();
+                        cloud.resume = None;
+                        drop(cloud);
+                        state.connections.lock().set_cloud_connections(&listing.account, &listing.region, Vec::new());
+                        window.global::<AwsAccount>().set_account_known(true);
+                        crate::connections::refresh(app, window);
+                        return;
+                    }
+                    (endpoints, _) => endpoints,
+                };
+                app.cloud.borrow_mut().eks_clusters = clusters.map(|listing| listing.clusters).unwrap_or_default();
+                match endpoints {
                     Ok(aws::Listing { account, region, mut items, servers }) => {
                         tracing::info!(%account, %region, endpoints = items.len(), "listed the cloud connections");
                         // a complete listing: counts the endpoints with settings that it lacks

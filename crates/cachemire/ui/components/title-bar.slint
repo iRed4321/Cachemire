@@ -2,9 +2,11 @@ import { Theme } from "theme.slint";
 import { ConnectionStatus, SettingsCategory, ProfileTint } from "types.slint";
 import { IconCloud, IconDot, IconSpinner, IconChevron, IconMinimize, IconMaximize, IconClose, IconCopy, IconSettings, IconLock, IconUnlinked, IconMore, IconRefresh, IconPencil } from "icons.slint";
 import { ConnectionState, AwsAccount, Preferences, ConnectionView } from "../globals.slint";
-import { Hint } from "widgets.slint";
+import { Hint, KeyActivation, FocusRing } from "widgets.slint";
 
 component WinControlButton inherits Rectangle {
+    // its name for screen readers
+    in property <string> label;
     in property <bool> danger: false;
     // exposed so the glyph passed in as a child can react to the hover
     out property <bool> hovered: area.has-hover;
@@ -19,7 +21,16 @@ component WinControlButton inherits Rectangle {
         @children
     }
 
-    area := TouchArea { }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
 }
 
 // A press-and-drag handle: `drag-started` fires once the pointer moves a few pixels
@@ -90,6 +101,8 @@ component SshBadge inherits Rectangle {
 
 // A square button beside the connection pill, in its shape.
 component BarButton inherits Rectangle {
+    // its name for screen readers
+    in property <string> label;
     in property <color> bar-background;
     in property <length> hairline: 1px;
     out property <bool> hovered: area.has-hover;
@@ -98,7 +111,16 @@ component BarButton inherits Rectangle {
     background: bar-background;
     border-width: hairline;
     border-color: Theme.env-border;
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     @children
 }
 
@@ -200,6 +222,7 @@ export component TitleBar inherits Rectangle {
 
     // the settings icon, just left of the connection pill, in the same pill shape
     settings-button := BarButton {
+        label: @tr("Settings");
         x: snap(pill.x - self.width - Theme.px(6px));
         y: snap((parent.height - self.height) / 2);
         width: pill.height;
@@ -229,6 +252,9 @@ export component TitleBar inherits Rectangle {
         border-radius: Theme.radius-md;
         background: main-area.has-hover ? Theme.bg-hover : transparent;
         main-area := TouchArea {
+            accessible-role: button;
+            accessible-label: !root.aws-connected ? @tr("Sign in to AWS") : (root.aws-profile == "" ? @tr("Select Profile") : root.aws-profile);
+            accessible-action-default => { main-area.clicked(); }
             mouse-cursor: pointer;
             clicked => {
                 if root.aws-connected {
@@ -237,6 +263,10 @@ export component TitleBar inherits Rectangle {
                     root.aws-clicked();
                 }
             }
+            main-area-keys := KeyActivation {
+                activated => { main-area.clicked(); }
+            }
+            FocusRing { shown: main-area-keys.has-focus; }
         }
         main-row := HorizontalLayout {
             x: Theme.px(11px);
@@ -288,8 +318,16 @@ export component TitleBar inherits Rectangle {
         clip: true;
 
         pill-area := TouchArea {
+            accessible-role: button;
+            accessible-label: root.view.name != "" ? root.view.name : @tr("No connection");
+            accessible-description: root.view.address;
+            accessible-action-default => { pill-area.clicked(); }
             mouse-cursor: pointer;
             clicked => { root.bar-clicked(); }
+            pill-area-keys := KeyActivation {
+                activated => { pill-area.clicked(); }
+            }
+            FocusRing { shown: pill-area-keys.has-focus; }
         }
 
         HorizontalLayout {
@@ -322,6 +360,7 @@ export component TitleBar inherits Rectangle {
                     : root.lost ? root.view.status-detail
                     : root.named ? root.view.address
                     : @tr("No connection");
+                accessible-live-region: polite;
                 color: root.lost && root.named ? Theme.text-primary : Theme.text-secondary;
                 font-size: Theme.pt(12.5px);
                 font-italic: root.connecting;
@@ -340,8 +379,15 @@ export component TitleBar inherits Rectangle {
                 border-color: Theme.text-tertiary;
                 background: reconnect-area.has-hover ? Theme.bg-hover-elevated : transparent;
                 reconnect-area := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Reconnect");
+                    accessible-action-default => { reconnect-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { ConnectionState.reconnect-requested(); }
+                    reconnect-area-keys := KeyActivation {
+                        activated => { reconnect-area.clicked(); }
+                    }
+                    FocusRing { shown: reconnect-area-keys.has-focus; }
                 }
                 reconnect-label := Text {
                     text: @tr("Reconnect");
@@ -363,6 +409,7 @@ export component TitleBar inherits Rectangle {
 
     // the "more" button, just right of the connection pill: copy, reconnect, edit, disconnect
     more-button := BarButton {
+        label: @tr("More");
         visible: root.named;
         x: snap(pill.x + pill.width + Theme.px(6px));
         y: snap((parent.height - self.height) / 2);
@@ -387,6 +434,7 @@ export component TitleBar inherits Rectangle {
 
         HorizontalLayout {
             info-btn := WinControlButton {
+                label: @tr("About");
                 clicked => { Preferences.show(SettingsCategory.about); }
                 Text {
                     text: "i";
@@ -397,14 +445,17 @@ export component TitleBar inherits Rectangle {
                 }
             }
             WinControlButton {
+                label: @tr("Minimize");
                 clicked => { minimize-requested(); }
                 IconMinimize { size: Theme.icon-sm; }
             }
             WinControlButton {
+                label: is-maximized ? @tr("Restore") : @tr("Maximize");
                 clicked => { maximize-toggle-requested(); }
                 IconMaximize { restore: is-maximized; size: Theme.icon-sm; }
             }
             close-btn := WinControlButton {
+                label: @tr("Close");
                 danger: true;
                 clicked => { close-requested(); }
                 // white on the red hover background, like the native caption button
@@ -511,7 +562,16 @@ component MenuEntry inherits Rectangle {
     border-radius: Theme.radius-sm;
     // opaque at rest: a hover change only redraws the row, which then covers its own area
     background: area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated;
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     HorizontalLayout {
         padding-left: Theme.px(8px);
         padding-right: Theme.px(12px);

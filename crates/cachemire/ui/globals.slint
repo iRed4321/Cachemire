@@ -103,6 +103,18 @@ export global ConnectionEditor {
     in-out property <string> kube-relay-pod: "";
     in-out property <bool> kube-temporary-relay: false;
     in-out property <string> kube-relay-image: "";
+    // signed in with an AWS profile to an EKS cluster, rather than with a kubeconfig context
+    in-out property <bool> kube-eks: false;
+    in-out property <string> kube-eks-cluster: "";
+    in-out property <string> kube-aws-profile: "";
+    // the Secret of the namespace holding the Redis password ("" for none), and its key
+    in-out property <string> kube-password-secret: "";
+    in-out property <string> kube-password-key: "";
+    // the local AWS profiles to pick from; Rust fills them when the EKS switch is turned on
+    in-out property <[string]> aws-profiles: [];
+    callback aws-profiles-requested();
+    // "Find Redis…": looks through the form's cluster, a pick fills the form in
+    callback find-requested(ConnectionForm);
     // the image a temporary relay pod runs when none is given, for the field's placeholder; Rust sets it
     in-out property <string> kube-default-relay-image: "";
     // the kubeconfig's contexts, and the placeholder naming the current one; Rust fills both
@@ -142,6 +154,11 @@ export global ConnectionEditor {
         self.kube-relay-pod = "";
         self.kube-temporary-relay = false;
         self.kube-relay-image = "";
+        self.kube-eks = false;
+        self.kube-eks-cluster = "";
+        self.kube-aws-profile = "";
+        self.kube-password-secret = "";
+        self.kube-password-key = "";
         self.profile-enabled = false;
         self.profile-id = "";
         self.read-only = false;
@@ -172,6 +189,10 @@ export global ConnectionEditor {
             kube-relay-pod: kube-relay-pod,
             kube-temporary-relay: kube-temporary-relay,
             kube-relay-image: kube-relay-image,
+            kube-eks-cluster: kube-eks ? kube-eks-cluster : "",
+            kube-aws-profile: kube-eks ? kube-aws-profile : "",
+            kube-password-secret: kube-password-secret,
+            kube-password-key: kube-password-key,
             profile-id: profile-enabled ? profile-id : "",
             read-only: read-only,
         };
@@ -368,6 +389,10 @@ export global KeyTree {
     // the search box's text (cleared from Rust on connect)
     in-out property <string> search-text: "";
     callback row-clicked(name: string);
+    // for the tree's arrow keys: the row of key or folder `name`, and the folder row holding row
+    // `index` (-1 for none of either)
+    pure callback row-index(name: string) -> int;
+    pure callback parent-row(index: int) -> int;
     callback refresh-requested();
     callback search-submitted(text: string);
     // the "show active tab's key" button, and Rust's answer selecting that row

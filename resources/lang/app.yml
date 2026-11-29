@@ -211,6 +211,8 @@ _version: 2
   fr: "L'hôte SSH est obligatoire."
 "Provide an SSH password or a private key.":
   fr: "Indiquez un mot de passe SSH ou une clé privée."
+"Say which key of the Secret holds the password.":
+  fr: "Indiquez quelle clé du Secret contient le mot de passe."
 "Couldn't read the saved passwords from the system keyring: %{error}":
   fr: "Impossible de lire les mots de passe enregistrés dans le trousseau du système : %{error}"
 "the saved secrets can't be read: %{error}":
@@ -305,6 +307,74 @@ _version: 2
   fr: "impossible d'établir une connexion sécurisée avec %{host} via le tunnel Kubernetes : %{error}"
 "couldn't open a local port for the Kubernetes tunnel: %{error}":
   fr: "impossible d'ouvrir un port local pour le tunnel Kubernetes : %{error}"
+"the Kubernetes cluster didn't accept the sign-in: %{message}":
+  fr: "le cluster Kubernetes n'a pas accepté la connexion : %{message}"
+"couldn't sign in to AWS for the EKS cluster: %{error}":
+  fr: "impossible de se connecter à AWS pour le cluster EKS : %{error}"
+"your AWS identity":
+  fr: "votre identité AWS"
+"the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry":
+  fr: "le cluster EKS %{cluster} ne laisse pas entrer %{who} : demandez à ses administrateurs une entrée d'accès (access entry)"
+"the EKS cluster %{cluster} doesn't let %{who} in: ask its admins to map it in the aws-auth ConfigMap":
+  fr: "le cluster EKS %{cluster} ne laisse pas entrer %{who} : demandez à ses administrateurs de l'ajouter dans la ConfigMap aws-auth"
+"the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry or a mapping in the aws-auth ConfigMap":
+  fr: "le cluster EKS %{cluster} ne laisse pas entrer %{who} : demandez à ses administrateurs une entrée d'accès (access entry) ou un ajout dans la ConfigMap aws-auth"
+"couldn't reach the EKS cluster %{cluster}: its API server only answers inside its VPC (private endpoint)":
+  fr: "impossible de joindre le cluster EKS %{cluster} : son serveur d'API ne répond qu'à l'intérieur de son VPC (point de terminaison privé)"
+"couldn't reach the EKS cluster %{cluster}: its API server only answers to %{ranges}":
+  fr: "impossible de joindre le cluster EKS %{cluster} : son serveur d'API ne répond qu'à %{ranges}"
+"couldn't read the password from the Secret %{secret} of the namespace %{namespace}: %{message}":
+  fr: "impossible de lire le mot de passe dans le Secret %{secret} de l'espace de noms %{namespace} : %{message}"
+"the Secret %{secret} has no key %{key}":
+  fr: "le Secret %{secret} n'a pas de clé %{key}"
+
+# the "Find Redis" dialog, which looks through a Kubernetes cluster, and EKS clusters in the list
+"Name the EKS cluster first.":
+  fr: "Indiquez d'abord le nom du cluster EKS."
+"AWS profile %{profile} · %{region}":
+  fr: "profil AWS %{profile} · %{region}"
+"AWS profile %{profile}":
+  fr: "profil AWS %{profile}"
+"the current context":
+  fr: "le contexte actuel"
+"Looking through the cluster…":
+  fr: "Recherche dans le cluster…"
+"every namespace":
+  fr: "tous les espaces de noms"
+"Nothing in %{place} looks like a Redis server: enter its address with “Other address…”.":
+  fr: "Rien dans %{place} ne ressemble à un serveur Redis : saisissez son adresse avec « Autre adresse… »."
+"1 Service found in %{place}.":
+  fr: "1 Service trouvé dans %{place}."
+"%{n} Services found in %{place}.":
+  fr: "%{n} Services trouvés dans %{place}."
+"Listing every namespace was refused: only %{namespace} was looked in.":
+  fr: "La liste de tous les espaces de noms a été refusée : seul %{namespace} a été parcouru."
+"The pods couldn't all be read: a Service may be missing.":
+  fr: "Les pods n'ont pas tous pu être lus : un Service peut manquer."
+"port %{port}":
+  fr: "port %{port}"
+"port named %{name}":
+  fr: "port nommé %{name}"
+"runs %{image}":
+  fr: "exécute %{image}"
+"stands for %{host}":
+  fr: "renvoie vers %{host}"
+"by its name":
+  fr: "d'après son nom"
+"port-forward":
+  fr: "redirection de port"
+"temporary relay pod":
+  fr: "pod relais temporaire"
+"password in the Secret %{secret}":
+  fr: "mot de passe dans le Secret %{secret}"
+"Sentinel only: not supported":
+  fr: "Sentinel seulement : non pris en charge"
+"needs a relay pod, which you may not start in this namespace":
+  fr: "demande un pod relais, que vous ne pouvez pas démarrer dans cet espace de noms"
+"EKS cluster":
+  fr: "cluster EKS"
+"The ElastiCache endpoints couldn't be listed: %{error}":
+  fr: "Les points de terminaison ElastiCache n'ont pas pu être listés : %{error}"
 
 # search tabs
 "Search":
@@ -403,6 +473,8 @@ _version: 2
   fr: "La connexion dans le navigateur a pris trop de temps."
 "The sign-in was refused in the browser: %{error}":
   fr: "La connexion a été refusée dans le navigateur : %{error}"
+"Couldn't make the EKS sign-in token: %{error}":
+  fr: "Impossible de créer le jeton de connexion EKS : %{error}"
 "Couldn't wait for the browser's answer: %{error}":
   fr: "Impossible d'attendre la réponse du navigateur : %{error}"
 "You're signed in to AWS. You can close this tab and go back to Cachemire.":

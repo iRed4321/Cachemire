@@ -20,6 +20,10 @@ fn form() -> ConnectionForm {
         kube_relay_pod: "".into(),
         kube_temporary_relay: false,
         kube_relay_image: "".into(),
+        kube_eks_cluster: "".into(),
+        kube_aws_profile: "".into(),
+        kube_password_secret: "".into(),
+        kube_password_key: "".into(),
         profile_id: "production".into(),
         read_only: false,
     }

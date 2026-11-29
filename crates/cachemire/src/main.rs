@@ -11,6 +11,7 @@ use slint::winit_030::WinitWindowAccessor;
 
 mod app;
 mod cloud;
+mod cluster_browser;
 mod connections;
 #[cfg(windows)]
 mod drag_latch;
@@ -227,6 +228,7 @@ fn main() -> Result<(), slint::PlatformError> {
         transfer: Default::default(),
         cloud: Default::default(),
         asked: Default::default(),
+        browsing: Default::default(),
     });
 
     // what needs the app's shared state (tabs, the tree, search and query tabs...)
@@ -242,6 +244,7 @@ fn main() -> Result<(), slint::PlatformError> {
     links::init(&app, &window);
     keyring_dialogs::init(&window);
     host_key_dialog::init(&window);
+    cluster_browser::init(&window);
 
     // what only needs the stores and the runtime
     server_stats::init(&window, state.clone(), rt.clone());

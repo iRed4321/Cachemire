@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { VScrollBar, IconButton } from "widgets.slint";
+import { VScrollBar, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { SearchField } from "key-detail-widgets.slint";
 import { TintDot, ProfileChip } from "connection-picker.slint";
 import { IconCheck, IconDot, IconRefresh, IconSettings, IconStar } from "icons.slint";
@@ -185,8 +185,15 @@ export component AwsProfileDropdown inherits Rectangle {
                 background: p.name == root.selected ? Theme.bg-selected-soft
                     : (tile-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
                 tile-area := TouchArea {
+                    accessible-role: list-item;
+                    accessible-label: p.name;
+                    accessible-action-default => { tile-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.picked(p.name); }
+                    tile-area-keys := KeyActivation {
+                        activated => { tile-area.clicked(); }
+                    }
+                    FocusRing { shown: tile-area-keys.has-focus; }
                 }
                 HorizontalLayout {
                     padding-left: Theme.px(8px);
@@ -257,6 +264,9 @@ export component AwsProfileDropdown inherits Rectangle {
                                 background: p.name == root.selected ? Theme.bg-selected-soft
                                     : (i == AwsAccount.highlighted || row-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated);
                                 row-area := TouchArea {
+                                    accessible-role: list-item;
+                                    accessible-label: p.name;
+                                    accessible-action-default => { row-area.clicked(); }
                                     mouse-cursor: pointer;
                                     clicked => { root.picked(p.name); }
                                 }
@@ -319,7 +329,7 @@ export component AwsProfileDropdown inherits Rectangle {
                                         IconButton {
                                             box-size: Theme.px(26px);
                                             hint: @tr("Pin to the top");
-                                            opacity: row-area.has-hover || self.hovered || i == AwsAccount.highlighted ? 1 : 0;
+                                            opacity: row-area.has-hover || self.hovered || self.focused || i == AwsAccount.highlighted ? 1 : 0;
                                             clicked => { AwsAccount.pin-toggled(p.name); }
                                             IconStar { size: Theme.icon-sm; tint: Theme.text-secondary; }
                                         }
@@ -362,8 +372,15 @@ export component AwsProfileDropdown inherits Rectangle {
                 border-radius: Theme.radius-sm;
                 background: sign-out-area.has-hover ? Theme.bg-hover-elevated : transparent;
                 sign-out-area := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Sign out of AWS");
+                    accessible-action-default => { sign-out-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.sign-out-clicked(); }
+                    sign-out-area-keys := KeyActivation {
+                        activated => { sign-out-area.clicked(); }
+                    }
+                    FocusRing { shown: sign-out-area-keys.has-focus; }
                 }
                 sign-out-label := Text {
                     x: Theme.px(8px);

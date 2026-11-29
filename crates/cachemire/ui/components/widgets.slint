@@ -36,12 +36,41 @@ export global Hint {
     }
 }
 
+// The ring a control reached with Tab draws over itself: its focus only ever comes from the
+// keyboard (`focus-on-click` is off), so a click never shows it.
+export component FocusRing inherits Rectangle {
+    in property <bool> shown;
+    width: 100%;
+    height: 100%;
+    border-width: shown ? Theme.px(2px) : 0px;
+    border-color: Theme.accent-blue;
+}
+
+// What makes a control work from the keyboard: Tab reaches it, Enter or Space activates it.
+export component KeyActivation inherits FocusScope {
+    callback activated();
+    focus-on-click: false;
+    key-pressed(event) => {
+        if event.text == " " || event.text == Key.Return {
+            root.activated();
+            return accept;
+        }
+        reject
+    }
+}
+
 export component IconButton inherits Rectangle {
     in property <length> box-size: 24px;
     in property <bool> active: false;
-    // short hover hint ("" for none), shown below the button (see Hint) once the pointer rests here
+    // short hover hint ("" for none), shown below the button (see Hint) once the pointer rests
+    // here, and its name for screen readers
     in property <string> hint: "";
     callback clicked <=> area.clicked;
+    // reached with Tab: call sites that hide it until hovered show it then too
+    out property <bool> focused: keys.has-focus;
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { area.clicked(); }
     width: box-size;
     height: box-size;
     border-radius: Theme.radius-sm;
@@ -89,6 +118,13 @@ export component IconButton inherits Rectangle {
     }
 
     area := TouchArea { }
+    keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing {
+        shown: keys.has-focus;
+        border-radius: root.border-radius;
+    }
 }
 
 // A small checkbox. `mixed` draws a dash instead of a tick: "some rows are
@@ -165,6 +201,9 @@ export component PastePopup inherits PopupWindow {
             Rectangle {
                 height: row-h;
                 border-radius: Theme.radius-sm;
+                accessible-role: button;
+                accessible-label: @tr("Paste");
+                accessible-action-default => { root.paste(); }
                 // opaque at rest: a hover change only redraws the row, which then covers its own area
                 background: paste-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated;
                 paste-area := TouchArea {
@@ -189,6 +228,9 @@ export component PastePopup inherits PopupWindow {
 component TextMenuRow inherits Rectangle {
     in property <string> text;
     callback clicked <=> area.clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { area.clicked(); }
     height: Theme.px(28px);
     border-radius: Theme.radius-sm;
     // opaque at rest: a hover change only redraws the row, which then covers its own area
@@ -547,6 +589,10 @@ export component ModalButton inherits Rectangle {
     // grayed out and deaf to clicks while false
     in property <bool> enabled: true;
     callback clicked <=> area.clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { area.clicked(); } }
 
     opacity: enabled ? 1 : 0.4;
     width: max(Theme.px(72px), label.preferred-width + Theme.px(28px));
@@ -573,6 +619,14 @@ export component ModalButton inherits Rectangle {
         width: 100%;
         height: 100%;
     }
+    keys := KeyActivation {
+        enabled: root.enabled;
+        activated => { area.clicked(); }
+    }
+    FocusRing {
+        shown: keys.has-focus;
+        border-radius: root.border-radius;
+    }
 }
 
 
@@ -584,6 +638,7 @@ export component SegmentedToggle inherits Rectangle {
     in property <int> first: 0;
     in property <length> segment-width: Theme.px(58px);
     callback picked(index: int);
+    accessible-role: radio-group;
 
     width: (options.length - first) * segment-width + Theme.px(2px);
     height: Theme.px(26px);
@@ -599,6 +654,11 @@ export component SegmentedToggle inherits Rectangle {
             property <bool> selected: i == root.current;
             visible: shown;
             width: shown ? root.segment-width : 0px;
+            accessible-role: radio-button;
+            accessible-label: option;
+            accessible-checkable: true;
+            accessible-checked: selected;
+            accessible-action-default => { root.picked(i); }
             background: selected ? Theme.bg-selected-soft : (area.has-hover ? Theme.bg-hover : transparent);
             area := TouchArea {
                 mouse-cursor: pointer;
@@ -614,6 +674,25 @@ export component SegmentedToggle inherits Rectangle {
             }
         }
     }
+    // Tab reaches the group; Left and Right pick the segment beside the current one
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow && root.current > root.first {
+                root.picked(root.current - 1);
+                return accept;
+            }
+            if event.text == Key.RightArrow && root.current < root.options.length - 1 {
+                root.picked(root.current + 1);
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: keys.has-focus;
+        border-radius: root.border-radius;
+    }
 }
 
 // A checkbox with its label, the whole row clickable; `toggled` asks for the opposite of `checked`.
@@ -625,6 +704,12 @@ export component CheckRow inherits Rectangle {
     // greyed out and not clickable
     in property <bool> enabled: true;
     callback toggled();
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggled(); } }
 
     height: Theme.px(24px);
     opacity: root.enabled ? 1 : 0.5;
@@ -647,6 +732,14 @@ export component CheckRow inherits Rectangle {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.toggled(); }
     }
+    keys := KeyActivation {
+        enabled: root.enabled;
+        activated => { root.toggled(); }
+    }
+    FocusRing {
+        shown: keys.has-focus;
+        border-radius: Theme.radius-sm;
+    }
 }
 
 // A square bordered icon button (the icon is its child), as the sidebar's header has them. Its hover
@@ -656,6 +749,9 @@ export component SquareIconButton inherits Rectangle {
     in property <string> hint: "";
     in property <bool> hint-above: false;
     callback clicked <=> area.clicked;
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { area.clicked(); }
 
     width: size;
     height: size;
@@ -698,5 +794,12 @@ export component SquareIconButton inherits Rectangle {
                 root.hide-hint();
             }
         }
+    }
+    keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing {
+        shown: keys.has-focus;
+        border-radius: root.border-radius;
     }
 }

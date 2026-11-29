@@ -33,4 +33,6 @@ UI-thread glue between `ui/*.slint` and `cachemire-core`. No business logic here
   keeps about 1000 rows loaded (`key_detail/paging`, `trim`); idle tabs shrink (`tabs::shrink_idle_tabs`). To measure,
   read `VmRSS` from `/proc/self/status` in a throwaway E2E UI test run with `cargo xtask e2e -- --cargo-profile fast <name>`.
 - UI tests: `src/ui_tests/` (`Harness` in `mod.rs`, headless, software renderer). Add only when asked.
+- Accessibility (wiki `ui`, "Accessibility"): each control has a role, a name and keyboard use (`KeyActivation`,
+  `FocusRing` in `widgets.slint`); an `IconButton` always gets a `hint`, its name for screen readers.
 - After editing `@tr(...)`: `cargo xtask i18n`. Skills: `add-setting`, `add-ui-dialog`, `translations`.

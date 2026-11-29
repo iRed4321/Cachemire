@@ -331,11 +331,44 @@ failure was the tunnel's. Localisation and the full model are in
 ## Kubernetes
 
 [`kube_tunnel::open`](crate::connection::kube_tunnel::open) reaches a server that only lives inside a
-Kubernetes cluster, through its API server, signed in with the user's kubeconfig (`kube` crate: the
-context's credentials, sign-in commands such as `aws eks get-token`, token refresh). The connection's
-[`KubeSettings`](crate::connection::KubeSettings) name the context, the namespace (empty: the
-kubeconfig's) and an optional relay pod, named or temporary; the URL's host is the name inside the cluster
-(`redis://redis:6379`). Its dialer is one of two kinds:
+Kubernetes cluster, through its API server. The connection's
+[`KubeSettings`](crate::connection::KubeSettings) name the cluster (a kubeconfig context, or an EKS
+cluster and an AWS profile), the namespace (empty: the context's, `default` for EKS), an optional relay
+pod, named or temporary, and an optional Secret holding the password; the URL's host is the name inside
+the cluster (`redis://redis:6379`).
+
+**Signing in** (`kube_tunnel/sign_in.rs`, `sign_in`):
+
+- **EKS cluster** (`eks_cluster` set): no kubeconfig. [`Signer`](crate::aws::eks::Signer) signs in with
+  `aws_profile` ("" for `default`, its own region, see [aws](crate::wiki::aws)), `DescribeCluster` gives the
+  API server's URL and certificate authority, and `EksAuth` gives each request an `Authorization: Bearer`
+  token through a tower layer on the client. The token is made again every 10 minutes (each lasts 15), by a
+  task that the dialer's `EksAuth` aborts when dropped.
+- **Kubeconfig context** (`kube` crate: the context's credentials, sign-in commands, token refresh). A
+  context whose user runs `aws eks get-token --cluster-name …` or `aws-iam-authenticator token -i …`
+  (`eks_exec` reads the cluster, `--region`, `--profile` or the command's `AWS_PROFILE`; `--role-arn`
+  and `-r` are left to the command) gets the same token from the app, its `exec` removed, when that profile
+  signs in: an app started from the desktop needs neither the AWS CLI on its PATH nor the terminal's AWS
+  variables. Otherwise the command runs as before.
+
+For an EKS cluster, `SignedIn::explain` turns two failures into what EKS says of the cluster: a 401
+([`KubeError::Unauthorized`](crate::connection::kube_tunnel::KubeError::Unauthorized)) becomes
+[`EksRefused`](crate::connection::kube_tunnel::KubeError::EksRefused) with the IAM identity (STS) and what
+to ask for, by the cluster's authentication mode (access entries, `aws-auth` ConfigMap, or both); an API
+server not answering becomes [`EksPrivate`](crate::connection::kube_tunnel::KubeError::EksPrivate) (private
+endpoint only) or [`EksRestricted`](crate::connection::kube_tunnel::KubeError::EksRestricted) (public
+endpoint limited to some ranges). AWS sign-in failures are
+[`KubeError::Aws`](crate::connection::kube_tunnel::KubeError::Aws). Since a sign-in may wait on the browser,
+a Kubernetes connection's open timeout also has
+[`SIGN_IN_ALLOWANCE`](crate::connection::kube_tunnel::SIGN_IN_ALLOWANCE) (10 minutes).
+
+**Password from a Secret** (`password_secret`, `password_key`): `open` reads that key of the Secret in the
+connection's namespace each time and returns it in [`Opened`](crate::connection::kube_tunnel::Opened); the
+pool connects with it in place of the saved password. It is held as a `Secret`, never saved.
+Errors: [`SecretRefused`](crate::connection::kube_tunnel::KubeError::SecretRefused) (missing, not allowed)
+and [`SecretKey`](crate::connection::kube_tunnel::KubeError::SecretKey).
+
+Its dialer is one of two kinds:
 
 - **Port-forward** (no relay pod), what `kubectl port-forward` does. Each address is first turned into a
   pod: an IP is the pod with that `status.podIP` (a cluster's nodes announce theirs); `service` or
@@ -380,6 +413,16 @@ exit) and what it says on failure becomes [`KubeError::RelayFailed`](crate::conn
 a port-forward is opened once; with TLS the handshake is tried. An error the API server answers (a
 missing pod, a refused permission) is [`KubeError::Refused`](crate::connection::kube_tunnel::KubeError::Refused)
 with its message. Like SSH, [`Error::Kube`](crate::error::Error::Kube) has the kind `Tunnel`.
+
+**Finding servers** ([`discover`](crate::connection::kube_tunnel::discover), `kube_tunnel/discover.rs`): lists
+the Services of a namespace, or of all of them (refused: the connection's namespace, `all_refused`), and the
+pods (at most 5000; refused or cut short: `pods_partial`), and keeps the Services that look like a Redis
+server ([`FoundBy`](crate::connection::kube_tunnel::FoundBy)), in this order: a port 6379 or 6380, a port whose
+name says redis/valkey/keydb/dragonfly, an `ExternalName` to such a host or to ElastiCache, pods behind it
+running such an image (not an exporter, operator or web UI), its own name. A Service with only Sentinel's
+port is kept as `sentinel` (not supported). The pods' env vars named `*PASSWORD*` taken from a Secret give
+the password's Secret and key. For the Services with no selector (a relay pod needed), a
+`SelfSubjectAccessReview` per namespace (at most 20) says whether the user may create pods and `pods/exec`.
 
 To try it by hand: `docs/kubernetes-test-cluster.md` (k3s in Docker, a selectorless Service, a relay pod,
 a namespace at the "restricted" level).

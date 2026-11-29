@@ -1,17 +1,16 @@
-//! A tunnel into a Kubernetes cluster through its API server, logged in with the user's
-//! kubeconfig: what `kubectl port-forward` does (to the pod behind a Service, a pod name
-//! or a pod IP), or, through a relay pod (named, or started for it), `kubectl exec` of a command that connects.
+//! A tunnel into a Kubernetes cluster through its API server, signed in with the user's
+//! kubeconfig or an AWS profile (EKS): what `kubectl port-forward` does (to the pod behind a Service,
+//! a pod name or a pod IP), or, through a relay pod (named, or started for it), `kubectl exec` of a command.
 
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use k8s_openapi::api::core::v1::{Pod, Service};
+use k8s_openapi::api::core::v1::{Pod, Secret as KubeSecret, Service};
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
+use kube::Client;
 use kube::api::{Api, AttachParams, DeleteParams, ListParams, Portforwarder, PostParams};
-use kube::config::KubeConfigOptions;
-use kube::{Client, Config};
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
 use rustls::pki_types::ServerName;
@@ -19,9 +18,18 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, BufReader,
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
+use crate::aws::eks::AuthMode;
 use crate::connection::KubeSettings;
 use crate::connection::tls;
 use crate::connection::tunnel::{BoxedStream, DialFuture, Dialer, Tunnel};
+use crate::secret::Secret;
+
+mod discover;
+mod sign_in;
+
+pub use discover::{Discovery, Found, FoundBy, discover};
+pub use sign_in::SIGN_IN_ALLOWANCE;
+use sign_in::{EksAuth, SignedIn};
 
 /// Why the tunnel into the Kubernetes cluster couldn't be set up.
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +40,20 @@ pub enum KubeError {
     Request(#[source] kube::Error),
     #[error("Kubernetes refused: {message}")]
     Refused { message: String },
+    #[error("the Kubernetes cluster didn't accept the sign-in: {message}")]
+    Unauthorized { message: String },
+    #[error("couldn't sign in to AWS for the EKS cluster: {0}")]
+    Aws(#[source] Box<crate::error::Error>),
+    #[error("the EKS cluster {cluster} doesn't let {} in: {}", who(identity), refused_hint(*mode))]
+    EksRefused { cluster: String, identity: String, mode: AuthMode },
+    #[error("couldn't reach the EKS cluster {cluster}: its API server only answers inside its VPC (private endpoint)")]
+    EksPrivate { cluster: String, source: kube::Error },
+    #[error("couldn't reach the EKS cluster {cluster}: its API server only answers to {ranges}")]
+    EksRestricted { cluster: String, ranges: String, source: kube::Error },
+    #[error("couldn't read the password from the Secret {secret} of the namespace {namespace}: {message}")]
+    SecretRefused { secret: String, namespace: String, message: String },
+    #[error("the Secret {secret} has no key {key}")]
+    SecretKey { secret: String, key: String },
     #[error("the Service {service} has no pods behind it (no selector): use a relay pod in the connection")]
     NoSelector { service: String },
     #[error("no pod behind the Service {service} is ready")]
@@ -54,9 +76,24 @@ impl KubeError {
     /// What the API server answered, when it answered with an error; how it failed otherwise.
     fn from_request(error: kube::Error) -> Self {
         match error {
+            kube::Error::Api(status) if status.code == 401 => KubeError::Unauthorized { message: status.message },
             kube::Error::Api(status) => KubeError::Refused { message: status.message },
             other => KubeError::Request(other),
         }
+    }
+}
+
+/// Who an EKS cluster didn't let in: the IAM identity, else "your AWS identity".
+pub fn who(identity: &str) -> &str {
+    if identity.is_empty() { "your AWS identity" } else { identity }
+}
+
+/// What to ask an EKS cluster's admins for, as it lets people in.
+pub fn refused_hint(mode: AuthMode) -> &'static str {
+    match mode {
+        AuthMode::AccessEntries => "ask its admins for an access entry",
+        AuthMode::ConfigMap => "ask its admins to map it in the aws-auth ConfigMap",
+        AuthMode::Both => "ask its admins for an access entry or a mapping in the aws-auth ConfigMap",
     }
 }
 
@@ -124,6 +161,8 @@ struct KubeDialer {
     relay: Option<String>,
     // the relay pod started for this tunnel, deleted with it
     temporary: Option<TemporaryRelay>,
+    // what keeps an EKS cluster's token fresh, while the tunnel lives
+    _eks: Option<Arc<EksAuth>>,
     // the pod found for each address asked for, until a port-forward to it fails
     targets: Mutex<FxHashMap<(String, u16), Target>>,
 }
@@ -596,15 +635,42 @@ macro_rules! delegate_io {
 delegate_io!(Forwarded, stream, stream);
 delegate_io!(Relayed, reader, writer);
 
-/// Signs in to the cluster of the kubeconfig's context and sets up a tunnel to
+/// The tunnel into a cluster, and the password its Secret holds when the connection names one.
+pub struct Opened {
+    pub tunnel: Tunnel,
+    pub password: Option<Secret>,
+}
+
+/// Signs in to the cluster (its kubeconfig context, or its EKS cluster) and sets up a tunnel to
 /// `host:port` as seen from inside it, checking it can be reached. With a `tls` name,
 /// each forwarded connection is secured against it.
-pub async fn open(kube: &KubeSettings, host: &str, port: u16, tls: Option<ServerName<'static>>) -> Result<Tunnel, KubeError> {
+pub async fn open(kube: &KubeSettings, host: &str, port: u16, tls: Option<ServerName<'static>>) -> Result<Opened, KubeError> {
+    let signed = sign_in::sign_in(kube).await?;
+    let SignedIn { client, namespace, eks } = &signed;
+    let password = match read_password(client, namespace, kube).await {
+        Ok(password) => password,
+        Err(error) => return Err(signed.explain(error).await),
+    };
+    let dialer = match dialer(client.clone(), namespace.clone(), eks.clone(), kube, host, port, tls.clone()).await {
+        Ok(dialer) => dialer,
+        Err(error) => return Err(signed.explain(error).await),
+    };
+    tracing::info!(namespace = %dialer.namespace, relay = ?dialer.relay, eks = eks.is_some(), "Kubernetes tunnel opened");
+    let tunnel = Tunnel::start(Arc::new(dialer), host, port, tls).await.map_err(KubeError::LocalPort)?;
+    Ok(Opened { tunnel, password })
+}
+
+/// The dialer of the tunnel, its relay pod started and the way to `host:port` checked.
+async fn dialer(
+    client: Client,
+    namespace: String,
+    eks: Option<Arc<EksAuth>>,
+    kube: &KubeSettings,
+    host: &str,
+    port: u16,
+    tls: Option<ServerName<'static>>,
+) -> Result<KubeDialer, KubeError> {
     let non_empty = |value: &str| Some(value.trim().to_string()).filter(|v| !v.is_empty());
-    let options = KubeConfigOptions { context: non_empty(&kube.context), ..Default::default() };
-    let config = Config::from_kubeconfig(&options).await.map_err(KubeError::Config)?;
-    let namespace = non_empty(&kube.namespace).unwrap_or_else(|| config.default_namespace.clone());
-    let client = Client::try_from(config).map_err(KubeError::from_request)?;
     let temporary = if kube.temporary_relay {
         let image = non_empty(&kube.relay_image).unwrap_or_else(|| DEFAULT_RELAY_IMAGE.to_string());
         Some(TemporaryRelay::start(&client, &namespace, &image).await?)
@@ -612,7 +678,7 @@ pub async fn open(kube: &KubeSettings, host: &str, port: u16, tls: Option<Server
         None
     };
     let relay = temporary.as_ref().map(|relay| relay.name.clone()).or_else(|| non_empty(&kube.relay_pod));
-    let dialer = KubeDialer { client, namespace, relay, temporary, targets: Mutex::default() };
+    let dialer = KubeDialer { client, namespace, relay, temporary, _eks: eks, targets: Mutex::default() };
 
     if let Some(pod) = &dialer.relay {
         dialer.probe_relay(pod, host, port).await?;
@@ -623,8 +689,26 @@ pub async fn open(kube: &KubeSettings, host: &str, port: u16, tls: Option<Server
     } else if dialer.relay.is_none() {
         drop(dialer.connect(host, port).await?);
     }
-    tracing::info!(namespace = %dialer.namespace, relay = ?dialer.relay, "Kubernetes tunnel opened");
-    Tunnel::start(Arc::new(dialer), host, port, tls).await.map_err(KubeError::LocalPort)
+    Ok(dialer)
+}
+
+/// The password in the Secret the connection names, in `namespace`; none when it names none.
+async fn read_password(client: &Client, namespace: &str, kube: &KubeSettings) -> Result<Option<Secret>, KubeError> {
+    let (secret, key) = (kube.password_secret.trim(), kube.password_key.trim());
+    if secret.is_empty() {
+        return Ok(None);
+    }
+    let secrets: Api<KubeSecret> = Api::namespaced(client.clone(), namespace);
+    let refused = |message: String| KubeError::SecretRefused { secret: secret.to_string(), namespace: namespace.to_string(), message };
+    let found = match secrets.get(secret).await {
+        Ok(found) => found,
+        Err(kube::Error::Api(status)) if status.code == 401 => return Err(KubeError::Unauthorized { message: status.message }),
+        Err(error) => return Err(refused(refusal(error))),
+    };
+    let bytes = found.data.and_then(|mut data| data.remove(key)).map(|value| value.0);
+    let bytes = bytes.ok_or_else(|| KubeError::SecretKey { secret: secret.to_string(), key: key.to_string() })?;
+    let text = String::from_utf8(bytes).map_err(|_| refused("its value isn't text".to_string()))?;
+    Ok(Some(Secret::from(text.trim_end_matches(['\r', '\n']).to_string())))
 }
 
 /// The contexts of the user's kubeconfig, and the current one ("" when none is set).

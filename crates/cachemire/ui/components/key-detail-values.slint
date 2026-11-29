@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { HDivider, HResizeHandle, VScrollBar, WheelScroller } from "widgets.slint";
+import { HDivider, HResizeHandle, VScrollBar, WheelScroller, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyScroll, AllValuesRowData, ExportPrefs } from "key-detail-types.slint";
 import { AllValuesRow, RowHeader } from "key-detail-row.slint";
 import { IconSortTriangle } from "icons.slint";
@@ -294,8 +294,15 @@ export component AllValuesTable inherits Rectangle {
                                                 tint: sort-area.has-hover ? Theme.text-primary : Theme.text-tertiary;
                                             }
                                             sort-area := TouchArea {
+                                                accessible-role: button;
+                                                accessible-label: @tr("Sort");
+                                                accessible-action-default => { sort-area.clicked(); }
                                                 mouse-cursor: pointer;
                                                 clicked => { root.sort-toggled(); }
+                                                sort-area-keys := KeyActivation {
+                                                    activated => { sort-area.clicked(); }
+                                                }
+                                                FocusRing { shown: sort-area-keys.has-focus; }
                                             }
                                         }
                                     }

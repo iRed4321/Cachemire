@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { ExportFormat, ExportTarget, KeyView, SearchScope } from "types.slint";
-import { Hint, IconButton } from "widgets.slint";
+import { Hint, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { IconHash, IconPlus, IconRefresh, IconLink } from "icons.slint";
 import { ViewSwitcher, ViewOption, SmartBox, KeyMenu, SuggestionPopup } from "key-detail-widgets.slint";
 import { KeyScroll, ExportPrefs, AllValuesRowData, TableRowData, FindResult, LineSelection, ValueLine, SuggestionRow, CompletionEdit, BadgeData } from "key-detail-types.slint";
@@ -412,8 +412,15 @@ export component KeyDetail inherits Rectangle {
                         border-color: root.view == KeyView.table && root.table-selected-count > 0 ? Theme.accent-blue : Theme.border-soft;
                         background: export-area.has-hover ? Theme.bg-hover : transparent;
                         export-area := TouchArea {
+                            accessible-role: button;
+                            accessible-label: @tr("Export…");
+                            accessible-action-default => { export-area.clicked(); }
                             mouse-cursor: pointer;
                             clicked => { key-menu.show(); }
+                            export-area-keys := KeyActivation {
+                                activated => { export-area.clicked(); }
+                            }
+                            FocusRing { shown: export-area-keys.has-focus; }
                         }
                         export-label := Text {
                             text: @tr("Export…");
@@ -466,6 +473,7 @@ export component KeyDetail inherits Rectangle {
             select-range(from, to) => { root.table-select-range(from, to); }
             context-requested(x, y, selected, field) => { root.context-requested(x, y, selected, field); }
             cell-copy-requested(row, column) => { KeyPanel.copy-table-cell(row, column); }
+            row-activated(field) => { KeyPanel.open-row-in-fields(field); }
             near-end => { root.near-end(); }
             near-start => { root.near-start(); }
         }

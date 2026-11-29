@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { IconKey, IconClose, IconSearch, IconQuery, IconSidebar } from "icons.slint";
-import { Hint, SquareIconButton } from "widgets.slint";
+import { Hint, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { TabData } from "types.slint";
 import { TabStrip } from "../globals.slint";
 export { TabData }
@@ -69,6 +69,10 @@ component Tab inherits Rectangle {
     drop-shadow-blur: dragging ? Theme.shadow-blur : 0px;
     drop-shadow-offset-y: dragging ? Theme.shadow-offset-y : 0px;
 
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
     area := TouchArea {
         property <length> press-window-x;
         // becomes true once the pointer has moved far enough from its press
@@ -128,6 +132,10 @@ component Tab inherits Rectangle {
             drag-moved(delta);
         }
     }
+    area-keys := KeyActivation {
+        activated => { root.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
 
     HorizontalLayout {
         x: Theme.px(12px);
@@ -169,7 +177,16 @@ component Tab inherits Rectangle {
             border-radius: Theme.px(6px);
             background: !close-hover.has-hover ? transparent : (active ? Theme.accent-red.with-alpha(0.22) : Theme.bg-hover);
 
-            close-hover := TouchArea { clicked => { closed(); } }
+            close-hover := TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("Close tab");
+                accessible-action-default => { root.closed(); }
+                clicked => { closed(); }
+                close-hover-keys := KeyActivation {
+                    activated => { root.closed(); }
+                }
+                FocusRing { shown: close-hover-keys.has-focus; }
+            }
 
             HorizontalLayout {
                 alignment: center;
@@ -365,7 +382,16 @@ component MenuRow inherits Rectangle {
     border-radius: Theme.radius-sm;
     // opaque at rest: a hover change only redraws the row, which then covers its own area
     background: area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated;
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     HorizontalLayout {
         padding-left: Theme.px(12px);
         padding-right: Theme.px(12px);

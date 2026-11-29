@@ -232,6 +232,25 @@ on or the form opens, still typeable), the namespace, then "Start a temporary re
 (placeholder: the default image without its digest, `kube-default-relay-image`), or else the relay pod's
 name, all blank by default; the payload carries them as `kube_*` and the URL host is the name inside the
 cluster. The title bar's details add "temporary relay pod" after the context and namespace.
+"EKS cluster, signed in with an AWS profile" swaps the context for an AWS profile (a choice list of the
+local profiles, `aws-profiles-requested`) and an EKS cluster name. "Password from the Secret" and its key
+make the connection read its password there. "Find Redis…" opens the cluster browser on the form's cluster.
+
+## The cluster browser ("Find Redis")
+
+[`cluster_browser`](crate::cluster_browser) drives the `ClusterBrowser` global
+(`components/cluster-browser.slint`): it runs
+[`kube_tunnel::discover`](cachemire_core::connection::kube_tunnel::discover) on a cluster (a `generation`
+drops stale looks) and lists what it found with why, how it is reached and where its password is. Two ways in:
+
+- an EKS cluster's row in the connection list (ids `eks:<cluster>`, `PickerRow.browse`: no pin, no pencil;
+  [`cloud`](crate::cloud) lists them after the ElastiCache endpoints, and shows only them, with a toast, when
+  the endpoints are refused): a pick opens a new connection form on that cluster;
+- "Find Redis…" in the form: a pick fills the open form in.
+
+A pick sets the URL (`redis://service.namespace:port`), the namespace, a temporary relay pod for a Service
+with no selector (unless a relay pod is named), the password's Secret, and the name when empty.
+"Other address…" opens the form on the cluster with nothing found.
 
 - **Save** (`save_form` then
   `save_payload`): runs `create_with_id` or `update` inside

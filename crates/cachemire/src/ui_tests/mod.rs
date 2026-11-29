@@ -190,6 +190,7 @@ fn install_app(
         transfer: Default::default(),
         cloud: Default::default(),
         asked: Default::default(),
+        browsing: Default::default(),
     });
     (app, runtime, turn)
 }

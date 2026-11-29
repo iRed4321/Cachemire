@@ -32,17 +32,25 @@ pub struct SshSettings {
 }
 
 /// How to reach the Redis server from inside a Kubernetes cluster, signed in with the
-/// user's kubeconfig. Empty fields take the kubeconfig's current context and its namespace;
-/// a relay pod connects for us when the server isn't a pod there (a Service with no selector).
+/// user's kubeconfig or an AWS profile (EKS). Empty fields take the kubeconfig's current context
+/// and its namespace; a relay pod connects for us when the server isn't a pod there.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KubeSettings {
     pub context: String,
+    /// an EKS cluster signed in to with AWS profile `aws_profile` ("" for `default`) instead of
+    /// a kubeconfig context; "" for none
+    pub eks_cluster: String,
+    pub aws_profile: String,
     pub namespace: String,
     pub relay_pod: String,
     /// a relay pod is started for the connection and deleted after it (then `relay_pod` is unused),
     /// running `relay_image` ("" for [`kube_tunnel::DEFAULT_RELAY_IMAGE`])
     pub temporary_relay: bool,
     pub relay_image: String,
+    /// the Secret of the namespace ("" for none) whose key `password_key` holds the Redis
+    /// password, read on each connection
+    pub password_secret: String,
+    pub password_key: String,
 }
 
 /// What a server turned out to be the last time it was connected to (or what its cloud
@@ -161,6 +169,10 @@ pub struct ConnectionPayloadInput {
     pub kube_relay_pod: Option<String>,
     pub kube_temporary_relay: Option<bool>,
     pub kube_relay_image: Option<String>,
+    pub kube_eks_cluster: Option<String>,
+    pub kube_aws_profile: Option<String>,
+    pub kube_password_secret: Option<String>,
+    pub kube_password_key: Option<String>,
     /// the connection profile to use; `Some("")` for none
     pub profile_id: Option<String>,
     pub read_only: Option<bool>,

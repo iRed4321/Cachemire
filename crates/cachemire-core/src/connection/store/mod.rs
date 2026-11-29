@@ -64,6 +64,16 @@ struct StoredConnection {
     kube_temporary_relay: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     kube_relay_image: String,
+    // an EKS cluster signed in to with an AWS profile instead of the context, and the Secret
+    // and key holding the Redis password ("" for none)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_eks_cluster: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_aws_profile: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_password_secret: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_password_key: String,
     // the connection profile it uses ("" for none)
     #[serde(default)]
     profile_id: String,
@@ -121,6 +131,10 @@ impl Default for StoredConnection {
             kube_relay_pod: String::new(),
             kube_temporary_relay: false,
             kube_relay_image: String::new(),
+            kube_eks_cluster: String::new(),
+            kube_aws_profile: String::new(),
+            kube_password_secret: String::new(),
+            kube_password_key: String::new(),
             profile_id: String::new(),
             read_only: false,
             server: None,
@@ -282,6 +296,18 @@ fn apply_payload(conn: &mut StoredConnection, payload: ConnectionPayloadInput) {
     if let Some(image) = payload.kube_relay_image {
         conn.kube_relay_image = trimmed(image);
     }
+    if let Some(cluster) = payload.kube_eks_cluster {
+        conn.kube_eks_cluster = trimmed(cluster);
+    }
+    if let Some(profile) = payload.kube_aws_profile {
+        conn.kube_aws_profile = trimmed(profile);
+    }
+    if let Some(secret) = payload.kube_password_secret {
+        conn.kube_password_secret = trimmed(secret);
+    }
+    if let Some(key) = payload.kube_password_key {
+        conn.kube_password_key = trimmed(key);
+    }
     if let Some(profile_id) = payload.profile_id {
         conn.profile_id = profile_id;
     }
@@ -316,6 +342,9 @@ fn finish(conn: &mut StoredConnection, secrets_loaded: bool) -> Result<(), Error
     // one way in: through Kubernetes, the SSH tunnel is off
     if conn.kube_enabled {
         conn.ssh_enabled = false;
+        if !conn.kube_password_secret.is_empty() && conn.kube_password_key.is_empty() {
+            return Err(Invalid::SecretKey.into());
+        }
     }
     if conn.ssh_enabled {
         if conn.ssh_host.is_empty() {
@@ -396,6 +425,10 @@ fn to_item(stored: &StoredConnection) -> ConnectionItem {
             relay_pod: stored.kube_relay_pod.clone(),
             temporary_relay: stored.kube_temporary_relay,
             relay_image: stored.kube_relay_image.clone(),
+            eks_cluster: stored.kube_eks_cluster.clone(),
+            aws_profile: stored.kube_aws_profile.clone(),
+            password_secret: stored.kube_password_secret.clone(),
+            password_key: stored.kube_password_key.clone(),
         }),
         profile_id: stored.profile_id.clone(),
         read_only: stored.read_only,

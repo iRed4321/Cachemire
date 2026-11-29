@@ -77,10 +77,14 @@ impl ConnectionPool {
     /// The first connection is opened alone so bad credentials or an unreachable host
     /// fail once, quickly; the rest then open in parallel. A cluster gets cluster connections.
     async fn open(connection: &ConnectionItem, host_keys: &HostKeys) -> Result<Self, Error> {
+        // the password a Kubernetes Secret holds wins over the saved one
+        let mut from_secret = None;
         let tunnel = match (&connection.kubernetes, &connection.ssh) {
             (Some(kube), _) => {
                 let (host, port) = target_of(connection)?;
-                Some(kube_tunnel::open(kube, &host, port, tls_name_of(connection)?).await?)
+                let opened = kube_tunnel::open(kube, &host, port, tls_name_of(connection)?).await?;
+                from_secret = opened.password.map(|password| ConnectionItem { password, ..connection.clone() });
+                Some(opened.tunnel)
             }
             (None, Some(ssh)) => {
                 let (host, port) = target_of(connection)?;
@@ -90,6 +94,7 @@ impl ConnectionPool {
             }
             (None, None) => None,
         };
+        let connection = from_secret.as_ref().unwrap_or(connection);
         let via = tunnel.as_ref().map(Tunnel::local_port);
 
         let mut first = create_connection(connection, via).await?;
@@ -125,10 +130,16 @@ impl ConnectionPool {
         self._tunnel.as_ref().is_none_or(Tunnel::is_alive)
     }
 
-    /// [`ConnectionPool::open`] within [`OPEN_TIMEOUT`], plus the time a temporary relay pod may take to start.
+    /// [`ConnectionPool::open`] within [`OPEN_TIMEOUT`], plus, through Kubernetes, the time a sign-in
+    /// in the browser and a temporary relay pod's start may take.
     async fn open_in_time(connection: &ConnectionItem, host_keys: &HostKeys) -> Result<Self, Error> {
-        let starts_relay = connection.kubernetes.as_ref().is_some_and(|kube| kube.temporary_relay);
-        let limit = if starts_relay { OPEN_TIMEOUT + kube_tunnel::RELAY_START_TIMEOUT } else { OPEN_TIMEOUT };
+        let mut limit = OPEN_TIMEOUT;
+        if let Some(kube) = &connection.kubernetes {
+            limit += kube_tunnel::SIGN_IN_ALLOWANCE;
+            if kube.temporary_relay {
+                limit += kube_tunnel::RELAY_START_TIMEOUT;
+            }
+        }
         tokio::time::timeout(limit, Self::open(connection, host_keys)).await.map_err(|_| Timeout::Connect { seconds: limit.as_secs() })?
     }
 

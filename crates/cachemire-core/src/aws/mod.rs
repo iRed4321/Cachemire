@@ -19,9 +19,27 @@ use crate::connection::store::build_connection_string;
 use crate::error::{Error, ErrorKind};
 use crate::secret::Secret;
 
+pub mod eks;
 mod sso;
 
-pub use sso::SignInPage;
+pub use sso::{SIGN_IN_TIMEOUT, SignInPage};
+
+/// The page a sign-in started without the app asking (an EKS connection's) shows.
+static SIGN_IN_PAGE: parking_lot::Mutex<Option<SignInPage>> = parking_lot::Mutex::new(None);
+
+/// Sets what the browser tab says after a sign-in the app didn't start itself, in its language.
+pub fn set_sign_in_page(page: SignInPage) {
+    *SIGN_IN_PAGE.lock() = Some(page);
+}
+
+/// The page set by [`set_sign_in_page`], else English.
+fn sign_in_page() -> SignInPage {
+    SIGN_IN_PAGE.lock().clone().unwrap_or_else(|| SignInPage {
+        title: "Cachemire".to_string(),
+        signed_in: "You're signed in to AWS. You can close this tab and go back to Cachemire.".to_string(),
+        refused: "The AWS sign-in didn't go through. You can close this tab and try again from Cachemire.".to_string(),
+    })
+}
 
 /// Prefix of a cloud connection's id: `aws:<profile>:<name>`.
 pub const ID_PREFIX: &str = "aws:";
@@ -134,6 +152,8 @@ pub enum AwsError {
     Callback(#[source] std::io::Error),
     #[error("Couldn't open the browser: {0}")]
     Browser(#[source] std::io::Error),
+    #[error("Couldn't make the EKS sign-in token: {0}")]
+    Token(String),
 }
 
 impl AwsError {

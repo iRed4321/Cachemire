@@ -74,6 +74,8 @@ pub enum Invalid {
     SshPort,
     #[error("Provide an SSH password or a private key.")]
     SshLogin,
+    #[error("Say which key of the Secret holds the password.")]
+    SecretKey,
     #[error("This SSH connection has no username or password: fill them in, or make an SSH profile active in Settings.")]
     SshCredentials,
     #[error("The profile needs a name.")]

@@ -41,6 +41,8 @@ pub struct App {
     pub picked: RefCell<String>,
     /// what the open dialogs about secrets will do with the answer
     pub asked: RefCell<crate::keyring_dialogs::Asked>,
+    /// what the "Find Redis" dialog looks through and found
+    pub browsing: RefCell<crate::cluster_browser::Browsing>,
 }
 
 thread_local! {

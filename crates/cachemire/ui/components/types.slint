@@ -215,6 +215,8 @@ export struct PickerRow {
     cluster: bool,
     // "SSH", "Kubernetes", or ""
     ssh-label: string,
+    // an EKS cluster to look through for Redis servers, not a connection: no pin, no edit
+    browse: bool,
     read-only: bool,
     pinned: bool,
     // the title of the section it starts ("" for none), and how many sections start above it
@@ -242,6 +244,10 @@ export struct ConnectionForm {
     kube-relay-pod: string, // "" for none
     kube-temporary-relay: bool, // a relay pod started for the connection, then `kube-relay-pod` is unused
     kube-relay-image: string, // its image, "" for the default one
+    kube-eks-cluster: string, // an EKS cluster signed in to with `kube-aws-profile`, "" to use the context
+    kube-aws-profile: string, // "" for `default`
+    kube-password-secret: string, // the Secret holding the password, "" for none
+    kube-password-key: string, // its key
     profile-id: string, // "" for none
     read-only: bool, // the connection's own setting
 }

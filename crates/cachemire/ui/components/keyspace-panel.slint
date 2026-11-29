@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { TreeRowKind, SidebarView, KeyspaceRowData, SavedQueryRowData } from "types.slint";
-import { Hint, IconButton, HDivider, FloatingCard, VScrollBar, WheelScroller, PastePopup, SquareIconButton } from "widgets.slint";
+import { Hint, IconButton, HDivider, FloatingCard, VScrollBar, WheelScroller, PastePopup, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { IconSearch, IconFilter, IconRefresh, IconDownload, IconChevron, IconFolder, IconKey, IconSpinner, IconClose, IconPlus, IconQuery, IconSidebar } from "icons.slint";
 import { KeyTree, SavedQueries, TabStrip } from "../globals.slint";
 export { KeyspaceRowData, SavedQueryRowData }
@@ -20,7 +20,18 @@ component SavedQueryRow inherits Rectangle {
     background: selected ? Theme.bg-selected : (area.has-hover ? Theme.bg-hover : Theme.bg-panel);
     border-radius: Theme.px(5px);
 
-    area := TouchArea { }
+    accessible-role: list-item;
+    accessible-label: root.name;
+    accessible-description: root.detail;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
 
     HorizontalLayout {
         padding-left: Theme.px(8px);
@@ -73,8 +84,15 @@ component SavedQueryRow inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                 }
                 delete-touch := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Delete");
+                    accessible-action-default => { delete-touch.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.deleted(); }
+                    delete-touch-keys := KeyActivation {
+                        activated => { delete-touch.clicked(); }
+                    }
+                    FocusRing { shown: delete-touch-keys.has-focus; }
                 }
             }
         }
@@ -90,7 +108,17 @@ component PanelTab inherits Rectangle {
     width: label.preferred-width;
     height: Theme.px(25px);
 
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.active;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     label := Text {
         text: root.text;
         font-size: Theme.pt(13px);
@@ -155,11 +183,20 @@ component BarButton inherits Rectangle {
     border-width: primary ? 0px : 1px;
     border-color: Theme.border-soft;
     background: !enabled ? Theme.bg-hover : (primary ? (area.has-hover ? Theme.accent-blue-dim : Theme.accent-blue) : (area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated));
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { area.clicked(); } }
     area := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    area-keys := KeyActivation {
+        enabled: root.enabled;
+        activated => { if root.enabled { area.clicked(); } }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     label := Text {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
@@ -220,11 +257,20 @@ component ExportBar inherits Rectangle {
                         overflow: elide;
                     }
                 }
-                TouchArea {
+                a11y-area-7 := TouchArea {
+                    accessible-role: checkbox;
+                    accessible-label: @tr("Group by folder");
+                    accessible-checkable: true;
+                    accessible-checked: root.group;
+                    accessible-action-default => { a11y-area-7.clicked(); }
                     x: Theme.px(22px);
                     width: parent.width - Theme.px(22px);
                     mouse-cursor: pointer;
                     clicked => { root.group = !root.group; }
+                    a11y-area-7-keys := KeyActivation {
+                        activated => { a11y-area-7.clicked(); }
+                    }
+                    FocusRing { shown: a11y-area-7-keys.has-focus; }
                 }
             }
             if root.busy: Text {
@@ -253,6 +299,8 @@ component TreeRow inherits Rectangle {
     in property <string> name;
     in property <string> count: "";
     in property <bool> selected: false;
+    // the row the tree's arrow keys are on, while they're used
+    in property <bool> cursor: false;
     in property <bool> loading: false;
     // export mode: a box before the row, ticked by `checked` (see KeyspaceRowData.checked)
     in property <bool> export-mode: false;
@@ -300,12 +348,22 @@ component TreeRow inherits Rectangle {
     background: selected ? Theme.bg-selected : (area.has-hover ? Theme.bg-hover : transparent);
     border-radius: Theme.px(5px);
 
+    accessible-role: list-item;
+    accessible-label: root.name;
+    accessible-item-selected: root.selected;
+    accessible-expandable: root.is-folder;
+    accessible-expanded: root.kind == TreeRowKind.folder-open;
+    accessible-action-default => { area.clicked(); }
     area := TouchArea {
         pointer-event(event) => {
             if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
                 root.context-requested(self.mouse-x + self.absolute-position.x, self.mouse-y + self.absolute-position.y);
             }
         }
+    }
+    FocusRing {
+        shown: root.cursor;
+        border-radius: root.border-radius;
     }
 
     HorizontalLayout {
@@ -479,9 +537,9 @@ export component KeyspacePanel inherits FloatingCard {
 
     // scrolls only when the row is off-screen, so a tab switch to a key that's
     // already visible leaves the tree where it is
-    changed scroll-tick => {
-        if scroll-row >= 0 && scroll-row < rows.length && flick-height-snapshot > 0px {
-            let top = scroll-row * row-stride;
+    function reveal-row(row: int) {
+        if row >= 0 && row < rows.length && flick-height-snapshot > 0px {
+            let top = row * row-stride;
             let bottom = top + row-stride;
             let view-top = -content-y-snapshot;
             if top < view-top {
@@ -490,6 +548,80 @@ export component KeyspacePanel inherits FloatingCard {
                 tree-flick.scroll-to({ x: -tree-flick.content-x, y: bottom - flick-height-snapshot }, ScrollBehavior.instant);
             }
         }
+    }
+    changed scroll-tick => { reveal-row(scroll-row); }
+
+    // The tree's keyboard cursor: the row the arrow keys are on (-1: none yet), its name, which
+    // finds it again once rows came or went above it, and whether its ring shows (keys only).
+    property <int> tree-cursor: -1;
+    property <string> tree-cursor-name: "";
+    property <bool> tree-ring: false;
+    property <bool> cursor-on-row: tree-cursor >= 0 && tree-cursor < rows.length;
+    function move-cursor(row: int) {
+        if rows.length > 0 {
+            tree-cursor = max(0, min(rows.length - 1, row));
+            tree-cursor-name = rows[tree-cursor].full-name;
+            reveal-row(tree-cursor);
+        }
+    }
+    // the cursor's row now, else the one selected, else the first in sight
+    function sync-cursor() {
+        let found = KeyTree.row-index(tree-cursor-name != "" ? tree-cursor-name : KeyTree.selected);
+        if found >= 0 {
+            tree-cursor = found;
+        } else if !cursor-on-row {
+            move-cursor(floor(-content-y-snapshot / row-stride));
+        }
+    }
+    // Up/Down, the page keys, Home/End move; Right opens a folder or goes in, Left closes it or goes
+    // up to its folder; Enter opens the row, Space too (ticks it in export mode); the menu key its menu.
+    function tree-key(event: KeyEvent) -> bool {
+        sync-cursor();
+        if !cursor-on-row {
+            return false;
+        }
+        let row = rows[tree-cursor];
+        let page = max(1, floor(flick-height-snapshot / row-stride) - 1);
+        if event.text == Key.UpArrow {
+            move-cursor(tree-cursor - 1);
+        } else if event.text == Key.DownArrow {
+            move-cursor(tree-cursor + 1);
+        } else if event.text == Key.PageUp {
+            move-cursor(tree-cursor - page);
+        } else if event.text == Key.PageDown {
+            move-cursor(tree-cursor + page);
+        } else if event.text == Key.Home {
+            move-cursor(0);
+        } else if event.text == Key.End {
+            move-cursor(rows.length - 1);
+        } else if event.text == Key.RightArrow {
+            if row.kind == TreeRowKind.folder-closed {
+                row-clicked(row.full-name);
+            } else if row.kind == TreeRowKind.folder-open && tree-cursor + 1 < rows.length && rows[tree-cursor + 1].indent > row.indent {
+                move-cursor(tree-cursor + 1);
+            }
+        } else if event.text == Key.LeftArrow {
+            if row.kind == TreeRowKind.folder-open {
+                row-clicked(row.full-name);
+            } else if KeyTree.parent-row(tree-cursor) >= 0 {
+                move-cursor(KeyTree.parent-row(tree-cursor));
+            }
+        } else if event.text == Key.Return {
+            row-clicked(row.full-name);
+        } else if event.text == " " {
+            if KeyTree.export-mode {
+                KeyTree.export-row-toggled(row.full-name);
+                export-anchor = row.full-name;
+            } else {
+                row-clicked(row.full-name);
+            }
+        } else if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+            row-context-requested(row.full-name, tree-flick.absolute-position.x + Theme.px(24px) + row.indent * Theme.px(16px),
+                tree-flick.absolute-position.y + tree-cursor * row-stride + tree-flick.content-y + row-stride);
+        } else {
+            return false;
+        }
+        return true;
     }
 
     VerticalLayout {
@@ -549,6 +681,9 @@ export component KeyspacePanel inherits FloatingCard {
                         }
                     }
                     search-new-area := TouchArea {
+                        accessible-role: button;
+                        accessible-label: @tr("Search everything: keys, fields and values (Ctrl+F)");
+                        accessible-action-default => { search-new-area.clicked(); }
                         width: parent.width;
                         height: parent.height;
                         mouse-cursor: pointer;
@@ -559,6 +694,10 @@ export component KeyspacePanel inherits FloatingCard {
                             }
                             root.new-search-clicked();
                         }
+                        search-new-area-keys := KeyActivation {
+                            activated => { search-new-area.clicked(); }
+                        }
+                        FocusRing { shown: search-new-area-keys.has-focus; }
                     }
                 }
                 hide-button := SquareIconButton {
@@ -625,6 +764,7 @@ export component KeyspacePanel inherits FloatingCard {
                                         }
                                     }
                                     search-input := TextInput {
+                                        accessible-label: @tr("Search keys, e.g. user:*");
                                         property <length> computed-x;
                                         x: min(0px, max(parent.width - self.width, self.computed-x));
                                         width: max(parent.width, self.preferred-width);
@@ -679,75 +819,104 @@ export component KeyspacePanel inherits FloatingCard {
                     }
                 }
 
-                // Tree: windowed, not one live element per row. Rows sit absolutely
-                // positioned at a fixed stride, so thousands never cost a layout
-                // pass; only `rendered-count` rows near the viewport exist and paint.
-                HorizontalLayout {
+                // the tree's keys: Tab gives it the selected row (or the first in sight), the arrow
+                // keys move from there (see `tree-key`)
+                tree-keys := FocusScope {
                     vertical-stretch: 1;
-                    tree-flick := Flickable {
-                        horizontal-stretch: 1;
-                        interactive: !ctrl-held;
-                        content-height: rows.length * row-stride;
-                        init => {
-                            root.flick-height-snapshot = self.height;
-                            root.content-y-snapshot = self.content-y;
+                    focus-on-click: false;
+                    accessible-role: list;
+                    accessible-label: root.cursor-on-row ? root.rows[root.tree-cursor].name : "";
+                    accessible-expandable: root.cursor-on-row && (root.rows[root.tree-cursor].kind == TreeRowKind.folder-open || root.rows[root.tree-cursor].kind == TreeRowKind.folder-closed);
+                    accessible-expanded: root.cursor-on-row && root.rows[root.tree-cursor].kind == TreeRowKind.folder-open;
+                    accessible-item-count: root.rows.length;
+                    focus-gained(reason) => {
+                        root.tree-ring = reason == FocusReason.tab-navigation;
+                        root.sync-cursor();
+                        root.reveal-row(root.tree-cursor);
+                    }
+                    key-pressed(event) => {
+                        if event.modifiers.control || event.modifiers.alt || event.modifiers.meta || !root.tree-key(event) {
+                            return reject;
                         }
-                        changed height => { root.flick-height-snapshot = self.height; }
-                        changed content-y => { root.content-y-snapshot = self.content-y; }
-
-                        // inertial wheel scrolling, pinned under the visible frame via
-                        // the snapshots — same arrangement as the value table
-                        WheelScroller {
-                            x: 0;
-                            y: -root.content-y-snapshot;
-                            width: root.tree-content-width;
-                            height: root.flick-height-snapshot;
-                            scroll-by(delta) => {
-                                tree-flick.scroll-to({ x: -tree-flick.content-x, y: -tree-flick.content-y - delta }, ScrollBehavior.instant);
+                        root.tree-ring = true;
+                        return accept;
+                    }
+                    // Tree: windowed, not one live element per row. Rows sit absolutely
+                    // positioned at a fixed stride, so thousands never cost a layout
+                    // pass; only `rendered-count` rows near the viewport exist and paint.
+                    HorizontalLayout {
+                        tree-flick := Flickable {
+                            horizontal-stretch: 1;
+                            interactive: !ctrl-held;
+                            content-height: rows.length * row-stride;
+                            init => {
+                                root.flick-height-snapshot = self.height;
+                                root.content-y-snapshot = self.content-y;
                             }
-                            // the rows lie on top: this is the space past them
-                            context-requested(x, y) => { root.row-context-requested("", x, y); }
-                        }
+                            changed height => { root.flick-height-snapshot = self.height; }
+                            changed content-y => { root.content-y-snapshot = self.content-y; }
 
-                        Rectangle {
-                            x: 0;
-                            y: 0;
-                            width: root.tree-content-width;
-                            height: rows.length * row-stride;
-
-                            for row[i] in rows: Rectangle {
+                            // inertial wheel scrolling, pinned under the visible frame via
+                            // the snapshots — same arrangement as the value table
+                            WheelScroller {
                                 x: 0;
-                                y: i * row-stride;
-                                width: parent.width;
-                                height: row-stride;
-                                if i < rendered-count: TreeRow {
+                                y: -root.content-y-snapshot;
+                                width: root.tree-content-width;
+                                height: root.flick-height-snapshot;
+                                scroll-by(delta) => {
+                                    tree-flick.scroll-to({ x: -tree-flick.content-x, y: -tree-flick.content-y - delta }, ScrollBehavior.instant);
+                                }
+                                // the rows lie on top: this is the space past them
+                                context-requested(x, y) => { root.row-context-requested("", x, y); }
+                            }
+
+                            Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: root.tree-content-width;
+                                height: rows.length * row-stride;
+
+                                for row[i] in rows: Rectangle {
+                                    x: 0;
+                                    y: i * row-stride;
                                     width: parent.width;
-                                    visible: i >= first-visible-index && i <= last-visible-index;
-                                    kind: row.kind;
-                                    name: row.name;
-                                    count: row.count;
-                                    indent: row.indent;
-                                    loading: row.loading || (row.full-name != "" && row.full-name == root.loading-key);
-                                    selected: row.full-name == root.selected;
-                                    export-mode: KeyTree.export-mode;
-                                    checked: row.checked;
-                                    clicked => { row-clicked(row.full-name); }
-                                    toggled(shift) => {
-                                        if shift && root.export-anchor != "" && root.export-anchor != row.full-name {
-                                            KeyTree.export-range-toggled(root.export-anchor, row.full-name);
-                                        } else {
-                                            KeyTree.export-row-toggled(row.full-name);
+                                    height: row-stride;
+                                    if i < rendered-count: TreeRow {
+                                        width: parent.width;
+                                        visible: i >= first-visible-index && i <= last-visible-index;
+                                        kind: row.kind;
+                                        name: row.name;
+                                        count: row.count;
+                                        indent: row.indent;
+                                        loading: row.loading || (row.full-name != "" && row.full-name == root.loading-key);
+                                        selected: row.full-name == root.selected;
+                                        cursor: root.tree-ring && tree-keys.has-focus && i == root.tree-cursor;
+                                        export-mode: KeyTree.export-mode;
+                                        checked: row.checked;
+                                        clicked => {
+                                            root.tree-cursor = i;
+                                            root.tree-cursor-name = row.full-name;
+                                            root.tree-ring = false;
+                                            tree-keys.focus();
+                                            row-clicked(row.full-name);
                                         }
-                                        root.export-anchor = row.full-name;
+                                        toggled(shift) => {
+                                            if shift && root.export-anchor != "" && root.export-anchor != row.full-name {
+                                                KeyTree.export-range-toggled(root.export-anchor, row.full-name);
+                                            } else {
+                                                KeyTree.export-row-toggled(row.full-name);
+                                            }
+                                            root.export-anchor = row.full-name;
+                                        }
+                                        context-requested(x, y) => { root.row-context-requested(row.full-name, x, y); }
                                     }
-                                    context-requested(x, y) => { root.row-context-requested(row.full-name, x, y); }
                                 }
                             }
                         }
-                    }
-                    VScrollBar {
-                        content-height: tree-flick.content-height;
-                        content-y <=> tree-flick.content-y;
+                        VScrollBar {
+                            content-height: tree-flick.content-height;
+                            content-y <=> tree-flick.content-y;
+                        }
                     }
                 }
 
@@ -794,8 +963,15 @@ export component KeyspacePanel inherits FloatingCard {
                     border-radius: Theme.radius-sm;
                     background: new-area.has-hover ? Theme.accent-blue-dim : Theme.accent-blue;
                     new-area := TouchArea {
+                        accessible-role: button;
+                        accessible-label: @tr("New query");
+                        accessible-action-default => { new-area.clicked(); }
                         mouse-cursor: pointer;
                         clicked => { root.new-query-clicked(); }
+                        new-area-keys := KeyActivation {
+                            activated => { new-area.clicked(); }
+                        }
+                        FocusRing { shown: new-area-keys.has-focus; }
                     }
                     HorizontalLayout {
                         alignment: center;
@@ -856,6 +1032,7 @@ export component KeyspacePanel inherits FloatingCard {
                                     }
                                 }
                                 queries-input := TextInput {
+                                    accessible-label: @tr("Filter saved queries");
                                     property <length> computed-x;
                                     x: min(0px, max(parent.width - self.width, self.computed-x));
                                     width: max(parent.width, self.preferred-width);

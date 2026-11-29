@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { HDivider, HResizeHandle, VScrollBar, HScrollBar, WheelScroller, CheckBox } from "widgets.slint";
+import { HDivider, HResizeHandle, VScrollBar, HScrollBar, WheelScroller, CheckBox, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyScroll, TableRowData } from "key-detail-types.slint";
 import { ScrollTopButton } from "key-detail-widgets.slint";
 import { IconSortTriangle } from "icons.slint";
@@ -76,7 +76,11 @@ component TableRow inherits Rectangle {
                     y: Theme.px(2px);
                     checked: selected;
                 }
-                TouchArea {
+                a11y-area-2 := TouchArea {
+                    accessible-role: checkbox;
+                    accessible-label: data.field;
+                    accessible-checkable: true;
+                    accessible-checked: selected;
                     y: -root.pad-y;
                     height: parent.height + 2 * root.pad-y;
                     mouse-cursor: pointer;
@@ -327,6 +331,22 @@ export component TableView inherits Rectangle {
     property <int> focus-col: -1;
     // Ctrl+C on the focused cell: the row and column to copy whole
     callback cell-copy-requested(row: int, column: int);
+    // Enter on a row: its field, to open it in the fields view
+    callback row-activated(field: string);
+    // where the focused cell is in the window, for the menu key's context menu
+    property <length> focus-x;
+    property <length> focus-y;
+    property <length> focus-h;
+    // a row's box clicked (or Space on it): ticks or unticks it, or with Shift the rows from the last one
+    function toggle-row(i: int, shift: bool) {
+        if shift && root.select-anchor >= 0 && root.select-anchor != i {
+            root.select-range(root.select-anchor, i);
+        } else {
+            root.selected[i] = !root.selected[i];
+            root.selected-count += root.selected[i] ? 1 : -1;
+        }
+        root.select-anchor = i;
+    }
     function move-focus(rows-by: int, cols-by: int) {
         focus-row = max(0, min(rows.length - 1, focus-row + rows-by));
         focus-col = max(0, min(columns.length - 1, focus-col + cols-by));
@@ -373,9 +393,22 @@ export component TableView inherits Rectangle {
         vertical-alignment: center;
     }
 
-    // the arrow keys reach it from the focused cell's text, or from itself
+    // the arrow keys reach it from the focused cell's text, or from itself; Tab gives it the
+    // first row in sight. Home/End go along the row, Ctrl+Home/End and the page keys up and down
+    // the rows, Space ticks the row, Enter opens it in the fields view, the menu key its menu.
     if columns.length > 1: table-keys := FocusScope {
         focus-on-click: false;
+        accessible-role: table;
+        accessible-label: root.focus-row >= 0 && root.focus-row < root.rows.length
+            ? root.rows[root.focus-row].field + " · " + (root.focus-col <= 0 ? root.row-column-title : root.columns[root.focus-col])
+            : root.row-column-title;
+        accessible-item-count: root.rows.length;
+        focus-gained(reason) => {
+            if root.focus-row < 0 && root.rows.length > 0 {
+                root.focus-row = max(0, min(root.rows.length - 1, floor(root.view-top / root.row-stride)));
+                root.focus-col = 0;
+            }
+        }
         // Ctrl+C with no text selected copies the focused cell, before the cell's text takes it
         capture-key-pressed(event) => {
             if root.focus-row >= 0 && root.current-selection == "" && (event.modifiers.control || event.modifiers.meta) && (event.text == "c" || event.text == "C") {
@@ -385,9 +418,20 @@ export component TableView inherits Rectangle {
             return reject;
         }
         key-pressed(event) => {
-            if root.focus-row < 0 || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+            if root.focus-row < 0 || root.focus-row >= root.rows.length || event.modifiers.alt || event.modifiers.meta {
                 return reject;
             }
+            if event.modifiers.control {
+                if event.text == Key.Home {
+                    root.move-focus(-root.rows.length, 0);
+                } else if event.text == Key.End {
+                    root.move-focus(root.rows.length, 0);
+                } else {
+                    return reject;
+                }
+                return accept;
+            }
+            let page = max(1, floor(root.flick-height-snapshot / root.row-stride) - 1);
             if event.text == Key.UpArrow {
                 root.move-focus(-1, 0);
             } else if event.text == Key.DownArrow {
@@ -396,6 +440,20 @@ export component TableView inherits Rectangle {
                 root.move-focus(0, -1);
             } else if event.text == Key.RightArrow {
                 root.move-focus(0, 1);
+            } else if event.text == Key.PageUp {
+                root.move-focus(-page, 0);
+            } else if event.text == Key.PageDown {
+                root.move-focus(page, 0);
+            } else if event.text == Key.Home {
+                root.move-focus(0, -root.columns.length);
+            } else if event.text == Key.End {
+                root.move-focus(0, root.columns.length);
+            } else if event.text == " " {
+                root.toggle-row(root.focus-row, event.modifiers.shift);
+            } else if event.text == Key.Return {
+                root.row-activated(root.rows[root.focus-row].field);
+            } else if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                root.context-requested(root.focus-x, root.focus-y + root.focus-h, root.current-selection, root.rows[root.focus-row].field);
             } else {
                 return reject;
             }
@@ -541,15 +599,7 @@ export component TableView inherits Rectangle {
                                         fill: root.fill;
                                         sel-w: root.sel-w;
                                         selected: root.selected[i];
-                                        toggled(shift) => {
-                                            if shift && root.select-anchor >= 0 && root.select-anchor != i {
-                                                root.select-range(root.select-anchor, i);
-                                            } else {
-                                                root.selected[i] = !root.selected[i];
-                                                root.selected-count += root.selected[i] ? 1 : -1;
-                                            }
-                                            root.select-anchor = i;
-                                        }
+                                        toggled(shift) => { root.toggle-row(i, shift); }
                                         selection-changed(text) => { root.current-selection = text; }
                                         context-requested(x, y) => { root.context-requested(x, y, root.current-selection, row.field); }
                                         focus-col: root.focus-row == i ? root.focus-col : -1;
@@ -561,7 +611,12 @@ export component TableView inherits Rectangle {
                                                 table-keys.focus();
                                             }
                                         }
-                                        focus-shown(x, y, w, h) => { table-flick.reveal-cell(x, y, w, h); }
+                                        focus-shown(x, y, w, h) => {
+                                            root.focus-x = x;
+                                            root.focus-y = y;
+                                            root.focus-h = h;
+                                            table-flick.reveal-cell(x, y, w, h);
+                                        }
                                         row-y: parent.y;
                                         row-height: parent.height;
                                         visible: self.in-paint-window;
@@ -596,9 +651,16 @@ export component TableView inherits Rectangle {
                                             y: (parent.height - self.height) / 2;
                                             mixed: true;
                                         }
-                                        if selected-count > 0: TouchArea {
+                                        if selected-count > 0: a11y-area-1 := TouchArea {
+                                            accessible-role: button;
+                                            accessible-label: @tr("Clear selection");
+                                            accessible-action-default => { a11y-area-1.clicked(); }
                                             mouse-cursor: pointer;
                                             clicked => { root.clear-selection(); }
+                                            a11y-area-1-keys := KeyActivation {
+                                                activated => { a11y-area-1.clicked(); }
+                                            }
+                                            FocusRing { shown: a11y-area-1-keys.has-focus; }
                                         }
                                     }
                                     for name[j] in columns: Rectangle {
@@ -628,8 +690,15 @@ export component TableView inherits Rectangle {
                                                 tint: self.filled || triangle-area.has-hover ? Theme.text-primary : Theme.text-tertiary;
                                             }
                                             triangle-area := TouchArea {
+                                                accessible-role: button;
+                                                accessible-label: @tr("Sort by {}", name);
+                                                accessible-action-default => { triangle-area.clicked(); }
                                                 mouse-cursor: pointer;
                                                 clicked => { root.sort-requested(j, root.shown-sort-column == j && !root.shown-sort-descending); }
+                                                triangle-area-keys := KeyActivation {
+                                                    activated => { triangle-area.clicked(); }
+                                                }
+                                                FocusRing { shown: triangle-area-keys.has-focus; }
                                             }
                                         }
                                         HResizeHandle {

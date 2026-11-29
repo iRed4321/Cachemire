@@ -20,6 +20,9 @@ const CLOUD: &str = "cloud";
 /// The chip of the connections using no connection profile.
 const NO_PROFILE_CHIP: &str = "none";
 
+/// The id prefix of an EKS cluster's row: picking it looks through the cluster.
+pub(crate) const EKS_ROW: &str = "eks:";
+
 /// The room a line of chips has at zoom 1 (the list's width less its padding).
 const CHIP_ROOM: f32 = 502.0;
 
@@ -92,9 +95,10 @@ pub(crate) fn shown(state: &AppState, id: &str) -> Shown {
     }
 }
 
-/// "context/namespace" of a Kubernetes connection, a part left out when empty.
+/// "context/namespace" (or "EKS cluster/namespace") of a Kubernetes connection, a part left out when empty.
 pub(crate) fn kube_place(kube: &KubeSettings) -> String {
-    match (kube.context.as_str(), kube.namespace.as_str()) {
+    let cluster = if kube.eks_cluster.is_empty() { kube.context.as_str() } else { kube.eks_cluster.as_str() };
+    match (cluster, kube.namespace.as_str()) {
         ("", "") => t!("current context").into_owned(),
         (context, "") => context.to_string(),
         ("", namespace) => namespace.to_string(),
@@ -196,6 +200,22 @@ fn pinned_cloud_row(app: &App, pin: &PinnedCloud) -> (PickerRow, String) {
     (row, chip)
 }
 
+/// An EKS cluster of the cloud account, as a row that looks through it when picked.
+fn cluster_row(cluster: &str, region: &str) -> (PickerRow, String) {
+    let row = PickerRow {
+        id: format!("{EKS_ROW}{cluster}").into(),
+        name: cluster.into(),
+        address: region.into(),
+        cloud: true,
+        browse: true,
+        kind_label: t!("EKS cluster").as_ref().into(),
+        ssh_label: "Kubernetes".into(),
+        ..Default::default()
+    };
+    let search = search_text(&row, "eks");
+    (row, search)
+}
+
 /// The connection profile chips: all the connections, each profile some use (in the settings'
 /// order), those with none. None when they all fall under one chip.
 fn chip_lines(app: &App, keys: &[&str]) -> Vec<Vec<AwsChip>> {
@@ -238,10 +258,11 @@ struct Entry {
 /// pinned ones apart, then the saved ones and the cloud account's, each last used first.
 pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
     let now = cachemire_core::now_ms();
-    let (saved, cloud) = {
+    let (saved, cloud, region) = {
         let store = app.state.connections.lock();
-        (store.list_state().connections, store.cloud_connections().to_vec())
+        (store.list_state().connections, store.cloud_connections().to_vec(), store.cloud_account().1.to_string())
     };
+    let clusters = app.cloud.borrow().eks_clusters().to_vec();
     let mut all: Vec<Entry> = Vec::new();
     for (items, is_cloud) in [(&saved, false), (&cloud, true)] {
         for item in items {
@@ -249,6 +270,11 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
             all.push(Entry { row, chip, used, cloud: is_cloud, search });
         }
     }
+    for cluster in &clusters {
+        let (row, search) = cluster_row(cluster, &region);
+        all.push(Entry { row, chip: NO_PROFILE_CHIP.to_string(), used: None, cloud: true, search });
+    }
+    let has_cloud = !cloud.is_empty() || !clusters.is_empty();
     // the pinned cloud connections another profile lists, or none listed now
     let away: Vec<PinnedCloud> = {
         let settings = app.state.settings.lock();
@@ -269,7 +295,7 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
         let (source, chip) = settings.connection_filters();
         (source.to_string(), chip.to_string())
     };
-    if cloud.is_empty() || ![SAVED, CLOUD].contains(&source.as_str()) {
+    if !has_cloud || ![SAVED, CLOUD].contains(&source.as_str()) {
         source.clear();
     }
     let in_source = |is_cloud: bool, source: &str| source.is_empty() || (source == CLOUD) == is_cloud;
@@ -279,7 +305,7 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
         chip.clear();
     }
 
-    let sources: Vec<AwsChip> = if cloud.is_empty() {
+    let sources: Vec<AwsChip> = if !has_cloud {
         Vec::new()
     } else {
         let count = |key: &str| {
@@ -368,8 +394,16 @@ pub(super) fn fill_kube_contexts(editor: &ConnectionEditor) {
     editor.set_kube_current_label(label.into());
 }
 
+/// Lists the local AWS profiles in the form, for its EKS cluster's.
+pub(super) fn fill_aws_profiles(app: &App) {
+    crate::app::spawn(&app.rt, cachemire_core::aws::profiles(), |_, window, profiles| {
+        let names: Vec<SharedString> = profiles.unwrap_or_default().into_iter().map(|p| SharedString::from(p.name)).collect();
+        window.global::<ConnectionEditor>().set_aws_profiles(ModelRc::new(VecModel::from(names)));
+    });
+}
+
 /// Opens the form on saved connection `item`, its passwords left blank (blank keeps them).
-fn open_editor(window: &MainWindow, item: &ConnectionItem) {
+fn open_editor(app: &App, window: &MainWindow, item: &ConnectionItem) {
     let editor = window.global::<ConnectionEditor>();
     let ssh = item.ssh.as_ref();
     editor.set_id(item.id.as_str().into());
@@ -391,7 +425,12 @@ fn open_editor(window: &MainWindow, item: &ConnectionItem) {
     editor.set_kube_relay_pod(kube.map(|k| k.relay_pod.as_str()).unwrap_or_default().into());
     editor.set_kube_temporary_relay(kube.is_some_and(|k| k.temporary_relay));
     editor.set_kube_relay_image(kube.map(|k| k.relay_image.as_str()).unwrap_or_default().into());
-    fill_kube_contexts(&editor);
+    editor.set_kube_eks(kube.is_some_and(|k| !k.eks_cluster.is_empty()));
+    editor.set_kube_eks_cluster(kube.map(|k| k.eks_cluster.as_str()).unwrap_or_default().into());
+    editor.set_kube_aws_profile(kube.map(|k| k.aws_profile.as_str()).unwrap_or_default().into());
+    editor.set_kube_password_secret(kube.map(|k| k.password_secret.as_str()).unwrap_or_default().into());
+    editor.set_kube_password_key(kube.map(|k| k.password_key.as_str()).unwrap_or_default().into());
+    super::fill_kube_lists(app, &editor);
     editor.set_profile_enabled(!item.profile_id.is_empty());
     editor.set_profile_id(item.profile_id.as_str().into());
     editor.set_read_only(item.read_only);
@@ -414,7 +453,7 @@ fn edit(app: &App, window: &MainWindow, id: &str) {
     };
     match item {
         Some(_) if cloud => window.global::<CloudSettings>().invoke_open_requested(1, id.into()),
-        Some(item) => open_editor(window, &item),
+        Some(item) => open_editor(app, window, &item),
         None => {}
     }
 }

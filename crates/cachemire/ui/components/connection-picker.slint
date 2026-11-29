@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { HDivider, VScrollBar, IconButton, CheckRow, ModalButton, BackdropArea } from "widgets.slint";
+import { HDivider, VScrollBar, IconButton, CheckRow, ModalButton, BackdropArea, KeyActivation, FocusRing } from "widgets.slint";
 import { IconPlus, IconPencil, IconCloud, IconDot, IconStar, IconCluster, IconLock } from "icons.slint";
 import { PastePopup } from "widgets.slint";
 import { SearchField } from "key-detail-widgets.slint";
@@ -51,7 +51,18 @@ export component ProfileChip inherits Rectangle {
     border-color: on ? Theme.accent-blue-dim : Theme.border-soft;
     background: on ? Theme.bg-selected-soft : (area.has-hover ? Theme.bg-hover-elevated : transparent);
 
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: button;
+    accessible-label: root.data.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     HorizontalLayout {
         padding-left: Theme.px(9px);
         padding-right: Theme.px(9px);
@@ -83,7 +94,18 @@ component SourceSegment inherits Rectangle {
 
     width: row.preferred-width;
     background: on ? Theme.bg-selected-soft : (area.has-hover ? Theme.bg-hover-elevated : transparent);
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: radio-button;
+    accessible-label: root.data.key == "saved" ? @tr("connection source" => "Saved") : root.data.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     row := HorizontalLayout {
         padding-left: Theme.px(9px);
         padding-right: Theme.px(9px);
@@ -325,8 +347,15 @@ export component ConnectionDropdown inherits Rectangle {
                 background: p.active ? Theme.bg-selected-soft
                     : (tile-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
                 tile-area := TouchArea {
+                    accessible-role: list-item;
+                    accessible-label: p.name;
+                    accessible-action-default => { tile-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.connection-clicked(p.id); }
+                    tile-area-keys := KeyActivation {
+                        activated => { tile-area.clicked(); }
+                    }
+                    FocusRing { shown: tile-area-keys.has-focus; }
                 }
                 HorizontalLayout {
                     padding-left: Theme.px(8px);
@@ -415,6 +444,10 @@ export component ConnectionDropdown inherits Rectangle {
                                 background: r.active ? Theme.bg-selected-soft
                                     : (i == ConnectionState.highlighted || row-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated);
                                 row-area := TouchArea {
+                                    accessible-role: list-item;
+                                    accessible-label: r.name;
+                                    accessible-description: r.address;
+                                    accessible-action-default => { row-area.clicked(); }
                                     mouse-cursor: pointer;
                                     clicked => { root.connection-clicked(r.id); }
                                 }
@@ -499,12 +532,13 @@ export component ConnectionDropdown inherits Rectangle {
                                         }
                                     }
                                     // the star and the pencil show on the row under the pointer or the keyboard
-                                    VerticalLayout {
+                                    if r.browse: Rectangle { width: Theme.px(60px); }
+                                    if !r.browse: VerticalLayout {
                                         alignment: center;
                                         IconButton {
                                             box-size: Theme.px(26px);
                                             hint: @tr("Pin to the top");
-                                            opacity: row-area.has-hover || self.hovered || i == ConnectionState.highlighted ? 1 : 0;
+                                            opacity: row-area.has-hover || self.hovered || self.focused || i == ConnectionState.highlighted ? 1 : 0;
                                             clicked => {
                                                 ConnectionState.pin-toggled(r.id);
                                                 root.relist();
@@ -512,12 +546,12 @@ export component ConnectionDropdown inherits Rectangle {
                                             IconStar { size: Theme.icon-sm; tint: Theme.text-secondary; }
                                         }
                                     }
-                                    VerticalLayout {
+                                    if !r.browse: VerticalLayout {
                                         alignment: center;
                                         IconButton {
                                             box-size: Theme.px(26px);
                                             hint: r.cloud ? @tr("Connection settings") : @tr("Edit connection");
-                                            opacity: row-area.has-hover || self.hovered || i == ConnectionState.highlighted ? 1 : 0;
+                                            opacity: row-area.has-hover || self.hovered || self.focused || i == ConnectionState.highlighted ? 1 : 0;
                                             clicked => { root.edit-clicked(r.id); }
                                             IconPencil { size: Theme.icon-sm; tint: Theme.text-secondary; }
                                         }
@@ -552,8 +586,15 @@ export component ConnectionDropdown inherits Rectangle {
                     border-radius: Theme.radius-sm;
                     background: new-area.has-hover ? Theme.bg-hover-elevated : transparent;
                     new-area := TouchArea {
+                        accessible-role: button;
+                        accessible-label: @tr("New connection");
+                        accessible-action-default => { new-area.clicked(); }
                         mouse-cursor: pointer;
                         clicked => { root.new-connection-clicked(); }
+                        new-area-keys := KeyActivation {
+                            activated => { new-area.clicked(); }
+                        }
+                        FocusRing { shown: new-area-keys.has-focus; }
                     }
                     new-row := HorizontalLayout {
                         x: Theme.px(8px);
@@ -578,8 +619,15 @@ export component ConnectionDropdown inherits Rectangle {
                     border-radius: Theme.radius-sm;
                     background: transfer-area.has-hover ? Theme.bg-hover-elevated : transparent;
                     transfer-area := TouchArea {
+                        accessible-role: button;
+                        accessible-label: @tr("Import / Export");
+                        accessible-action-default => { transfer-area.clicked(); }
                         mouse-cursor: pointer;
                         clicked => { root.transfer-clicked(); }
+                        transfer-area-keys := KeyActivation {
+                            activated => { transfer-area.clicked(); }
+                        }
+                        FocusRing { shown: transfer-area-keys.has-focus; }
                     }
                     transfer-label := Text {
                         text: @tr("Import / Export");
@@ -681,6 +729,8 @@ export component ConnectionModalField inherits Rectangle {
                     }
 
                     input := TextInput {
+                        accessible-label: root.label;
+                        accessible-placeholder-text: root.placeholder;
                         property <length> computed-x;
                         x: min(0px, max(parent.width - self.width, self.computed-x));
                         width: max(parent.width, self.preferred-width);
@@ -748,8 +798,17 @@ export component ProfileChoiceList inherits Rectangle {
                     // opaque at rest (the list box's color): a hover change only redraws the row
                     background: choice-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-sunken;
                     choice-area := TouchArea {
+                        accessible-role: radio-button;
+                        accessible-label: p.name;
+                        accessible-checkable: true;
+                        accessible-checked: root.selected == p.id;
+                        accessible-action-default => { choice-area.clicked(); }
                         mouse-cursor: pointer;
                         clicked => { root.selected = p.id; }
+                        choice-area-keys := KeyActivation {
+                            activated => { choice-area.clicked(); }
+                        }
+                        FocusRing { shown: choice-area-keys.has-focus; }
                     }
                     HorizontalLayout {
                         padding-left: Theme.px(10px);
@@ -861,7 +920,16 @@ export component SshTunnelFields inherits VerticalLayout {
                 border-width: 1px;
                 border-color: Theme.border-soft;
                 background: browse-area.has-hover ? Theme.bg-hover : transparent;
-                browse-area := TouchArea { mouse-cursor: pointer; clicked => { root.browse-key(); } }
+                browse-area := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Browse…");
+                    accessible-action-default => { browse-area.clicked(); }
+                    mouse-cursor: pointer; clicked => { root.browse-key(); }
+                    browse-area-keys := KeyActivation {
+                        activated => { browse-area.clicked(); }
+                    }
+                    FocusRing { shown: browse-area-keys.has-focus; }
+                }
                 Text {
                     text: @tr("Browse…");
                     color: Theme.text-secondary;
@@ -917,8 +985,17 @@ export component ContextChoiceList inherits Rectangle {
                     height: root.row-height;
                     background: context-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-sunken;
                     context-area := TouchArea {
+                        accessible-role: radio-button;
+                        accessible-label: name;
+                        accessible-checkable: true;
+                        accessible-checked: root.selected == name;
+                        accessible-action-default => { context-area.clicked(); }
                         mouse-cursor: pointer;
                         clicked => { root.selected = root.selected == name ? "" : name; }
+                        context-area-keys := KeyActivation {
+                            activated => { context-area.clicked(); }
+                        }
+                        FocusRing { shown: context-area-keys.has-focus; }
                     }
                     Text {
                         x: Theme.px(10px);
@@ -969,6 +1046,11 @@ export component ConnectionModal inherits Rectangle {
     in-out property <string> field-kube-relay-pod <=> ConnectionEditor.kube-relay-pod;
     in-out property <bool> field-kube-temporary-relay <=> ConnectionEditor.kube-temporary-relay;
     in-out property <string> field-kube-relay-image <=> ConnectionEditor.kube-relay-image;
+    in-out property <bool> field-kube-eks <=> ConnectionEditor.kube-eks;
+    in-out property <string> field-kube-eks-cluster <=> ConnectionEditor.kube-eks-cluster;
+    in-out property <string> field-kube-aws-profile <=> ConnectionEditor.kube-aws-profile;
+    in-out property <string> field-kube-password-secret <=> ConnectionEditor.kube-password-secret;
+    in-out property <string> field-kube-password-key <=> ConnectionEditor.kube-password-key;
     // "Add a connection profile" is ticked, and the one chosen
     in-out property <bool> field-profile-enabled <=> ConnectionEditor.profile-enabled;
     in-out property <string> field-profile-id <=> ConnectionEditor.profile-id;
@@ -1090,21 +1172,59 @@ export component ConnectionModal inherits Rectangle {
                 }
                 if root.field-kube-enabled: VerticalLayout {
                     spacing: Theme.px(10px);
-                    ConnectionModalField {
+                    // an EKS cluster signed in to with an AWS profile, or a kubeconfig context
+                    CheckRow {
+                        text: @tr("EKS cluster, signed in with an AWS profile");
+                        checked: root.field-kube-eks;
+                        toggled => {
+                            root.field-kube-eks = !root.field-kube-eks;
+                            if root.field-kube-eks { ConnectionEditor.aws-profiles-requested(); }
+                        }
+                    }
+                    if !root.field-kube-eks: ConnectionModalField {
                         clipboard-has-text() => { return root.clipboard-has-text(); }
                         label: @tr("Context");
                         placeholder: ConnectionEditor.kube-current-label;
                         text <=> root.field-kube-context;
                     }
-                    if ConnectionEditor.kube-contexts.length > 0: ContextChoiceList {
+                    if !root.field-kube-eks && ConnectionEditor.kube-contexts.length > 0: ContextChoiceList {
                         items: ConnectionEditor.kube-contexts;
                         selected <=> root.field-kube-context;
                     }
-                    ConnectionModalField {
-                        clipboard-has-text() => { return root.clipboard-has-text(); }
-                        label: @tr("Namespace");
-                        placeholder: @tr("the context's namespace");
-                        text <=> root.field-kube-namespace;
+                    if root.field-kube-eks: HorizontalLayout {
+                        spacing: Theme.px(10px);
+                        ConnectionModalField {
+                            clipboard-has-text() => { return root.clipboard-has-text(); }
+                            label: @tr("AWS profile");
+                            placeholder: "default";
+                            text <=> root.field-kube-aws-profile;
+                        }
+                        ConnectionModalField {
+                            clipboard-has-text() => { return root.clipboard-has-text(); }
+                            label: @tr("EKS cluster");
+                            text <=> root.field-kube-eks-cluster;
+                        }
+                    }
+                    if root.field-kube-eks && ConnectionEditor.aws-profiles.length > 0: ContextChoiceList {
+                        items: ConnectionEditor.aws-profiles;
+                        selected <=> root.field-kube-aws-profile;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.px(10px);
+                        ConnectionModalField {
+                            horizontal-stretch: 1;
+                            clipboard-has-text() => { return root.clipboard-has-text(); }
+                            label: @tr("Namespace");
+                            placeholder: root.field-kube-eks ? "default" : @tr("the context's namespace");
+                            text <=> root.field-kube-namespace;
+                        }
+                        VerticalLayout {
+                            alignment: end;
+                            ModalButton {
+                                text: @tr("Find Redis…");
+                                clicked => { ConnectionEditor.find-requested(ConnectionEditor.form()); }
+                            }
+                        }
                     }
                     // a relay pod started for the connection, or one named
                     CheckRow {
@@ -1123,6 +1243,21 @@ export component ConnectionModal inherits Rectangle {
                         label: @tr("Relay pod");
                         placeholder: @tr("none");
                         text <=> root.field-kube-relay-pod;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.px(10px);
+                        ConnectionModalField {
+                            clipboard-has-text() => { return root.clipboard-has-text(); }
+                            label: @tr("Password from the Secret");
+                            placeholder: @tr("none");
+                            text <=> root.field-kube-password-secret;
+                        }
+                        ConnectionModalField {
+                            clipboard-has-text() => { return root.clipboard-has-text(); }
+                            label: @tr("Its key");
+                            placeholder: "redis-password";
+                            text <=> root.field-kube-password-key;
+                        }
                     }
                     Text {
                         text: root.field-kube-temporary-relay
@@ -1176,6 +1311,7 @@ export component ConnectionModal inherits Rectangle {
 
                 if error != "": Text {
                     text: error;
+                    accessible-live-region: assertive;
                     height: Theme.pt(14px);
                     color: Theme.accent-red;
                     font-size: Theme.pt(11px);
@@ -1186,6 +1322,7 @@ export component ConnectionModal inherits Rectangle {
                 // room for two lines, so a test result doesn't change the form's height
                 Text {
                     text: root.test-status;
+                    accessible-live-region: polite;
                     height: Theme.pt(30px);
                     color: root.test-ok ? Theme.accent-green : Theme.accent-red;
                     font-size: Theme.pt(11px);

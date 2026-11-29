@@ -5,6 +5,7 @@
 use crate::t;
 
 use cachemire_core::aws::AwsError;
+use cachemire_core::aws::eks::AuthMode;
 use cachemire_core::connection::kube_tunnel::KubeError;
 use cachemire_core::connection::ssh_tunnel::TunnelError;
 use cachemire_core::error::{Error as CoreError, FileError, Invalid, NotFound, SystemError, Timeout};
@@ -90,6 +91,7 @@ impl Localize for Invalid {
             Invalid::SshHost => t!("SSH host is required."),
             Invalid::SshPort => t!("SSH port must be a number between 1 and 65535."),
             Invalid::SshLogin => t!("Provide an SSH password or a private key."),
+            Invalid::SecretKey => t!("Say which key of the Secret holds the password."),
             Invalid::SshCredentials => {
                 t!("This SSH connection has no username or password: fill them in, or make an SSH profile active in Settings.")
             }
@@ -211,6 +213,42 @@ impl Localize for KubeError {
             KubeError::Config(error) => t!("couldn't read the Kubernetes configuration: %{error}", error = error),
             KubeError::Request(error) => t!("couldn't reach the Kubernetes cluster: %{error}", error = error),
             KubeError::Refused { message } => t!("Kubernetes refused: %{message}", message = message),
+            KubeError::Unauthorized { message } => t!("the Kubernetes cluster didn't accept the sign-in: %{message}", message = message),
+            KubeError::Aws(error) => t!("couldn't sign in to AWS for the EKS cluster: %{error}", error = error.localized()),
+            KubeError::EksRefused { cluster, identity, mode } => {
+                let who = if identity.is_empty() { t!("your AWS identity").into_owned() } else { identity.clone() };
+                match mode {
+                    AuthMode::AccessEntries => t!(
+                        "the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry",
+                        cluster = cluster,
+                        who = who
+                    ),
+                    AuthMode::ConfigMap => t!(
+                        "the EKS cluster %{cluster} doesn't let %{who} in: ask its admins to map it in the aws-auth ConfigMap",
+                        cluster = cluster,
+                        who = who
+                    ),
+                    AuthMode::Both => t!(
+                        "the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry or a mapping in the aws-auth ConfigMap",
+                        cluster = cluster,
+                        who = who
+                    ),
+                }
+            }
+            KubeError::EksPrivate { cluster, .. } => t!(
+                "couldn't reach the EKS cluster %{cluster}: its API server only answers inside its VPC (private endpoint)",
+                cluster = cluster
+            ),
+            KubeError::EksRestricted { cluster, ranges, .. } => {
+                t!("couldn't reach the EKS cluster %{cluster}: its API server only answers to %{ranges}", cluster = cluster, ranges = ranges)
+            }
+            KubeError::SecretRefused { secret, namespace, message } => t!(
+                "couldn't read the password from the Secret %{secret} of the namespace %{namespace}: %{message}",
+                secret = secret,
+                namespace = namespace,
+                message = message
+            ),
+            KubeError::SecretKey { secret, key } => t!("the Secret %{secret} has no key %{key}", secret = secret, key = key),
             KubeError::NoSelector { service } => {
                 t!("the Service %{service} has no pods behind it (no selector): use a relay pod in the connection", service = service)
             }
@@ -266,6 +304,7 @@ impl Localize for AwsError {
             AwsError::Browser(error) => t!("Couldn't open the browser: %{error}", error = error),
             AwsError::SignInRefused(reason) => t!("The sign-in was refused in the browser: %{error}", error = reason),
             AwsError::Callback(error) => t!("Couldn't wait for the browser's answer: %{error}", error = error),
+            AwsError::Token(error) => t!("Couldn't make the EKS sign-in token: %{error}", error = error),
         }
         .into_owned()
     }

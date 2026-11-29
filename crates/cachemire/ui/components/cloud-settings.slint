@@ -166,6 +166,7 @@ export component CloudSettingsModal inherits Rectangle {
 
                 if CloudSettings.error != "": Text {
                     text: CloudSettings.error;
+                    accessible-live-region: polite;
                     height: Theme.pt(14px);
                     color: Theme.accent-red;
                     font-size: Theme.pt(11px);

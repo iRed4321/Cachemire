@@ -31,7 +31,7 @@ open.workspace = true
 semver.workspace = true
 # the fork's patched/1.19.1 branch at a fixed commit (also for slint-build): move both `rev`s to update
 # what the fork changes and how to move to a newer Slint: docs/slint-fork.md
-slint = { git = "https://github.com/iRed4321/SlintFork.git", rev = "669793340b1d78ced848aaf271140578e725bb59", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "unstable-winit-030"] }
+slint = { git = "https://github.com/iRed4321/SlintFork.git", rev = "669793340b1d78ced848aaf271140578e725bb59", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "unstable-winit-030", "accessibility"] }
 thiserror.workspace = true
 # the log: a daily file in the data directory (see logging.rs), and stderr in debug builds
 tracing.workspace = true

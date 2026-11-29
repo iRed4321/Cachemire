@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ModalButton, SegmentedToggle, CheckBox, CheckRow, VScrollBar, BackdropArea } from "widgets.slint";
+import { ModalButton, SegmentedToggle, CheckBox, CheckRow, VScrollBar, BackdropArea, KeyActivation, FocusRing } from "widgets.slint";
 
 // One connection of the import file, or of the saved ones, in the list to tick.
 export struct TransferRow {
@@ -65,6 +65,12 @@ component TransferList inherits Rectangle {
                     // opaque at rest (the list box's color): a hover change only redraws the row
                     background: row-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-sunken;
                     row-area := TouchArea {
+                        accessible-role: checkbox;
+                        accessible-label: row.name;
+                        accessible-description: row.detail;
+                        accessible-checkable: true;
+                        accessible-checked: row.ticked;
+                        accessible-action-default => { row-area.clicked(); }
                         mouse-cursor: pointer;
                         // Shift is read on the press: a click carries no modifiers
                         property <bool> shift-down: false;
@@ -81,6 +87,10 @@ component TransferList inherits Rectangle {
                             }
                             root.anchor = i;
                         }
+                        row-area-keys := KeyActivation {
+                            activated => { row-area.clicked(); }
+                        }
+                        FocusRing { shown: row-area-keys.has-focus; }
                     }
                     HorizontalLayout {
                         padding-left: Theme.px(10px);
@@ -227,6 +237,7 @@ export component ConnectionTransferModal inherits Rectangle {
                 // room for two lines, so a message doesn't change the window's height either
                 Text {
                     text: ConnectionTransfer.message;
+                    accessible-live-region: polite;
                     height: Theme.pt(30px);
                     color: ConnectionTransfer.message-ok ? Theme.accent-green : Theme.accent-red;
                     font-size: Theme.pt(11px);

@@ -548,10 +548,26 @@ pub fn forget(app: &App, connection: &str) {
     app.keyspace.0.tree.lock().parked_folders.remove(connection);
 }
 
+/// The row of `rows` whose full name is `name`, -1 for none.
+fn row_index(rows: &ModelRc<KeyspaceRowData>, name: &str) -> i32 {
+    rows.iter().position(|row| row.full_name == name).map_or(-1, |i| i as i32)
+}
+
+/// The folder row holding row `index`: the nearest one above it that is less indented, -1 for none.
+fn parent_row(rows: &ModelRc<KeyspaceRowData>, index: i32) -> i32 {
+    let Some(indent) = usize::try_from(index).ok().and_then(|i| rows.row_data(i)).map(|row| row.indent) else { return -1 };
+    (0..index.max(0) as usize).rev().find(|&i| rows.row_data(i).is_some_and(|row| row.indent < indent)).map_or(-1, |i| i as i32)
+}
+
 /// Wires the tree's rows, its search box and its refresh button.
 pub fn init(app: &Rc<App>, window: &MainWindow) {
     selection::init(app, window);
     edit::init(app, window);
+    let tree = window.global::<KeyTree>();
+    let weak = window.as_weak();
+    tree.on_row_index(move |name| weak.upgrade().map_or(-1, |w| row_index(&w.global::<KeyTree>().get_rows(), &name)));
+    let weak = window.as_weak();
+    tree.on_parent_row(move |index| weak.upgrade().map_or(-1, |w| parent_row(&w.global::<KeyTree>().get_rows(), index)));
     window.global::<KeyTree>().on_row_clicked({
         let app = app.clone();
         move |full_name| on_row_clicked(&app, full_name.to_string())

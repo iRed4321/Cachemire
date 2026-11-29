@@ -100,6 +100,10 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
 /// Connects to the connection picked in the list; a pinned cloud one that isn't listed is
 /// reached through its AWS profile first.
 fn select(app: &App, window: &MainWindow, id: &str) {
+    if let Some(cluster) = id.strip_prefix(picker::EKS_ROW) {
+        crate::cluster_browser::open_cloud_cluster(app, window, cluster);
+        return;
+    }
     if app.state.connections.lock().get(id).is_none() {
         let pin = app.state.settings.lock().pinned_cloud().iter().find(|p| p.id == id).cloned();
         if let Some(pin) = pin {
@@ -108,6 +112,12 @@ fn select(app: &App, window: &MainWindow, id: &str) {
         }
     }
     connect_to(window, app.state.clone(), &app.rt, id.to_string(), true);
+}
+
+/// Fills the form's lists of kubeconfig contexts and of AWS profiles.
+pub(crate) fn fill_kube_lists(app: &App, editor: &ConnectionEditor) {
+    picker::fill_kube_contexts(editor);
+    picker::fill_aws_profiles(app);
 }
 
 /// Deletes the Kubernetes relay pods started for connections, waiting at most 3 s: for when
@@ -181,6 +191,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     editor.on_test_requested(|form| crate::app::with(|app, window| test_form(app, window, &form)));
     editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form)));
     editor.on_kube_contexts_requested(|| crate::app::with(|_, window| picker::fill_kube_contexts(&window.global::<ConnectionEditor>())));
+    editor.on_aws_profiles_requested(|| crate::app::with(|app, _| picker::fill_aws_profiles(app)));
     // "Browse…" beside the SSH private key
     editor.on_browse_key(|| {
         crate::app::with(|app, window| {
@@ -398,6 +409,10 @@ fn payload_from_form(form: &ConnectionForm) -> Result<ConnectionPayloadInput, Er
         kube_relay_pod: Some(form.kube_relay_pod.trim().to_string()),
         kube_temporary_relay: Some(form.kube_temporary_relay),
         kube_relay_image: Some(form.kube_relay_image.trim().to_string()),
+        kube_eks_cluster: Some(form.kube_eks_cluster.trim().to_string()),
+        kube_aws_profile: Some(form.kube_aws_profile.trim().to_string()),
+        kube_password_secret: Some(form.kube_password_secret.trim().to_string()),
+        kube_password_key: Some(form.kube_password_key.trim().to_string()),
         profile_id: Some(form.profile_id.to_string()),
         read_only: Some(form.read_only),
     })
