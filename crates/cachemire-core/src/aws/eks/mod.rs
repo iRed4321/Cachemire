@@ -201,3 +201,6 @@ pub(crate) fn presigned_token(credentials: Credentials, region: &str, cluster: &
     url.query_pairs_mut().extend_pairs(instructions.params().iter().map(|(name, value)| (*name, value.as_ref())));
     Ok(Secret::from(format!("k8s-aws-v1.{}", URL_SAFE_NO_PAD.encode(url.as_str()))))
 }
+
+#[cfg(test)]
+mod tests;

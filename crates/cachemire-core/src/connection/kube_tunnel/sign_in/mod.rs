@@ -256,3 +256,6 @@ async fn renew(signer: Arc<Signer>, cluster: String, header: Arc<RwLock<HeaderVa
 
 /// How long opening a Kubernetes tunnel may also wait for: a sign-in in the browser.
 pub const SIGN_IN_ALLOWANCE: Duration = aws::SIGN_IN_TIMEOUT;
+
+#[cfg(test)]
+mod tests;

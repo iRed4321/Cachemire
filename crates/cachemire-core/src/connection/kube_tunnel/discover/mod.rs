@@ -269,3 +269,6 @@ async fn may_relay(client: &Client, namespace: &str) -> Option<bool> {
     }
     Some(allowed)
 }
+
+#[cfg(test)]
+mod tests;

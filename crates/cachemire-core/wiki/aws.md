@@ -71,7 +71,7 @@ settings layer fills in the profile and tunnel afterwards
 
 ## EKS
 
-`aws/eks.rs` (see also the Kubernetes part of [connection](crate::wiki::connection)):
+`aws/eks/` (see also the Kubernetes part of [connection](crate::wiki::connection)):
 
 - [`clusters`](crate::aws::eks::clusters) lists the EKS cluster names of a profile, in its region
   (`ListClusters`, paged), with the account (STS). The app lists them after the ElastiCache endpoints, so a

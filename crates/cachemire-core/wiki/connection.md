@@ -337,7 +337,7 @@ cluster and an AWS profile), the namespace (empty: the context's, `default` for 
 pod, named or temporary, and an optional Secret holding the password; the URL's host is the name inside
 the cluster (`redis://redis:6379`).
 
-**Signing in** (`kube_tunnel/sign_in.rs`, `sign_in`):
+**Signing in** (`kube_tunnel/sign_in/`, `sign_in`):
 
 - **EKS cluster** (`eks_cluster` set): no kubeconfig. [`Signer`](crate::aws::eks::Signer) signs in with
   `aws_profile` ("" for `default`, its own region, see [aws](crate::wiki::aws)), `DescribeCluster` gives the
@@ -414,7 +414,7 @@ a port-forward is opened once; with TLS the handshake is tried. An error the API
 missing pod, a refused permission) is [`KubeError::Refused`](crate::connection::kube_tunnel::KubeError::Refused)
 with its message. Like SSH, [`Error::Kube`](crate::error::Error::Kube) has the kind `Tunnel`.
 
-**Finding servers** ([`discover`](crate::connection::kube_tunnel::discover), `kube_tunnel/discover.rs`): lists
+**Finding servers** ([`discover`](crate::connection::kube_tunnel::discover), `kube_tunnel/discover/`): lists
 the Services of a namespace, or of all of them (refused: the connection's namespace, `all_refused`), and the
 pods (at most 5000; refused or cut short: `pods_partial`), and keeps the Services that look like a Redis
 server ([`FoundBy`](crate::connection::kube_tunnel::FoundBy)), in this order: a port 6379 or 6380, a port whose

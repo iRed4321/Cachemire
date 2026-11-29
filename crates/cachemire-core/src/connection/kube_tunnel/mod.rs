@@ -338,6 +338,7 @@ struct TemporaryRelay {
 }
 
 /// Where a starting pod stands.
+#[derive(Debug, PartialEq, Eq)]
 enum Progress {
     Running,
     Waiting(String),
@@ -717,3 +718,6 @@ pub fn contexts() -> Result<(Vec<String>, String), KubeError> {
     let names = config.contexts.into_iter().map(|context| context.name).collect();
     Ok((names, config.current_context.unwrap_or_default()))
 }
+
+#[cfg(test)]
+mod tests;

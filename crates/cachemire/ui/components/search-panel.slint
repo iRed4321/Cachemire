@@ -382,6 +382,8 @@ export component SearchPanel inherits Rectangle {
                                     cursor: root.hit-ring && hits-keys.has-focus && i == root.hit-cursor;
                                     opened => {
                                         root.hit-cursor = i;
+                                        root.hit-ring = false;
+                                        hits-keys.focus();
                                         root.hit-opened(row.key-name, row.target-field);
                                     }
                                 }
