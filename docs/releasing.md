@@ -238,7 +238,7 @@ If Renovate's pull request fails its checks (an update breaks the build or a tes
 - after a stable release, `next` is part of `main`'s history: it's **fast-forwarded** to it, or, if you committed on `next` since, merged with it without any conflict;
 - after a fix, `main` is **merged** into `next` (a `Merge main into next` commit). `next` isn't rebased: its commits are already released as betas, and rewriting them would take its beta tags off the branch;
 - a conflict in **`CHANGELOG.md`** (both sides wrote under `## Unreleased`) is resolved by itself: `next`'s `## Unreleased`, with the lines `main` added to it, then every released section as `main` has it, newest first;
-- a conflict in **`Cargo.lock`** too: `main`'s, completed by `cargo update --workspace` with what `next`'s manifests need on top;
+- a conflict in **`Cargo.lock`** too: `main`'s, completed by `cargo update --workspace` with what `next`'s manifests need on top, then each package `next` had locked at a higher version (a security update, say) is put back to it where the manifests allow;
 - a conflict anywhere else stops it, with the merge under way: resolve it, `git add` the files and `git commit`, then run the command again.
 
 The merge needs a clean working tree: commit or stash your changes first. `cargo ship sync` alone does the same, pushes `next`, and deletes the local `fix/*` branches whose pull request is merged.
