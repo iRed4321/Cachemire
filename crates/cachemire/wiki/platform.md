@@ -30,7 +30,7 @@ targets (CI runs both).
 | Update | downloads the MSI, checks its SHA-256, runs `msiexec /passive` from a hidden PowerShell that reopens the app, quits | opens the release page in the browser |
 | Passing focus on link hand-over | `AllowSetForegroundWindow` | not needed |
 | File mode | no mode bits | files `0600`, directories `0700` |
-| Packages | MSI, portable zip | AppImage, `.deb` |
+| Packages | MSI, portable zip | AppImage (carries glibc, its loader and every library, started through that loader by `AppRun`), `.deb` |
 
 ## Backend and renderer
 
