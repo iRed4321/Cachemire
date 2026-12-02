@@ -27,7 +27,7 @@ use crate::secret::Secret;
 mod discover;
 mod sign_in;
 
-pub use discover::{Discovery, Found, FoundBy, discover};
+pub use discover::{Discovery, Found, FoundBy, discover, namespaces};
 pub use sign_in::SIGN_IN_ALLOWANCE;
 use sign_in::{EksAuth, SignedIn};
 

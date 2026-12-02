@@ -15,6 +15,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **EKS**: a connection can sign in to an EKS cluster with an AWS profile, with no kubeconfig nor AWS CLI; kubeconfig contexts using `aws eks get-token` no longer need Cachemire started from a terminal
 - **EKS**: an AWS profile's EKS clusters show in the connection list; "Find Redis…" (also in the connection form) lists a cluster's Services that look like Redis servers, and picking one fills in a connection
 - **Kubernetes**: a connection can read its Redis password from a Kubernetes Secret each time it connects
+- **Kubernetes**: in the connection form, the context, AWS profile, EKS cluster and namespace each have a dropdown (the profile's clusters, the cluster's namespaces); typing still works
 - **Accessibility**: screen readers can read and use the interface: every button, box, tab, list row and message has a name and a role
 - **Accessibility**: Tab reaches the buttons, tabs, rows and switches, Enter or Space uses them, and a blue ring shows which one has the focus
 - **Keyboard**: the arrow keys, Page Up/Down and Home/End move through the key tree, tables and search results; Right and Left open and close folders, Enter opens

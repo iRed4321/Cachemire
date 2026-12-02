@@ -2,14 +2,14 @@
 //! what is typed, a source and a connection profile chip, the pinned ones apart. Also what the
 //! title bar says of the connection it shows (its profile, its server).
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::app::App;
 use crate::connections::profiles::to_tint;
 use crate::error::Localize;
 use crate::t;
 use crate::{AwsAccount, AwsChip, CloudSettings, ConnectionEditor, ConnectionState, MainWindow, PickerRow, ProfileTint};
-use cachemire_core::connection::{ConnectionItem, KubeSettings, ServerKind, kube_tunnel};
+use cachemire_core::connection::{ConnectionItem, KubeSettings, ServerKind};
 use cachemire_core::settings::PinnedCloud;
 use cachemire_core::state::AppState;
 
@@ -386,22 +386,6 @@ fn save_filters(app: &App, window: &MainWindow, source: Option<&str>, chip: Opti
     }
 }
 
-/// Lists the kubeconfig's contexts in the form, and names the current one for the field's placeholder.
-pub(super) fn fill_kube_contexts(editor: &ConnectionEditor) {
-    let (contexts, current) = kube_tunnel::contexts().unwrap_or_default();
-    let label = if current.is_empty() { t!("current context").into_owned() } else { t!("current: %{name}", name = current).into_owned() };
-    editor.set_kube_contexts(ModelRc::new(VecModel::from(contexts.into_iter().map(SharedString::from).collect::<Vec<_>>())));
-    editor.set_kube_current_label(label.into());
-}
-
-/// Lists the local AWS profiles in the form, for its EKS cluster's.
-pub(super) fn fill_aws_profiles(app: &App) {
-    crate::app::spawn(&app.rt, cachemire_core::aws::profiles(), |_, window, profiles| {
-        let names: Vec<SharedString> = profiles.unwrap_or_default().into_iter().map(|p| SharedString::from(p.name)).collect();
-        window.global::<ConnectionEditor>().set_aws_profiles(ModelRc::new(VecModel::from(names)));
-    });
-}
-
 /// Opens the form on saved connection `item`, its passwords left blank (blank keeps them).
 fn open_editor(app: &App, window: &MainWindow, item: &ConnectionItem) {
     let editor = window.global::<ConnectionEditor>();
@@ -430,7 +414,7 @@ fn open_editor(app: &App, window: &MainWindow, item: &ConnectionItem) {
     editor.set_kube_aws_profile(kube.map(|k| k.aws_profile.as_str()).unwrap_or_default().into());
     editor.set_kube_password_secret(kube.map(|k| k.password_secret.as_str()).unwrap_or_default().into());
     editor.set_kube_password_key(kube.map(|k| k.password_key.as_str()).unwrap_or_default().into());
-    super::fill_kube_lists(app, &editor);
+    super::kube_lists::fill(app, &editor);
     editor.set_profile_enabled(!item.profile_id.is_empty());
     editor.set_profile_id(item.profile_id.as_str().into());
     editor.set_read_only(item.read_only);

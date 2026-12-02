@@ -21,6 +21,7 @@ use cachemire_core::secret_vault::{LeftOut, SecretsPolicy, staged};
 use cachemire_core::settings::ConnectionProfile;
 
 mod connect;
+pub(crate) mod kube_lists;
 pub(crate) mod picker;
 pub mod profiles;
 pub mod transfer;
@@ -114,10 +115,9 @@ fn select(app: &App, window: &MainWindow, id: &str) {
     connect_to(window, app.state.clone(), &app.rt, id.to_string(), true);
 }
 
-/// Fills the form's lists of kubeconfig contexts and of AWS profiles.
+/// Fills the form's Kubernetes choice lists: contexts, AWS profiles, EKS clusters, namespaces.
 pub(crate) fn fill_kube_lists(app: &App, editor: &ConnectionEditor) {
-    picker::fill_kube_contexts(editor);
-    picker::fill_aws_profiles(app);
+    kube_lists::fill(app, editor);
 }
 
 /// Deletes the Kubernetes relay pods started for connections, waiting at most 3 s: for when
@@ -190,8 +190,10 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     editor.on_deleted(|id| crate::app::with(|app, window| delete(app, window, &id)));
     editor.on_test_requested(|form| crate::app::with(|app, window| test_form(app, window, &form)));
     editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form)));
-    editor.on_kube_contexts_requested(|| crate::app::with(|_, window| picker::fill_kube_contexts(&window.global::<ConnectionEditor>())));
-    editor.on_aws_profiles_requested(|| crate::app::with(|app, _| picker::fill_aws_profiles(app)));
+    editor.on_kube_contexts_requested(|| crate::app::with(|_, window| kube_lists::fill_contexts(&window.global::<ConnectionEditor>())));
+    editor.on_aws_profiles_requested(|| crate::app::with(|app, _| kube_lists::fill_aws_profiles(app)));
+    editor.on_kube_picked(|field, name| kube_lists::picked(&field, &name));
+    editor.on_kube_lists_requested(|| crate::app::with(|app, window| kube_lists::follow(app, &window.global::<ConnectionEditor>())));
     // "Browse…" beside the SSH private key
     editor.on_browse_key(|| {
         crate::app::with(|app, window| {
@@ -322,6 +324,19 @@ fn test_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
 
 /// "Save" in the form: creates the connection, or updates the one it edits.
 fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
+    if form.kube_enabled {
+        tracing::info!(
+            new = form.id.is_empty(),
+            context = %form.kube_context,
+            aws_profile = %form.kube_aws_profile,
+            eks_cluster = %form.kube_eks_cluster,
+            namespace = %form.kube_namespace,
+            temporary_relay = form.kube_temporary_relay,
+            relay_pod = %form.kube_relay_pod,
+            password_secret = %form.kube_password_secret,
+            "saving a Kubernetes connection"
+        );
+    }
     let payload = match payload_from_form(form) {
         Ok(payload) => payload,
         Err(e) => {

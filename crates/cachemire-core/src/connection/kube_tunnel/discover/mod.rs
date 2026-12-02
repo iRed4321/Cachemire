@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SelfSubjectAccessReview, SelfSubjectAccessReviewSpec};
-use k8s_openapi::api::core::v1::{Pod, Service, ServicePort};
+use k8s_openapi::api::core::v1::{Namespace, Pod, Service, ServicePort};
 use kube::api::{Api, ListParams, PostParams};
 use kube::{Client, Resource};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -76,6 +76,20 @@ pub async fn discover(kube: &KubeSettings, namespace: &str) -> Result<Discovery,
     match result {
         Ok(found) => Ok(found),
         Err(error) => Err(signed.explain(error).await),
+    }
+}
+
+/// The names of the namespaces of the cluster `kube` signs in to, sorted.
+pub async fn namespaces(kube: &KubeSettings) -> Result<Vec<String>, KubeError> {
+    let signed = sign_in(kube).await?;
+    let api: Api<Namespace> = Api::all(signed.client.clone());
+    match api.list(&ListParams::default()).await {
+        Ok(list) => {
+            let mut names: Vec<String> = list.items.into_iter().filter_map(|n| n.metadata.name).collect();
+            names.sort();
+            Ok(names)
+        }
+        Err(error) => Err(signed.explain(KubeError::from_request(error)).await),
     }
 }
 

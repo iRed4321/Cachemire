@@ -192,6 +192,7 @@ fn install_app(
         cloud: Default::default(),
         asked: Default::default(),
         browsing: Default::default(),
+        kube_lists: Default::default(),
     });
     (app, runtime, turn)
 }

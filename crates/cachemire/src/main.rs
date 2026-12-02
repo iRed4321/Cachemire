@@ -229,6 +229,7 @@ fn main() -> Result<(), slint::PlatformError> {
         cloud: Default::default(),
         asked: Default::default(),
         browsing: Default::default(),
+        kube_lists: Default::default(),
     });
 
     // what needs the app's shared state (tabs, the tree, search and query tabs...)

@@ -489,6 +489,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
             window.global::<AwsAccount>().set_profile(name.as_str().into());
             window.global::<AwsAccount>().set_error("".into());
             window.global::<AwsAccount>().set_busy(true);
+            tracing::info!(profile = %name, "AWS profile picked: listing its ElastiCache endpoints and EKS clusters");
 
             let page = sign_in_page();
             let profile = name.clone();
@@ -514,12 +515,19 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
                     Err(error) => (Err(error), None),
                 };
                 let clusters = match clusters {
-                    Some(Ok(listing)) => Some(listing),
+                    Some(Ok(listing)) => {
+                        let (account, region, names) = (&listing.account, &listing.region, &listing.clusters);
+                        tracing::info!(profile = %name, %account, %region, clusters = names.len(), ?names, "listed the EKS clusters");
+                        Some(listing)
+                    }
                     Some(Err(error)) => {
-                        tracing::info!("listing the EKS clusters failed: {error}");
+                        tracing::info!(profile = %name, "listing the EKS clusters failed: {error}");
                         None
                     }
-                    None => None,
+                    None => {
+                        tracing::info!(profile = %name, "EKS clusters not listed: the sign-in failed");
+                        None
+                    }
                 };
                 // the endpoints refused but the clusters listed: only the clusters show
                 let endpoints = match (endpoints, &clusters) {

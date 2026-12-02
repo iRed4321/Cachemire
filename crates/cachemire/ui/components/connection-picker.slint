@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { HDivider, VScrollBar, IconButton, CheckRow, ModalButton, BackdropArea, KeyActivation, FocusRing } from "widgets.slint";
-import { IconPlus, IconPencil, IconCloud, IconDot, IconStar, IconCluster, IconLock } from "icons.slint";
+import { IconPlus, IconPencil, IconCloud, IconDot, IconStar, IconCluster, IconLock, IconChevron } from "icons.slint";
 import { PastePopup } from "widgets.slint";
 import { SearchField } from "key-detail-widgets.slint";
 import { ProfileTint, ConnProfileRowData, ConnectionRowData, ConnectionForm, AwsChip, PickerRow } from "types.slint";
@@ -661,6 +661,10 @@ export component ConnectionModalField inherits Rectangle {
     in property <bool> is-number: false;
     // whether the clipboard holds text, for the box's right-click "Paste"
     callback clipboard-has-text() -> bool;
+    // the names to pick from, in a list dropped down by the box's arrow; the box stays typeable
+    in property <[string]> choices: [];
+    // a name picked in that list (it is in the box already)
+    callback picked(name: string);
     // Enter in the box
     callback accepted();
     // puts the cursor in the box, all of its text selected
@@ -672,6 +676,9 @@ export component ConnectionModalField inherits Rectangle {
     property <length> label-height: Theme.pt(15px);
     property <length> box-height: Theme.px(28px);
     property <length> row-spacing: Theme.px(4px);
+    property <length> arrow-width: root.choices.length > 0 ? Theme.px(26px) : 0px;
+    property <length> choice-height: Theme.px(26px);
+    property <length> choices-padding: Theme.px(4px);
     height: label-height + row-spacing + box-height;
 
     VerticalLayout {
@@ -698,7 +705,7 @@ export component ConnectionModalField inherits Rectangle {
                 font-family: Theme.font-mono;
                 color: Theme.text-tertiary;
                 x: Theme.px(8px);
-                width: parent.width - Theme.px(16px);
+                width: parent.width - Theme.px(16px) - root.arrow-width;
                 height: 100%;
                 vertical-alignment: center;
                 overflow: elide;
@@ -708,7 +715,7 @@ export component ConnectionModalField inherits Rectangle {
             // clipping viewport so the cursor always stays in view.
             Rectangle {
                 x: Theme.px(8px);
-                width: parent.width - Theme.px(16px);
+                width: parent.width - Theme.px(16px) - root.arrow-width;
                 height: 100%;
                 clip: true;
 
@@ -755,6 +762,93 @@ export component ConnectionModalField inherits Rectangle {
                         x: input-area.click-x;
                         y: input-area.click-y;
                         paste => { input.paste(); }
+                    }
+                }
+            }
+            if root.choices.length > 0: arrow-area := TouchArea {
+                x: parent.width - root.arrow-width;
+                width: root.arrow-width;
+                height: 100%;
+                accessible-role: button;
+                accessible-label: @tr("Show the list");
+                accessible-action-default => { arrow-area.clicked(); }
+                mouse-cursor: pointer;
+                clicked => { choices-popup.show(); }
+                arrow-keys := KeyActivation {
+                    activated => { arrow-area.clicked(); }
+                }
+                FocusRing { shown: arrow-keys.has-focus; }
+                IconChevron {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    size: Theme.px(10px);
+                    down: true;
+                    tint: arrow-area.has-hover ? Theme.text-primary : Theme.text-tertiary;
+                }
+            }
+            // the box's width, under it, eight rows tall at most (it scrolls past them)
+            choices-popup := PopupWindow {
+                x: 0px;
+                y: parent.height + Theme.px(4px);
+                width: parent.width;
+                height: min(root.choices.length, 8) * root.choice-height + 2 * root.choices-padding + Theme.px(2px);
+                Rectangle {
+                    background: Theme.bg-elevated;
+                    border-radius: Theme.radius-md;
+                    border-width: 1px;
+                    border-color: Theme.border-soft;
+                    drop-shadow-color: Theme.shadow-color;
+                    drop-shadow-blur: Theme.shadow-blur;
+                    drop-shadow-offset-y: Theme.shadow-offset-y;
+                    HorizontalLayout {
+                        padding: root.choices-padding + Theme.px(1px);
+                        choices-flick := Flickable {
+                            horizontal-stretch: 1;
+                            interactive: true;
+                            content-height: root.choices.length * root.choice-height;
+                            VerticalLayout {
+                                alignment: start;
+                                for name in root.choices: Rectangle {
+                                    height: root.choice-height;
+                                    border-radius: Theme.radius-sm;
+                                    // opaque at rest: a hover change only redraws the row
+                                    background: choice-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated;
+                                    choice-area := TouchArea {
+                                        accessible-role: list-item;
+                                        accessible-label: name;
+                                        accessible-action-default => {
+                                            root.text = name;
+                                            root.picked(name);
+                                            choices-popup.close();
+                                        }
+                                        mouse-cursor: pointer;
+                                        // on the press, as the popup closes with the click
+                                        pointer-event(event) => {
+                                            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                                                root.text = name;
+                                                root.picked(name);
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        x: Theme.px(8px);
+                                        width: parent.width - Theme.px(16px);
+                                        height: 100%;
+                                        text: name;
+                                        font-size: Theme.pt(11.5px);
+                                        font-family: Theme.font-mono;
+                                        font-weight: root.text == name ? 700 : 400;
+                                        color: root.text == name ? Theme.accent-blue : Theme.text-primary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                        if root.choices.length > 8: VScrollBar {
+                            content-height: choices-flick.content-height;
+                            content-y <=> choices-flick.content-y;
+                        }
                     }
                 }
             }
@@ -957,67 +1051,6 @@ export component SshTunnelFields inherits VerticalLayout {
     }
 }
 
-// The kubeconfig's contexts to pick one from, in a box that scrolls past three and a half rows;
-// clicking the chosen one again clears it.
-export component ContextChoiceList inherits Rectangle {
-    in property <[string]> items: [];
-    in-out property <string> selected: "";
-
-    property <length> row-height: Theme.px(26px);
-    property <length> box-height: min(items.length * row-height, row-height * 3.5) + Theme.px(2px);
-
-    height: box-height;
-    background: Theme.bg-sunken;
-    border-radius: Theme.radius-md;
-    border-width: 1px;
-    border-color: Theme.border-soft;
-
-    HorizontalLayout {
-        padding: Theme.px(1px);
-        context-flick := Flickable {
-            horizontal-stretch: 1;
-            interactive: true;
-            context-content := VerticalLayout {
-                width: root.width - Theme.px(2px);
-                alignment: start;
-                for name in root.items: Rectangle {
-                    width: context-content.width;
-                    height: root.row-height;
-                    background: context-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-sunken;
-                    context-area := TouchArea {
-                        accessible-role: radio-button;
-                        accessible-label: name;
-                        accessible-checkable: true;
-                        accessible-checked: root.selected == name;
-                        accessible-action-default => { context-area.clicked(); }
-                        mouse-cursor: pointer;
-                        clicked => { root.selected = root.selected == name ? "" : name; }
-                        context-area-keys := KeyActivation {
-                            activated => { context-area.clicked(); }
-                        }
-                        FocusRing { shown: context-area-keys.has-focus; }
-                    }
-                    Text {
-                        x: Theme.px(10px);
-                        width: parent.width - Theme.px(20px);
-                        text: name;
-                        font-size: Theme.pt(11.5px);
-                        font-family: Theme.font-mono;
-                        font-weight: root.selected == name ? 700 : 400;
-                        color: root.selected == name ? Theme.accent-blue : Theme.text-primary;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
-            }
-        }
-        VScrollBar {
-            content-height: context-flick.content-height;
-            content-y <=> context-flick.content-y;
-        }
-    }
-}
-
 // Full-window dimmed backdrop + centered card, for both "New connection…"
 // (field-id empty) and modify (pre-filled by the caller). Password boxes
 // start blank in edit mode — leaving one blank on save keeps it as stored.
@@ -1074,6 +1107,12 @@ export component ConnectionModal inherits Rectangle {
     callback browse-key();
     browse-key => { ConnectionEditor.browse-key(); }
     property <bool> confirming-delete: false;
+    // the cluster fields changed: Rust reads the EKS cluster and namespace lists again
+    changed field-kube-enabled => { ConnectionEditor.kube-lists-requested(); }
+    changed field-kube-eks => { ConnectionEditor.kube-lists-requested(); }
+    changed field-kube-context => { ConnectionEditor.kube-lists-requested(); }
+    changed field-kube-aws-profile => { ConnectionEditor.kube-lists-requested(); }
+    changed field-kube-eks-cluster => { ConnectionEditor.kube-lists-requested(); }
 
     background: #000000aa;
 
@@ -1185,11 +1224,9 @@ export component ConnectionModal inherits Rectangle {
                         clipboard-has-text() => { return root.clipboard-has-text(); }
                         label: @tr("Context");
                         placeholder: ConnectionEditor.kube-current-label;
+                        choices: ConnectionEditor.kube-contexts;
+                        picked(name) => { ConnectionEditor.kube-picked("context", name); }
                         text <=> root.field-kube-context;
-                    }
-                    if !root.field-kube-eks && ConnectionEditor.kube-contexts.length > 0: ContextChoiceList {
-                        items: ConnectionEditor.kube-contexts;
-                        selected <=> root.field-kube-context;
                     }
                     if root.field-kube-eks: HorizontalLayout {
                         spacing: Theme.px(10px);
@@ -1197,17 +1234,17 @@ export component ConnectionModal inherits Rectangle {
                             clipboard-has-text() => { return root.clipboard-has-text(); }
                             label: @tr("AWS profile");
                             placeholder: "default";
+                            choices: ConnectionEditor.aws-profiles;
+                            picked(name) => { ConnectionEditor.kube-picked("profile", name); }
                             text <=> root.field-kube-aws-profile;
                         }
                         ConnectionModalField {
                             clipboard-has-text() => { return root.clipboard-has-text(); }
                             label: @tr("EKS cluster");
+                            choices: ConnectionEditor.kube-eks-clusters;
+                            picked(name) => { ConnectionEditor.kube-picked("cluster", name); }
                             text <=> root.field-kube-eks-cluster;
                         }
-                    }
-                    if root.field-kube-eks && ConnectionEditor.aws-profiles.length > 0: ContextChoiceList {
-                        items: ConnectionEditor.aws-profiles;
-                        selected <=> root.field-kube-aws-profile;
                     }
                     HorizontalLayout {
                         spacing: Theme.px(10px);
@@ -1216,6 +1253,8 @@ export component ConnectionModal inherits Rectangle {
                             clipboard-has-text() => { return root.clipboard-has-text(); }
                             label: @tr("Namespace");
                             placeholder: root.field-kube-eks ? "default" : @tr("the context's namespace");
+                            choices: ConnectionEditor.kube-namespaces;
+                            picked(name) => { ConnectionEditor.kube-picked("namespace", name); }
                             text <=> root.field-kube-namespace;
                         }
                         VerticalLayout {

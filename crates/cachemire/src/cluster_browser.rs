@@ -59,8 +59,20 @@ fn open_for_form(app: &App, window: &MainWindow, form: &ConnectionForm) {
 }
 
 fn open(app: &App, window: &MainWindow, source: KubeSettings, into_form: bool, title: String, subtitle: String) {
+    tracing::info!(
+        eks_cluster = %source.eks_cluster,
+        aws_profile = %source.aws_profile,
+        context = %source.context,
+        namespace = %source.namespace,
+        into_form,
+        "Find Redis opened"
+    );
     let namespace = source.namespace.clone();
-    *app.browsing.borrow_mut() = Browsing { source, into_form, found: Vec::new(), generation: app.browsing.borrow().generation + 1 };
+    {
+        let mut browsing = app.browsing.borrow_mut();
+        let generation = browsing.generation + 1;
+        *browsing = Browsing { source, into_form, found: Vec::new(), generation };
+    }
     let browser = window.global::<ClusterBrowser>();
     browser.set_title(title.into());
     browser.set_subtitle(subtitle.into());
@@ -82,15 +94,36 @@ fn look(app: &App, window: &MainWindow, namespace: &str) {
     browser.set_error("".into());
     browser.set_status(t!("Looking through the cluster…").as_ref().into());
     let namespace = namespace.trim().to_string();
+    tracing::info!(namespace = %namespace, "looking through the cluster (\"\" for every namespace)");
     crate::app::spawn(&app.rt, async move { kube_tunnel::discover(&source, &namespace).await }, move |app, window, result| {
         if app.browsing.borrow().generation != generation {
+            tracing::debug!("a look through the cluster ended after another began or the dialog closed: dropped");
             return;
         }
         let browser = window.global::<ClusterBrowser>();
         browser.set_busy(false);
         match result.and_then(|found| found.map_err(Into::into)) {
             Ok(discovery) => {
-                tracing::info!(found = discovery.found.len(), namespace = %discovery.namespace, "looked through the cluster");
+                tracing::info!(
+                    found = discovery.found.len(),
+                    namespace = %discovery.namespace,
+                    all_refused = discovery.all_refused,
+                    pods_partial = discovery.pods_partial,
+                    "looked through the cluster"
+                );
+                for found in &discovery.found {
+                    tracing::info!(
+                        namespace = %found.namespace,
+                        service = %found.service,
+                        port = found.port,
+                        by = ?found.by,
+                        selector = found.selector,
+                        sentinel = found.sentinel,
+                        password = ?found.password,
+                        relay_allowed = ?found.relay_allowed,
+                        "found a Service"
+                    );
+                }
                 browser.set_status(status(&discovery).into());
                 let rows: Vec<ClusterFound> = discovery.found.iter().map(row).collect();
                 browser.set_found(ModelRc::new(VecModel::from(rows)));
@@ -176,6 +209,15 @@ fn pick(app: &App, window: &MainWindow, index: usize) {
         (browsing.found.get(index).cloned(), browsing.into_form)
     };
     let Some(found) = found else { return };
+    tracing::info!(
+        namespace = %found.namespace,
+        service = %found.service,
+        port = found.port,
+        selector = found.selector,
+        password = ?found.password,
+        into_form,
+        "picked a Service in Find Redis"
+    );
     if !into_form {
         start_new_form(app, window);
     }
@@ -209,6 +251,7 @@ pub fn init(window: &MainWindow) {
     browser.on_picked(|index| crate::app::with(|app, window| pick(app, window, usize::try_from(index).unwrap_or(usize::MAX))));
     browser.on_other_requested(|| {
         crate::app::with(|app, window| {
+            tracing::info!("\"Other address…\" in Find Redis");
             if !app.browsing.borrow().into_form {
                 start_new_form(app, window);
                 let namespace = window.global::<ClusterBrowser>().get_namespace();

@@ -43,6 +43,8 @@ pub struct App {
     pub asked: RefCell<crate::keyring_dialogs::Asked>,
     /// what the "Find Redis" dialog looks through and found
     pub browsing: RefCell<crate::cluster_browser::Browsing>,
+    /// what the connection form's EKS cluster and namespace lists were read for
+    pub kube_lists: RefCell<crate::connections::kube_lists::Listed>,
 }
 
 thread_local! {

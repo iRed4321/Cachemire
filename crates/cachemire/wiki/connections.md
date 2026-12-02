@@ -226,15 +226,25 @@ is stored". An empty SSH port is 22; a non-numeric or zero one is
 [`Invalid::SshPort`](cachemire_core::error::Invalid::SshPort).
 
 The form has two exclusive tunnel sections, SSH and "Inside a Kubernetes cluster" (turning one on
-turns the other off). The Kubernetes one holds the context (a choice list read by
+turns the other off). The Kubernetes one holds the context (a dropdown read by
 [`kube_tunnel::contexts`](cachemire_core::connection::kube_tunnel::contexts) when the switch is turned
 on or the form opens, still typeable), the namespace, then "Start a temporary relay pod" with its image
 (placeholder: the default image without its digest, `kube-default-relay-image`), or else the relay pod's
 name, all blank by default; the payload carries them as `kube_*` and the URL host is the name inside the
 cluster. The title bar's details add "temporary relay pod" after the context and namespace.
-"EKS cluster, signed in with an AWS profile" swaps the context for an AWS profile (a choice list of the
+"EKS cluster, signed in with an AWS profile" swaps the context for an AWS profile (a dropdown of the
 local profiles, `aws-profiles-requested`) and an EKS cluster name. "Password from the Secret" and its key
 make the connection read its password there. "Find Redis…" opens the cluster browser on the form's cluster.
+
+The EKS cluster and the namespace have dropdowns too, read in the background by
+`connections/kube_lists.rs` ([`aws::eks::clusters`](cachemire_core::aws::eks::clusters),
+[`kube_tunnel::namespaces`](cachemire_core::connection::kube_tunnel::namespaces)). The form calls
+`kube-lists-requested` when a cluster field changes; a list is read only once the form names an item of
+the list above it (a listed profile, cluster or context, or no context for the current one), so typing
+signs in nowhere. `App::kube_lists` keeps what each list was read for: an answer for something else is
+dropped, and opening the form reads them all again. A refused or failed listing leaves the list out (logged).
+A dropdown is `ConnectionModalField` given `choices`: an arrow at the box's right opens a `PopupWindow`
+under it (eight rows, then it scrolls); a pick fills the box, which stays typeable.
 
 ## The cluster browser ("Find Redis")
 

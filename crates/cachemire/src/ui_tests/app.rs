@@ -413,6 +413,7 @@ fn a_saved_query_appears_in_the_sidebar_and_its_own_x_removes_it() {
         cloud: Default::default(),
         asked: Default::default(),
         browsing: Default::default(),
+        kube_lists: Default::default(),
     });
     crate::redisql::init(&app, &h.window);
     h.frame();

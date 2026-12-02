@@ -122,6 +122,13 @@ export global ConnectionEditor {
     in-out property <string> kube-current-label: "";
     // the Kubernetes switch was turned on: Rust reads the kubeconfig again
     callback kube-contexts-requested();
+    // the AWS profile's EKS clusters and the cluster's namespaces, read by Rust once the form
+    // names a profile, a cluster or a context listed; `kube-lists-requested` when one changes
+    in-out property <[string]> kube-eks-clusters: [];
+    in-out property <[string]> kube-namespaces: [];
+    callback kube-lists-requested();
+    // a name picked in one of the dropdowns above, for the log (`field`: context, profile, cluster, namespace)
+    callback kube-picked(field: string, name: string);
     in-out property <bool> profile-enabled: false;
     in-out property <string> profile-id: "";
     // the connection's own read-only setting; its profile may make it read-only too
