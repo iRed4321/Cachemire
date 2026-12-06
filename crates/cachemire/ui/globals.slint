@@ -271,6 +271,8 @@ export global Preferences {
         self.category = page;
         self.open = true;
     }
+    // the user closed the window
+    callback closed();
     in-out property <string> error: "";
     in-out property <LanguageSetting> language: LanguageSetting.automatic;
     callback language-selected(setting: LanguageSetting);

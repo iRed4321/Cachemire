@@ -30,6 +30,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Memory**: scrolling through a big hash keeps only the rows around the view; earlier ones load again when needed
 - **Memory**: tabs left in the background for 5 minutes shrink, and memory freed is given back to the system
 - **Security**: curve25519-dalek, used by SSH tunnels, updated past RUSTSEC-2026-0620
+- **Updates**: at startup, the last connection and its AWS sign-in wait until the update is installed or turned down
 - **Window**: moving it to a screen with another scale no longer crashes Cachemire or gives the window a wrong size
 - **Windows**: shutting down or restarting no longer waits on Cachemire, which saves its tabs and closes
 - **Windows**: an update no longer asks again about the Start menu and desktop shortcuts

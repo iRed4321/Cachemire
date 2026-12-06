@@ -1549,6 +1549,7 @@ export component SettingsModal inherits Rectangle {
         Shortcuts.recording = false;
         FontMenu.open = 0;
         Preferences.open = false;
+        Preferences.closed();
     }
     // the connection profile form is showing instead of the list
     in-out property <bool> editing-conn-profile <=> Preferences.conn-profile-editing;

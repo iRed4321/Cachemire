@@ -50,6 +50,11 @@ impl Cloud {
         &self.profile
     }
 
+    /// Whether a profile was picked, or a connection to get back to asked for.
+    pub fn in_use(&self) -> bool {
+        !self.profile.is_empty() || self.resume.is_some()
+    }
+
     /// The EKS clusters of the profile listed.
     pub fn eks_clusters(&self) -> &[String] {
         &self.eks_clusters

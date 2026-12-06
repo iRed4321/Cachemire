@@ -176,7 +176,9 @@ setting asks and the build is not a dev build, looks for a release at startup.
   running one wins. The MSI's SHA-256 comes from the API's `digest` field when present (never from the feed).
 - Off the UI thread: `rt.spawn` then `spawn_blocking` (ureq is blocking); the result returns with
   `upgrade_in_event_loop`. At startup only a found update is shown (and the About page is opened);
-  other outcomes stay silent. The result is kept in the thread-local `FOUND`; changing the channel clears it.
+  other outcomes stay silent. The last session waits for this check (10 s at most), then, when an update
+  is offered, for the settings window to be closed with no download under way (`Startup` in `updates.rs`);
+  an installed update restores it at the next start. A link opened at launch doesn't wait. The result is kept in the thread-local `FOUND`; changing the channel clears it.
 - Download (Windows only, `cfg(windows)` in core): to `%TEMP%\cachemire-update`, written as `.part`,
   hashed while streaming, renamed when the checksum matches (no checksum means no check), then
   [`run_installer`](cachemire_core::updates) starts a hidden PowerShell (`-EncodedCommand`, script from
