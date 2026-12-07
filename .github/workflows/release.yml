@@ -331,6 +331,10 @@ jobs:
           path: target/notes/release-notes.md
       - *fetch
       - *linux-libraries
+      # a cache hit only unpacks the packages' files: `ldconfig` lists their libraries, which the
+      # AppImage's are looked up in
+      - name: Refresh the library cache
+        run: sudo ldconfig
       - name: Wait for cargo-deb
         wait-all:
       - name: Build
