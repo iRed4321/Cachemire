@@ -35,6 +35,13 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Windows**: shutting down or restarting no longer waits on Cachemire, which saves its tabs and closes
 - **Windows**: an update no longer asks again about the Start menu and desktop shortcuts
 
+## 3.3.4 - 2026-12-07
+
+### Fixes
+
+- **Dependencies**: the libraries it's built on are updated (aws-sdk-sts, getrandom, redis and 57 more)
+- **Security**: curve25519-dalek and serde_json updated, fixing RUSTSEC-2026-0620, RUSTSEC-2026-0649 and RUSTSEC-2026-0650
+
 ## 3.3.3 - 2026-11-30
 
 ### Fixes
