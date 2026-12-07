@@ -36,6 +36,12 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Windows**: shutting down or restarting no longer waits on Cachemire, which saves its tabs and closes
 - **Windows**: an update no longer asks again about the Start menu and desktop shortcuts
 
+## 3.3.5 - 2026-12-07
+
+### Fixes
+
+- **Linux**: the .deb package and the AppImage start again on Ubuntu 24.04 and Debian 13
+
 ## 3.3.4 - 2026-12-07
 
 ### Fixes
