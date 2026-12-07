@@ -4,37 +4,30 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.4.0 - 2026-12-07
+
 ### Added
 
-- **Clusters**: Redis and Valkey clusters are supported: connect to any node, even through an SSH tunnel, to browse, search and edit every key
-- **AWS**: ElastiCache groups in cluster mode and Valkey caches are listed
-- **Connection list**: a search box, a switch between saved and AWS connections, profile chips and pinned connections, like the AWS profile list (a pinned AWS connection stays there signed out or on another profile, and picking it signs in with its profile); each connection shows its profile, SSH tunnel, and whether it is a cluster; Ctrl+P opens it (changeable in Key bindings)
-- **Title bar**: a dot (green once connected), the connection's name and address, a line in its profile's color, its details on hover, and a menu to copy, reconnect, edit or disconnect; connecting and a lost connection say so in words, with a Reconnect button
-- **Table view**: right-clicking a row offers "Open row in fields view", which shows that row open in the fields view
-- **Kubernetes**: a connection can reach a server from inside a Kubernetes cluster, by context and namespace, through a relay pod when a Service has no pods: one you name, or a small temporary one Cachemire starts while connected and deletes afterwards
-- **EKS**: a connection can sign in to an EKS cluster with an AWS profile, with no kubeconfig nor AWS CLI; kubeconfig contexts using `aws eks get-token` no longer need Cachemire started from a terminal
-- **EKS**: an AWS profile's EKS clusters show in the connection list; "Find Redis…" (also in the connection form) lists a cluster's Services that look like Redis servers, and picking one fills in a connection
-- **Kubernetes**: a connection can read its Redis password from a Kubernetes Secret each time it connects
-- **Kubernetes**: in the connection form, the context, AWS profile, EKS cluster and namespace each have a dropdown (the profile's clusters, the cluster's namespaces); typing still works
-- **Accessibility**: screen readers can read and use the interface: every button, box, tab, list row and message has a name and a role
-- **Accessibility**: Tab reaches the buttons, tabs, rows and switches, Enter or Space uses them, and a blue ring shows which one has the focus
-- **Keyboard**: the arrow keys, Page Up/Down and Home/End move through the key tree, tables and search results; Right and Left open and close folders, Enter opens
-- **Windows shutdown**: a setting to make Windows wait while Cachemire is open, until you shut down anyway
-- **Windows**: updating from the app shows only a progress bar, then reopens Cachemire; Windows also reopens it after an installer or a restart closed it
-- **Windows**: `cachemire` in Win+R starts it, Default apps lists it for `cachemire://` links, and Apps & features links to its GitHub page
-- **Windows**: the Start menu entry is for every user of the PC, and both shortcuts are picked on the installer's first page
+- **Clusters**: Redis and Valkey clusters are supported, even through an SSH tunnel; AWS ones are listed too
+- **Kubernetes**: connect to a server inside a Kubernetes cluster, through a relay pod if needed (yours, or a temporary one); the password can come from a Secret
+- **EKS**: sign in with an AWS profile, without kubeconfig or AWS CLI; "Find Redis…" lists a cluster's Redis servers and fills in the connection
+- **Connection list**: search, pinned connections, profile filters and more details on each connection; Ctrl+P opens it
+- **Title bar**: the connection's status, name and address, with a menu to copy, reconnect, edit or disconnect
+- **Table view**: right-click a row to open it in the fields view
+- **Accessibility**: screen readers can read and use the whole interface
+- **Keyboard**: Tab reaches every control, and the arrow keys move through the key tree, tables and search results
+- **Windows**: updating from the app shows only a progress bar, then reopens Cachemire
+- **Windows**: `cachemire` works in Win+R, and the installer asks about both shortcuts on its first page
+- **Windows**: a setting makes Windows wait before shutting down while Cachemire is open
 
 ### Fixes
 
 - **AppImage**: runs on older Linux distributions too, as it now carries its own glibc and libraries
-- **Linux**: the .deb package starts again on Ubuntu 24.04 and Debian 13
-- **Memory**: scrolling through a big hash keeps only the rows around the view; earlier ones load again when needed
-- **Memory**: tabs left in the background for 5 minutes shrink, and memory freed is given back to the system
-- **Security**: curve25519-dalek, used by SSH tunnels, updated past RUSTSEC-2026-0620
-- **Updates**: at startup, the last connection and its AWS sign-in wait until the update is installed or turned down
+- **Memory**: big hashes and background tabs use much less memory, and freed memory goes back to the system
+- **Updates**: at startup, the last connection waits until the update is installed or turned down
 - **Window**: moving it to a screen with another scale no longer crashes Cachemire or gives the window a wrong size
 - **Windows**: shutting down or restarting no longer waits on Cachemire, which saves its tabs and closes
-- **Windows**: an update no longer asks again about the Start menu and desktop shortcuts
+- **Windows**: an update no longer asks again about the shortcuts
 
 ## 3.3.5 - 2026-12-07
 
