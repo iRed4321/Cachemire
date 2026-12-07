@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 use crate::aws::AwsError;
+use crate::connection::kube_tunnel::KubeError;
 use crate::connection::ssh_tunnel::TunnelError;
 use crate::json_path;
 use crate::redisql::QueryError;
@@ -29,6 +30,8 @@ pub enum Error {
     #[error(transparent)]
     Tunnel(Box<TunnelError>),
     #[error(transparent)]
+    Kube(Box<KubeError>),
+    #[error(transparent)]
     Keyring(#[from] KeyringError),
     #[error(transparent)]
     File(#[from] FileError),
@@ -41,9 +44,9 @@ pub enum Error {
     #[error(transparent)]
     System(#[from] SystemError),
     #[error(
-        "This server runs in cluster mode, which Cachemire doesn't support yet. Connect to a server or endpoint with cluster mode disabled."
+        "The new name puts the key in another slot of the cluster: moving it there takes the DUMP and RESTORE commands, which the server refused."
     )]
-    ClusterMode,
+    CrossSlotRename,
     #[error("This connection is read-only.")]
     ReadOnly,
     #[error("This data isn't UTF-8 text: it is read-only.")]
@@ -71,6 +74,8 @@ pub enum Invalid {
     SshPort,
     #[error("Provide an SSH password or a private key.")]
     SshLogin,
+    #[error("Say which key of the Secret holds the password.")]
+    SecretKey,
     #[error("This SSH connection has no username or password: fill them in, or make an SSH profile active in Settings.")]
     SshCredentials,
     #[error("The profile needs a name.")]
@@ -141,7 +146,7 @@ pub enum ErrorKind {
     Invalid,
     /// what was asked for isn't there (a connection, a key, a profile)
     NotFound,
-    /// the SSH tunnel to the server couldn't be set up
+    /// the tunnel to the server (SSH, Kubernetes) couldn't be set up
     Tunnel,
     /// Redis refused the username or password
     Auth,
@@ -163,7 +168,7 @@ pub enum ErrorKind {
     Cloud,
     /// the operating system failed us otherwise (the browser, a task)
     System,
-    /// the server is set up in a way the app doesn't handle (cluster mode)
+    /// the server can't do what was asked the way it is set up (a cluster's slots)
     Unsupported,
 }
 
@@ -174,14 +179,14 @@ impl Error {
             Error::NotFound(_) => ErrorKind::NotFound,
             Error::Timeout(_) => ErrorKind::Timeout,
             Error::Redis(error) => redis_kind(error),
-            Error::Tunnel(_) => ErrorKind::Tunnel,
+            Error::Tunnel(_) | Error::Kube(_) => ErrorKind::Tunnel,
             Error::Keyring(_) => ErrorKind::Keyring,
             Error::File(_) => ErrorKind::File,
             Error::Cloud(error) => error.kind(),
             Error::Query(error) => error.kind(),
             Error::JsonPath(_) => ErrorKind::Parse,
             Error::System(_) => ErrorKind::System,
-            Error::ClusterMode => ErrorKind::Unsupported,
+            Error::CrossSlotRename => ErrorKind::Unsupported,
             Error::ReadOnly => ErrorKind::Denied,
             Error::BinaryData => ErrorKind::Invalid,
         }
@@ -198,6 +203,22 @@ impl Error {
     pub(crate) fn is_script_refused(&self) -> bool {
         self.kind() == ErrorKind::Denied
             || self.server_detail_has(&["unknown command", "scripting", "not allowed", "disabled", "not supported"])
+    }
+
+    /// A cluster refused a command whose keys lie in different slots (`CROSSSLOT`).
+    pub(crate) fn is_cross_slot(&self) -> bool {
+        let Error::Redis(error) = self else { return false };
+        matches!(error.kind(), redis::ErrorKind::Server(redis::ServerErrorKind::CrossSlot)) || error.code() == Some("CROSSSLOT")
+    }
+
+    /// The server doesn't know the command, or its ACL refuses it.
+    pub(crate) fn is_command_refused(&self) -> bool {
+        self.kind() == ErrorKind::Denied || self.server_detail_has(&["unknown command", "not allowed", "disabled"])
+    }
+
+    /// `RESTORE` found a key under the name it was to write (`BUSYKEY`).
+    pub(crate) fn is_busy_key(&self) -> bool {
+        matches!(self, Error::Redis(error) if error.code() == Some("BUSYKEY"))
     }
 
     /// Whether this is a Redis reply (not a network or timeout failure) saying one of `words`.
@@ -229,6 +250,12 @@ fn redis_kind(error: &redis::RedisError) -> ErrorKind {
 impl From<tokio::task::JoinError> for Error {
     fn from(error: tokio::task::JoinError) -> Self {
         Error::System(SystemError::Task(error))
+    }
+}
+
+impl From<KubeError> for Error {
+    fn from(error: KubeError) -> Self {
+        Error::Kube(Box::new(error))
     }
 }
 

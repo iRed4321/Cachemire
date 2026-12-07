@@ -5,6 +5,8 @@
 use crate::t;
 
 use cachemire_core::aws::AwsError;
+use cachemire_core::aws::eks::AuthMode;
+use cachemire_core::connection::kube_tunnel::KubeError;
 use cachemire_core::connection::ssh_tunnel::TunnelError;
 use cachemire_core::error::{Error as CoreError, FileError, Invalid, NotFound, SystemError, Timeout};
 use cachemire_core::json_path::{Found, ParseError};
@@ -57,13 +59,14 @@ impl Localize for CoreError {
             CoreError::NotFound(error) => error.localized(),
             CoreError::Timeout(error) => error.localized(),
             CoreError::Tunnel(error) => error.localized(),
+            CoreError::Kube(error) => error.localized(),
             CoreError::Keyring(error) => error.localized(),
             CoreError::File(error) => error.localized(),
             CoreError::Cloud(error) => error.localized(),
             CoreError::Query(error) => error.localized(),
             CoreError::JsonPath(error) => error.localized(),
             CoreError::System(error) => error.localized(),
-            CoreError::ClusterMode => t!("This server runs in cluster mode, which Cachemire doesn't support yet. Connect to a server or endpoint with cluster mode disabled.").into_owned(),
+            CoreError::CrossSlotRename => t!("The new name puts the key in another slot of the cluster: moving it there takes the DUMP and RESTORE commands, which the server refused.").into_owned(),
             CoreError::ReadOnly => t!("This connection is read-only.").into_owned(),
             CoreError::BinaryData => t!("This data isn't UTF-8 text: it is read-only.").into_owned(),
             CoreError::Redis(_) => self.to_string(),
@@ -88,6 +91,7 @@ impl Localize for Invalid {
             Invalid::SshHost => t!("SSH host is required."),
             Invalid::SshPort => t!("SSH port must be a number between 1 and 65535."),
             Invalid::SshLogin => t!("Provide an SSH password or a private key."),
+            Invalid::SecretKey => t!("Say which key of the Secret holds the password."),
             Invalid::SshCredentials => {
                 t!("This SSH connection has no username or password: fill them in, or make an SSH profile active in Settings.")
             }
@@ -203,6 +207,79 @@ impl Localize for TunnelError {
     }
 }
 
+impl Localize for KubeError {
+    fn localized(&self) -> String {
+        match self {
+            KubeError::Config(error) => t!("couldn't read the Kubernetes configuration: %{error}", error = error),
+            KubeError::Request(error) => t!("couldn't reach the Kubernetes cluster: %{error}", error = error),
+            KubeError::Refused { message } => t!("Kubernetes refused: %{message}", message = message),
+            KubeError::Unauthorized { message } => t!("the Kubernetes cluster didn't accept the sign-in: %{message}", message = message),
+            KubeError::Aws(error) => t!("couldn't sign in to AWS for the EKS cluster: %{error}", error = error.localized()),
+            KubeError::EksRefused { cluster, identity, mode } => {
+                let who = if identity.is_empty() { t!("your AWS identity").into_owned() } else { identity.clone() };
+                match mode {
+                    AuthMode::AccessEntries => t!(
+                        "the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry",
+                        cluster = cluster,
+                        who = who
+                    ),
+                    AuthMode::ConfigMap => t!(
+                        "the EKS cluster %{cluster} doesn't let %{who} in: ask its admins to map it in the aws-auth ConfigMap",
+                        cluster = cluster,
+                        who = who
+                    ),
+                    AuthMode::Both => t!(
+                        "the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry or a mapping in the aws-auth ConfigMap",
+                        cluster = cluster,
+                        who = who
+                    ),
+                }
+            }
+            KubeError::EksPrivate { cluster, .. } => t!(
+                "couldn't reach the EKS cluster %{cluster}: its API server only answers inside its VPC (private endpoint)",
+                cluster = cluster
+            ),
+            KubeError::EksRestricted { cluster, ranges, .. } => {
+                t!("couldn't reach the EKS cluster %{cluster}: its API server only answers to %{ranges}", cluster = cluster, ranges = ranges)
+            }
+            KubeError::SecretRefused { secret, namespace, message } => t!(
+                "couldn't read the password from the Secret %{secret} of the namespace %{namespace}: %{message}",
+                secret = secret,
+                namespace = namespace,
+                message = message
+            ),
+            KubeError::SecretKey { secret, key } => t!("the Secret %{secret} has no key %{key}", secret = secret, key = key),
+            KubeError::NoSelector { service } => {
+                t!("the Service %{service} has no pods behind it (no selector): use a relay pod in the connection", service = service)
+            }
+            KubeError::NoReadyPod { service } => t!("no pod behind the Service %{service} is ready", service = service),
+            KubeError::NoPod { namespace, host } => t!(
+                "no pod in the namespace %{namespace} answers to %{host}: use a relay pod in the connection",
+                namespace = namespace,
+                host = host
+            ),
+            KubeError::RelayFailed { pod, host, port, message } => t!(
+                "the relay pod %{pod} couldn't reach %{host}:%{port}: %{message}",
+                pod = pod,
+                host = host,
+                port = port,
+                message = message
+            ),
+            KubeError::RelayStart { namespace, message } => {
+                t!("couldn't start a relay pod in the namespace %{namespace}: %{message}", namespace = namespace, message = message)
+            }
+            KubeError::RelayNotReady { pod, seconds, status } => {
+                t!("the relay pod %{pod} wasn't running after %{seconds} s: %{status}", pod = pod, seconds = seconds, status = status)
+            }
+            KubeError::Tls { host, source } => {
+                t!("couldn't make a secure connection to %{host} through the Kubernetes tunnel: %{error}", host = host, error = source)
+            }
+            KubeError::LocalPort(error) => t!("couldn't open a local port for the Kubernetes tunnel: %{error}", error = error),
+        }
+        .into_owned()
+    }
+}
+
 impl Localize for AwsError {
     fn localized(&self) -> String {
         match self {
@@ -227,6 +304,7 @@ impl Localize for AwsError {
             AwsError::Browser(error) => t!("Couldn't open the browser: %{error}", error = error),
             AwsError::SignInRefused(reason) => t!("The sign-in was refused in the browser: %{error}", error = reason),
             AwsError::Callback(error) => t!("Couldn't wait for the browser's answer: %{error}", error = error),
+            AwsError::Token(error) => t!("Couldn't make the EKS sign-in token: %{error}", error = error),
         }
         .into_owned()
     }

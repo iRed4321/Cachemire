@@ -13,17 +13,20 @@ This chapter covers everything under `src/connection/`; the secrets themselves a
 |------|---------------|
 | `connection/mod.rs` | [`ConnectionItem`](crate::connection::ConnectionItem), [`SshSettings`](crate::connection::SshSettings), [`Endpoint`](crate::connection::Endpoint), [`ConnectionPayloadInput`](crate::connection::ConnectionPayloadInput), and the two entry points [`connect_connection`](crate::connection::connect_connection) / [`test_connection`](crate::connection::test_connection) |
 | `connection/url.rs` | [`parse`](crate::connection::url::parse): the connection URL grammar |
-| `connection/client.rs` | [`build_client`](crate::connection::client::build_client), [`create_connection`](crate::connection::client::create_connection): the `redis-rs` client |
+| `connection/client.rs` | [`build_client`](crate::connection::client::build_client), [`create_connection`](crate::connection::client::create_connection): the `redis-rs` client; `build_cluster_client`, `create_cluster_connection`: a cluster's |
 | `connection/tls.rs` | trusted roots: [`roots_pem`](crate::connection::tls::roots_pem), [`connector`](crate::connection::tls::connector) |
-| `connection/pool.rs` | [`ConnectionCache`](crate::connection::pool::ConnectionCache) and [`ConnectionPool`](crate::connection::pool::ConnectionPool) |
-| `connection/ssh_tunnel/mod.rs` | [`SshTunnel`](crate::connection::ssh_tunnel::SshTunnel), [`HostKeys`](crate::connection::ssh_tunnel::HostKeys), [`TunnelError`](crate::connection::ssh_tunnel::TunnelError) |
+| `connection/pool.rs` | [`ConnectionCache`](crate::connection::pool::ConnectionCache), [`ConnectionPool`](crate::connection::pool::ConnectionPool) and [`RedisConnection`](crate::connection::pool::RedisConnection) (one server or a cluster) |
+| `connection/tunnel/mod.rs` | [`Tunnel`](crate::connection::tunnel::Tunnel), [`Dialer`](crate::connection::tunnel::Dialer), [`TunnelResolver`](crate::connection::tunnel::TunnelResolver): the local ports, whatever transport carries them |
+| `connection/kube_tunnel/mod.rs` | [`open`](crate::connection::kube_tunnel::open) (the Kubernetes transport), [`KubeError`](crate::connection::kube_tunnel::KubeError), [`contexts`](crate::connection::kube_tunnel::contexts) |
+| `connection/ssh_tunnel/mod.rs` | [`open`](crate::connection::ssh_tunnel::open) (the SSH transport), [`HostKeys`](crate::connection::ssh_tunnel::HostKeys), [`TunnelError`](crate::connection::ssh_tunnel::TunnelError) |
 | `connection/store/mod.rs` | [`ConnectionStore`](crate::connection::store::ConnectionStore): the saved connections file |
 
 ## The data model
 
 - [`ConnectionItem`](crate::connection::ConnectionItem) is the in-memory form of a
   connection: id, name, URL, optional username and [`Secret`](crate::secret::Secret) password,
-  an optional [`SshSettings`](crate::connection::SshSettings), the id of its (display) connection
+  an optional [`SshSettings`](crate::connection::SshSettings) or
+  [`KubeSettings`](crate::connection::KubeSettings) (the latter wins: one way in), the id of its (display) connection
   profile and a `read_only` flag.
 - [`Endpoint`](crate::connection::Endpoint) is what the URL *and* the item's own fields say
   together, computed by [`ConnectionItem::endpoint`](crate::connection::ConnectionItem::endpoint):
@@ -65,6 +68,12 @@ memory and writes them through to a JSON file (`databases.json` in the data dire
   `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_USERNAME`, `REDIS_PASSWORD`.
 - Old files that have `host`/`port`/`db` instead of a URL get a URL built for them on load
   (`give_urls`); those three fields are only ever read, never written back.
+- Each saved connection remembers what its server was when last connected to
+  ([`ServerKind`](crate::connection::ServerKind): Redis or Valkey, version, primaries of a cluster),
+  set by [`remember_server`](crate::connection::store::ConnectionStore::remember_server) and
+  forgotten when its URL changes; [`server_info::server_kind`](crate::server_info::server_kind) asks a
+  connected server. A cloud connection's comes from its listing and lives for the run, as does when
+  it was last connected to ([`last_connected_at`](crate::connection::store::ConnectionStore::last_connected_at)).
 - Unknown JSON fields written by a newer version are kept (`#[serde(flatten)] extra`) and
   saved back as they were.
 - `commit` is "persist, then swap": the new state replaces the in-memory one only after the
@@ -110,12 +119,13 @@ Step 4 (`ConnectionCache::pool`) then opens the tunnel if any, and the connectio
 ```mermaid
 flowchart LR
     S{"SSH tunnel?"}
-    S -->|yes| T["SshTunnel::open: host key check,<br/>login, probe channel,<br/>optional TLS probe, local listener"]
+    S -->|yes| T["ssh_tunnel::open: host key check,<br/>login, probe channel,<br/>optional TLS probe, local listener"]
     S --> F
     T --> F["5. first redis<br/>connection"]
-    F -->|cluster mode?| X["Error::ClusterMode"]
+    F -->|"cluster mode?"| X["drop it: 3 cluster connections,<br/>the first alone"]
     F --> G["6. two more<br/>in parallel"]
-    G --> H["ConnectionPool { 3 x ConnectionManager,<br/>_tunnel }"]
+    G --> H["ConnectionPool { 3 x RedisConnection,<br/>cluster, _tunnel }"]
+    X --> H
 ```
 
 ### Step 1 and 2: secrets and resolution
@@ -143,7 +153,7 @@ here (the app does that, see the app's connections chapter).
 pool share a single open. Behaviour worth knowing:
 
 - [`ConnectionCache::pool`](crate::connection::pool::ConnectionCache::pool) replaces the cell
-  when the existing pool's SSH tunnel is down ([`SshTunnel::is_alive`](crate::connection::ssh_tunnel::SshTunnel::is_alive)),
+  when the existing pool's tunnel is down ([`Tunnel::is_alive`](crate::connection::tunnel::Tunnel::is_alive)),
   so the next call opens a fresh one.
 - Opening is bounded by `OPEN_TIMEOUT` (30 s), reported as
   [`Timeout::Connect`](crate::error::Timeout::Connect).
@@ -154,8 +164,8 @@ pool share a single open. Behaviour worth knowing:
   over the others ([`ConnectionPool::pick`](crate::connection::pool::ConnectionPool::pick)),
   because Redis serves one connection strictly in order and a big reply would block everything
   queued behind it.
-- Cluster mode is refused up front with [`Error::ClusterMode`](crate::error::Error::ClusterMode)
-  (checked by `cluster_enabled` on the first connection).
+- A server in cluster mode (`cluster_enabled` on the first connection) gets cluster connections
+  instead, the first opened alone too: see [Clusters](#clusters) below.
 - The tunnel is stored in the pool (`_tunnel`): it lives exactly as long as the pool, and
   dropping it aborts forwarding.
 - [`ConnectionCache::invalidate`](crate::connection::pool::ConnectionCache::invalidate) drops the
@@ -176,6 +186,25 @@ pool share a single open. Behaviour worth knowing:
   [`ConnectionManager`](redis::aio::ConnectionManager) reopens its socket by itself after a drop.
 - Through a tunnel, the client talks plain TCP to `127.0.0.1:<local port>` (see below).
 
+## Clusters
+
+A connection to any node of a cluster (or to an ElastiCache configuration endpoint) is a connection
+to the whole cluster; nothing in the saved connection says so, the pool finds out on opening.
+
+- [`RedisConnection`](crate::connection::pool::RedisConnection) is `Server(ConnectionManager)` or
+  `Cluster(ClusterConnection)` and implements `redis::aio::ConnectionLike` for both, so the
+  [session](crate::wiki::session) builds commands the same way; it handles what a cluster needs.
+- `build_cluster_client` starts from the endpoint (its login, database, TLS and certificates, RESP2,
+  the same TCP settings and timeouts) and finds the other nodes from it (`CLUSTER SLOTS`). redis-rs
+  sends each command to the node serving its key, follows `MOVED`/`ASK` (3 quick retries, 100 ms to
+  1 s apart, unlike a single server's zero) and reopens what drops.
+- The pool keeps the split of a single server: connection 0 for long reads, the other two in turn.
+  Each cluster connection holds one socket per node.
+- The nodes are reached at the addresses they announce: a client that can reach the endpoint but not
+  those addresses (NAT, Docker Desktop's port publishing) fails on the other nodes.
+- Through a tunnel (SSH or Kubernetes), the cluster client resolves every node's address with the tunnel's
+  [`TunnelResolver`](crate::connection::tunnel::TunnelResolver) (see [below](#ssh-tunnel)).
+
 ## TLS
 
 `rediss://` connections verify the server certificate (`insecure: false`). The trusted
@@ -194,8 +223,10 @@ certificate in it that is unusable, is logged and skipped.
 
 ## SSH tunnel
 
-[`SshTunnel`](crate::connection::ssh_tunnel::SshTunnel) does what `ssh -L port:redis-host:6379`
-does, with the pure-Rust `russh` client and no `ssh` binary.
+A [`Tunnel`](crate::connection::tunnel::Tunnel) is a local port whose connections a
+[`Dialer`](crate::connection::tunnel::Dialer) (a transport) carries to the Redis server, each
+through its own stream. The SSH transport does what `ssh -L port:redis-host:6379` does, with the
+pure-Rust `russh` client and no `ssh` binary: each stream is a `direct-tcpip` channel.
 
 ```mermaid
 flowchart LR
@@ -205,7 +236,7 @@ flowchart LR
     L -.- TLS["if rediss://: TLS handshake done HERE,<br/>over the SSH channel, against the real host name"]
 ```
 
-[`SshTunnel::open`](crate::connection::ssh_tunnel::SshTunnel::open), in order:
+[`ssh_tunnel::open`](crate::connection::ssh_tunnel::open), in order:
 
 1. `connect`, within `SETUP_TIMEOUT` (20 s, [`TunnelError::Timeout`](crate::connection::ssh_tunnel::TunnelError::Timeout)):
    TCP connect, **host key check**, authentication. The SSH session sends keepalives every
@@ -214,18 +245,25 @@ flowchart LR
    is reported as [`TunnelError::Unreachable`](crate::connection::ssh_tunnel::TunnelError::Unreachable)
    instead of a bare "connection closed" later. With TLS, the probe also performs the handshake
    ([`TunnelError::Tls`](crate::connection::ssh_tunnel::TunnelError::Tls) on failure) and is then dropped.
-3. It binds `127.0.0.1:0` (a free port) and spawns `forward_loop`, which accepts local
-   connections and forwards each through its own SSH channel (`copy_bidirectional`). The loop owns the
-   session and a `JoinSet` of forwarders, so aborting it closes everything.
+3. [`Tunnel::start`](crate::connection::tunnel::Tunnel::start) binds `127.0.0.1:0` (a free port) and
+   spawns `forward_loop`, which accepts local connections and forwards each through its own stream of
+   the dialer (`copy_bidirectional`). The loop owns a `JoinSet` of forwarders, so aborting it closes them all.
 
 Why TLS is done by the tunnel: the Redis client sees plain TCP on localhost, so the
 certificate would otherwise be checked against `127.0.0.1`. The tunnel connects the TLS
 session over the SSH channel with the endpoint's real host name
 ([`build_client`](crate::connection::client::build_client) sets `tls = false` and the local port when `via_local_port` is given).
 
-[`SshTunnel::is_alive`](crate::connection::ssh_tunnel::SshTunnel::is_alive) is true while the SSH
-session is open and the forwarding task is running; the pool uses it to rebuild itself.
-`Drop` aborts the forwarding task.
+For a cluster, the same transport forwards to every node:
+[`Tunnel::resolver`](crate::connection::tunnel::Tunnel::resolver) gives the cluster client
+a DNS resolver that opens, on first use, a local listener per node address (`Forwards::port_to`), and
+answers `127.0.0.1:<its port>`. These forwards are plain TCP: redis-rs keeps the node's real address
+for its slot map and its redirects, and does the TLS handshake itself, with that name, over the
+forwarded socket. The SSH server resolves the addresses the nodes announce, as it would for one server.
+
+[`Tunnel::is_alive`](crate::connection::tunnel::Tunnel::is_alive) is true while the forwarding task
+runs and the dialer stands (for SSH: the session is open); the pool uses it to rebuild itself.
+`Drop` aborts the forwarding tasks.
 
 ### Authentication
 
@@ -286,9 +324,111 @@ connection. See the app's connections chapter.
 
 [`TunnelError`](crate::connection::ssh_tunnel::TunnelError) is boxed into
 [`Error::Tunnel`](crate::error::Error::Tunnel), whose
-[`ErrorKind`](crate::error::ErrorKind) is `Tunnel` for every variant. The UI uses that to
-colour the SSH badge red instead of the status dot. Localisation and the full model are in
+[`ErrorKind`](crate::error::ErrorKind) is `Tunnel` for every variant. The UI records that the
+failure was the tunnel's. Localisation and the full model are in
 [errors](crate::wiki::errors).
+
+## Kubernetes
+
+[`kube_tunnel::open`](crate::connection::kube_tunnel::open) reaches a server that only lives inside a
+Kubernetes cluster, through its API server. The connection's
+[`KubeSettings`](crate::connection::KubeSettings) name the cluster (a kubeconfig context, or an EKS
+cluster and an AWS profile), the namespace (empty: the context's, `default` for EKS), an optional relay
+pod, named or temporary, and an optional Secret holding the password; the URL's host is the name inside
+the cluster (`redis://redis:6379`).
+
+**Signing in** (`kube_tunnel/sign_in/`, `sign_in`):
+
+- **EKS cluster** (`eks_cluster` set): no kubeconfig. [`Signer`](crate::aws::eks::Signer) signs in with
+  `aws_profile` ("" for `default`, its own region, see [aws](crate::wiki::aws)), `DescribeCluster` gives the
+  API server's URL and certificate authority, and `EksAuth` gives each request an `Authorization: Bearer`
+  token through a tower layer on the client. The token is made again every 10 minutes (each lasts 15), by a
+  task that the dialer's `EksAuth` aborts when dropped.
+- **Kubeconfig context** (`kube` crate: the context's credentials, sign-in commands, token refresh). A
+  context whose user runs `aws eks get-token --cluster-name …` or `aws-iam-authenticator token -i …`
+  (`eks_exec` reads the cluster, `--region`, `--profile` or the command's `AWS_PROFILE`; `--role-arn`
+  and `-r` are left to the command) gets the same token from the app, its `exec` removed, when that profile
+  signs in: an app started from the desktop needs neither the AWS CLI on its PATH nor the terminal's AWS
+  variables. Otherwise the command runs as before.
+
+For an EKS cluster, `SignedIn::explain` turns two failures into what EKS says of the cluster: a 401
+([`KubeError::Unauthorized`](crate::connection::kube_tunnel::KubeError::Unauthorized)) becomes
+[`EksRefused`](crate::connection::kube_tunnel::KubeError::EksRefused) with the IAM identity (STS) and what
+to ask for, by the cluster's authentication mode (access entries, `aws-auth` ConfigMap, or both); an API
+server not answering becomes [`EksPrivate`](crate::connection::kube_tunnel::KubeError::EksPrivate) (private
+endpoint only) or [`EksRestricted`](crate::connection::kube_tunnel::KubeError::EksRestricted) (public
+endpoint limited to some ranges). AWS sign-in failures are
+[`KubeError::Aws`](crate::connection::kube_tunnel::KubeError::Aws). Since a sign-in may wait on the browser,
+a Kubernetes connection's open timeout also has
+[`SIGN_IN_ALLOWANCE`](crate::connection::kube_tunnel::SIGN_IN_ALLOWANCE) (10 minutes).
+
+**Password from a Secret** (`password_secret`, `password_key`): `open` reads that key of the Secret in the
+connection's namespace each time and returns it in [`Opened`](crate::connection::kube_tunnel::Opened); the
+pool connects with it in place of the saved password. It is held as a `Secret`, never saved.
+Errors: [`SecretRefused`](crate::connection::kube_tunnel::KubeError::SecretRefused) (missing, not allowed)
+and [`SecretKey`](crate::connection::kube_tunnel::KubeError::SecretKey).
+
+Its dialer is one of two kinds:
+
+- **Port-forward** (no relay pod), what `kubectl port-forward` does. Each address is first turned into a
+  pod: an IP is the pod with that `status.podIP` (a cluster's nodes announce theirs); `service` or
+  `service.namespace[.svc…]` is a ready pod behind that Service, with the Service's `targetPort`;
+  `pod.subdomain.namespace.svc…` and a bare name are that pod. Found pods are remembered until a
+  port-forward to one fails. A Service with no selector has no pods to forward to:
+  [`KubeError::NoSelector`](crate::connection::kube_tunnel::KubeError::NoSelector).
+- **Relay pod**: each stream is a `kubectl exec` in that pod of `RELAY_SCRIPT`, which connects to the
+  address with socat, else nc (through a fifo, so it stops when stdin ends), else bash's `/dev/tcp`, and
+  relays stdin and stdout. The pod resolves names itself, so this reaches Services with no selector,
+  servers outside the cluster, and any address a cluster's nodes announce. Its stderr goes to the debug log.
+
+**Temporary relay pod** (`temporary_relay`): `open` starts the relay pod itself (`TemporaryRelay`) and the
+dialer owns it, so it lives as long as the tunnel and its pool:
+
+- **Start**: first deletes the pods a previous run left in the namespace (labels `RELAY_LABELS`: ended, or
+  still not running five minutes on), then creates `cachemire-relay-<random>` (`generateName`) running
+  `relay_image`, else [`DEFAULT_RELAY_IMAGE`](crate::connection::kube_tunnel::DEFAULT_RELAY_IMAGE) (busybox,
+  pinned by digest). Its spec meets the "restricted" Pod Security level: user 65534, no capability, no
+  privilege escalation, `RuntimeDefault` seccomp, no service account token, small requests and limits, an
+  `emptyDir` on `/tmp` (the script's fifo). It is polled until `Running` within
+  [`RELAY_START_TIMEOUT`](crate::connection::kube_tunnel::RELAY_START_TIMEOUT) (90 s, added to the pool's
+  open timeout); an image that can't be pulled fails at once. Errors:
+  [`KubeError::RelayStart`](crate::connection::kube_tunnel::KubeError::RelayStart) (refused, failed, with
+  the server's or kubelet's reason) and
+  [`KubeError::RelayNotReady`](crate::connection::kube_tunnel::KubeError::RelayNotReady) (timeout, with the
+  last waiting reason). A failed start deletes the pod before returning.
+- **Lease**: the pod's command (`RELAY_LEASE_SCRIPT`, only `sh`, `sleep` and `rm`) ends after two minutes
+  without a renewal; `keep_lease` renews it every 30 s by `exec`. Three failed renewals in a row, or the pod
+  gone, make the dialer's `is_alive` false, so the pool is seen as dead and the next use reconnects (with a
+  new pod). A crash, a kill or a lost network thus leaves at most an ended pod, cleared at the next start.
+- **End**: dropping the tunnel deletes the pod in the background (grace period 1 s). The pods started and not
+  deleted yet are listed in `STARTED`, and
+  [`delete_temporary_relays`](crate::connection::kube_tunnel::delete_temporary_relays), which the app runs
+  when it quits (at most 3 s), deletes them all at once.
+
+The user's account needs `create`, `get`, `list` and `delete` on `pods` and `create` on `pods/exec`
+in the namespace (`list` only for the leftovers, best effort).
+
+`open` checks the way in before listening: the relay pod runs the script in `probe` mode (connect, then
+exit) and what it says on failure becomes [`KubeError::RelayFailed`](crate::connection::kube_tunnel::KubeError::RelayFailed);
+a port-forward is opened once; with TLS the handshake is tried. An error the API server answers (a
+missing pod, a refused permission) is [`KubeError::Refused`](crate::connection::kube_tunnel::KubeError::Refused)
+with its message. Like SSH, [`Error::Kube`](crate::error::Error::Kube) has the kind `Tunnel`.
+
+**Finding servers** ([`discover`](crate::connection::kube_tunnel::discover), `kube_tunnel/discover/`): lists
+the Services of a namespace, or of all of them (refused: the connection's namespace, `all_refused`), and the
+pods (at most 5000; refused or cut short: `pods_partial`), and keeps the Services that look like a Redis
+server ([`FoundBy`](crate::connection::kube_tunnel::FoundBy)), in this order: a port 6379 or 6380, a port whose
+name says redis/valkey/keydb/dragonfly, an `ExternalName` to such a host or to ElastiCache, pods behind it
+running such an image (not an exporter, operator or web UI), its own name. A Service with only Sentinel's
+port is kept as `sentinel` (not supported). The pods' env vars named `*PASSWORD*` taken from a Secret give
+the password's Secret and key. For the Services with no selector (a relay pod needed), a
+`SelfSubjectAccessReview` per namespace (at most 20) says whether the user may create pods and `pods/exec`.
+
+To try it by hand: `docs/kubernetes-test-cluster.md` (k3s in Docker, a selectorless Service, a relay pod,
+a namespace at the "restricted" level).
+
+On Windows the app sets `KUBE_RS_UNSTABLE_CREATE_NO_WINDOW` first thing, so a sign-in command doesn't
+open a console window.
 
 ## Invariants to keep
 

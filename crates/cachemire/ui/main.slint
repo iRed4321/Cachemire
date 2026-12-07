@@ -1,11 +1,12 @@
 import { Theme } from "components/theme.slint";
-import { TitleBar } from "components/title-bar.slint";
+import { TitleBar, ConnectionDetails, ConnectionMenu } from "components/title-bar.slint";
 import { AwsProfileDropdown } from "components/cloud-picker.slint";
 import { ValueEditor, ValueEditorModal } from "components/value-editor.slint";
 import { KeyNameDialog, KeyNameModal, KeyNameAction } from "components/key-name-dialog.slint";
 import { FolderDeleteDialog, FolderDeleteModal } from "components/folder-delete-dialog.slint";
 import { KeyringDialog, KeyringModal, SecretsPrompt, SecretsPromptModal } from "components/secrets-dialogs.slint";
 import { HostKeyDialog, HostKeyModal } from "components/host-key-dialog.slint";
+import { ClusterBrowser, ClusterBrowserModal } from "components/cluster-browser.slint";
 import { CloudSettings, CloudSettingsModal } from "components/cloud-settings.slint";
 import { ConnectionTransfer, ConnectionTransferModal } from "components/connection-transfer.slint";
 import { ConnectionDropdown, ConnectionModal, ConnectionRowData, ConnectionForm, ConnProfileRowData } from "components/connection-picker.slint";
@@ -23,7 +24,7 @@ import { ConnectionView, ConnectionState, ConnectionEditor, AwsAccount, About, P
 
 // read and written by Rust: where each tab left the key panel scrolled to
 // (Rust tints the background: see Theme.env-tint)
-export { KeyScroll, ExportPrefs, Theme, About, CloudSettings, ConnectionTransfer, LineSelection, ValueLine, ValueEditor, KeyNameDialog, KeyNameAction, FolderDeleteDialog, KeyringDialog, SecretsPrompt, HostKeyDialog }
+export { KeyScroll, ExportPrefs, Theme, About, CloudSettings, ConnectionTransfer, LineSelection, ValueLine, ValueEditor, KeyNameDialog, KeyNameAction, FolderDeleteDialog, KeyringDialog, SecretsPrompt, HostKeyDialog, ClusterBrowser }
 // the enumerations Rust shares with the UI
 export { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ThemeChoice }
 // a row of the settings' Key bindings page
@@ -95,9 +96,15 @@ export component MainWindow inherits Window {
 
     // the title bar's dropdowns: open or not, and where; whether the form edits a connection
     property <bool> connections-open: false;
+    // the title bar's "more" menu, which ends where its button does
+    property <bool> connection-menu-open: false;
+    property <length> connection-menu-right: 0px;
+    // the pointer rests on the title bar's connection pill: its details show under it
+    property <bool> connection-details-shown: false;
     property <bool> aws-profiles-open: false;
     // a gear's hint shown when the list closes would stay, with nothing left to hide it
     changed aws-profiles-open => { if !aws-profiles-open { Hint.hide(); } }
+    changed connections-open => { if !connections-open { Hint.hide(); } }
     property <length> aws-profiles-x: 0px;
     // the sidebar (the keyspace and the saved queries) is hidden; the tab bar has the button to bring it back
     in-out property <bool> sidebar-hidden: false;
@@ -106,10 +113,10 @@ export component MainWindow inherits Window {
     // whether the clipboard holds text, for a text box's right-click "Paste"
     callback clipboard-has-text() -> bool;
 
-    // Right-click "Copy" over selectable text in the key detail
-    // panel: the panel reports the click position and the selected text
-    // (see KeyDetail.context-requested); the menu opens only if there is one.
+    // Right-click in the key detail panel: the panel reports the click position, the selected
+    // text ("Copy") and a table row's field ("Open row in fields view"); the menu opens with either.
     property <string> selection-text: "";
+    property <string> selection-menu-field: "";
     property <bool> selection-menu-open: false;
     property <length> selection-menu-x: 0px;
     property <length> selection-menu-y: 0px;
@@ -197,6 +204,14 @@ export component MainWindow inherits Window {
             }
         }
         KeyBinding { keys: Shortcuts.close-tab; activated => { TabStrip.close-active(); } }
+        KeyBinding {
+            keys: Shortcuts.connection-list;
+            activated => {
+                root.aws-profiles-open = false;
+                root.connection-menu-open = false;
+                root.connections-open = !root.connections-open;
+            }
+        }
 
         scroll-zoom := TouchArea {
             width: 100%;
@@ -223,6 +238,7 @@ export component MainWindow inherits Window {
                     }
                     aws-profile-clicked(x) => {
                         root.connections-open = false;
+                        root.connection-menu-open = false;
                         root.aws-profiles-x = x;
                         root.aws-profiles-open = !root.aws-profiles-open;
                     }
@@ -233,8 +249,16 @@ export component MainWindow inherits Window {
                     expanded: root.connections-open;
                     bar-clicked => {
                         root.aws-profiles-open = false;
+                        root.connection-menu-open = false;
                         root.connections-open = !root.connections-open;
                     }
+                    more-clicked => {
+                        root.aws-profiles-open = false;
+                        root.connections-open = false;
+                        root.connection-menu-right = self.more-right;
+                        root.connection-menu-open = !root.connection-menu-open;
+                    }
+                    changed details-shown => { root.connection-details-shown = self.details-shown; }
                     drag-requested => { root.request-drag-window(); }
                     maximize-toggle-requested => { root.request-toggle-maximize(); }
                     minimize-requested => { root.minimized = true; }
@@ -323,8 +347,9 @@ export component MainWindow inherits Window {
                             Text {
                                 text: AwsAccount.error != "" ? AwsAccount.error
                                     : ConnectionState.view.connected ? @tr("Browse the keyspace on the left and click a key.")
-                                    : root.connection-failed ? @tr("Hover the connection status in the top bar to see why, or pick another connection.")
+                                    : root.connection-failed ? @tr("The top bar says why: reconnect from there, or pick another connection.")
                                     : @tr("Use the connection selector in the top bar.");
+                                accessible-live-region: polite;
                                 font-size: Theme.pt(12px);
                                 color: Theme.text-tertiary;
                                 horizontal-alignment: center;
@@ -372,13 +397,14 @@ export component MainWindow inherits Window {
                                     empty-hint: QueryTab.ran ? "" : @tr("Write a Redisql query above (FROM/JOIN/WHERE/SELECT/LIMIT), then Run.");
                                     search-focus-tick: root.key-search-focus-tick;
                                     clipboard-has-text() => { return root.clipboard-has-text(); }
-                                    context-requested(x, y, selected) => {
-                                        if selected == "" {
+                                    context-requested(x, y, selected, field) => {
+                                        if selected == "" && field == "" {
                                             return;
                                         }
                                         root.selection-text = selected;
-                                        root.selection-menu-x = min(x, root.width - Theme.px(170px) - Theme.px(4px));
-                                        root.selection-menu-y = min(y, root.height - Theme.px(40px));
+                                        root.selection-menu-field = field;
+                                        root.selection-menu-x = min(x, root.width - Theme.px(230px) - Theme.px(4px));
+                                        root.selection-menu-y = min(y, root.height - Theme.px(68px));
                                         root.selection-menu-open = true;
                                     }
                                     vertical-stretch: 1;
@@ -424,6 +450,7 @@ export component MainWindow inherits Window {
             cross-axis-alignment: start;
 
             ConnectionDropdown {
+                clipboard-has-text() => { return root.clipboard-has-text(); }
                 new-connection-clicked => {
                     root.connections-open = false;
                     ConnectionEditor.start-new();
@@ -436,33 +463,34 @@ export component MainWindow inherits Window {
                     root.connections-open = false;
                     ConnectionTransfer.open-requested();
                 }
-                cloud-modify-clicked(id) => {
+                edit-clicked(id) => {
                     root.connections-open = false;
-                    CloudSettings.open-requested(1, id);
+                    ConnectionState.edit-requested(id);
                 }
-                modify-clicked(row) => {
-                    ConnectionEditor.id = row.id;
-                    ConnectionEditor.name = row.name;
-                    ConnectionEditor.connection-url = row.connection-url;
-                    ConnectionEditor.username = row.username;
-                    ConnectionEditor.password = "";
-                    ConnectionEditor.ssh-enabled = row.ssh-enabled;
-                    ConnectionEditor.ssh-host = row.ssh-host;
-                    ConnectionEditor.ssh-port = row.ssh-port;
-                    ConnectionEditor.ssh-username = row.ssh-username;
-                    ConnectionEditor.ssh-password = "";
-                    ConnectionEditor.ssh-key = row.ssh-key;
-                    ConnectionEditor.ssh-passphrase = "";
-                    ConnectionEditor.profile-enabled = row.profile-id != "";
-                    ConnectionEditor.profile-id = row.profile-id;
-                    ConnectionEditor.read-only = row.read-only;
-                    ConnectionEditor.error = "";
-                    ConnectionEditor.test-status = "";
-                    ConnectionEditor.is-edit = true;
-                    root.connections-open = false;
-                    ConnectionEditor.open = true;
-                }
+                closed => { root.connections-open = false; }
             }
+        }
+
+        // the connection pill's details, while the pointer rests on it (nothing to click)
+        if connection-details-shown && !connections-open && !connection-menu-open: HorizontalLayout {
+            y: Theme.px(42px);
+            width: 100%;
+            height: 100%;
+            alignment: center;
+            cross-axis-alignment: start;
+            ConnectionDetails { }
+        }
+
+        // the title bar's "more" menu: catcher first (any click outside dismisses), menu on top
+        if connection-menu-open: BackdropArea {
+            width: 100%;
+            height: 100%;
+            clicked => { root.connection-menu-open = false; }
+        }
+        if connection-menu-open: ConnectionMenu {
+            x: root.connection-menu-right - self.width;
+            y: Theme.px(40px);
+            done => { root.connection-menu-open = false; }
         }
 
         // the AWS profiles list, under the profile button
@@ -573,9 +601,15 @@ export component MainWindow inherits Window {
         if selection-menu-open: SelectionContextMenu {
             x: root.selection-menu-x;
             y: root.selection-menu-y;
+            can-copy: root.selection-text != "";
+            can-open-row: root.selection-menu-field != "";
             copy => {
                 root.selection-menu-open = false;
                 KeyPanel.copy-selection(root.selection-text);
+            }
+            open-row => {
+                root.selection-menu-open = false;
+                KeyPanel.open-row-in-fields(root.selection-menu-field);
             }
         }
 
@@ -656,6 +690,7 @@ export component MainWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 text: toast-text;
+                accessible-live-region: polite;
                 font-size: Theme.pt(12px);
                 font-weight: 600;
                 color: Theme.text-primary;
@@ -739,6 +774,12 @@ export component MainWindow inherits Window {
             height: 100%;
             clipboard-has-text() => { return root.clipboard-has-text(); }
             is-edit: ConnectionEditor.is-edit;
+        }
+        if ClusterBrowser.open: ClusterBrowserModal {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
         }
         if KeyringDialog.open: KeyringModal {
             x: 0px;

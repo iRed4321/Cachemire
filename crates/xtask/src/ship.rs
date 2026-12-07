@@ -282,9 +282,17 @@ impl Shipper {
                 ));
             }
             if has(LOCK) {
-                // the versions rev locks, with what next's manifests need on top
+                // rev's versions, with what next's manifests need on top, then next's higher ones where they fit
+                let ours = self.git(&["show", &format!(":2:{LOCK}")])?;
                 self.git(&["checkout", "--theirs", "--", LOCK])?;
                 run(cargo().current_dir(&self.root).args(["update", "--workspace", "--quiet"]))?;
+                let merged = std::fs::read_to_string(self.root.join(LOCK)).map_err(|e| format!("reading {LOCK}: {e}"))?;
+                for (name, from, to) in deps::raised(&ours, &merged) {
+                    let spec = format!("{name}@{from}");
+                    if let Err(e) = run(cargo().current_dir(&self.root).args(["update", "--quiet", "-p", &spec, "--precise", &to])) {
+                        println!("{name} stays at {from}: {e}");
+                    }
+                }
                 self.git(&["add", "--", LOCK])?;
             }
             self.git(&["commit", "--quiet", "--no-edit"])?;

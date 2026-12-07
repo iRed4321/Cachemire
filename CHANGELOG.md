@@ -4,6 +4,31 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.4.0 - 2026-12-07
+
+### Added
+
+- **Clusters**: Redis and Valkey clusters are supported, even through an SSH tunnel; AWS ones are listed too
+- **Kubernetes**: connect to a server inside a Kubernetes cluster, through a relay pod if needed (yours, or a temporary one); the password can come from a Secret
+- **EKS**: sign in with an AWS profile, without kubeconfig or AWS CLI; "Find Redis…" lists a cluster's Redis servers and fills in the connection
+- **Connection list**: search, pinned connections, profile filters and more details on each connection; Ctrl+P opens it
+- **Title bar**: the connection's status, name and address, with a menu to copy, reconnect, edit or disconnect
+- **Table view**: right-click a row to open it in the fields view
+- **Accessibility**: screen readers can read and use the whole interface
+- **Keyboard**: Tab reaches every control, and the arrow keys move through the key tree, tables and search results
+- **Windows**: updating from the app shows only a progress bar, then reopens Cachemire
+- **Windows**: `cachemire` works in Win+R, and the installer asks about both shortcuts on its first page
+- **Windows**: a setting makes Windows wait before shutting down while Cachemire is open
+
+### Fixes
+
+- **AppImage**: runs on older Linux distributions too, as it now carries its own glibc and libraries
+- **Memory**: big hashes and background tabs use much less memory, and freed memory goes back to the system
+- **Updates**: at startup, the last connection waits until the update is installed or turned down
+- **Window**: moving it to a screen with another scale no longer crashes Cachemire or gives the window a wrong size
+- **Windows**: shutting down or restarting no longer waits on Cachemire, which saves its tabs and closes
+- **Windows**: an update no longer asks again about the shortcuts
+
 ## 3.3.5 - 2026-12-07
 
 ### Fixes

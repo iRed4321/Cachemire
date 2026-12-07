@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { LanguageSetting, OpeningView, SettingsCategory, ProfileTint, SshProfileRowData, SshProfileForm, ConnProfileForm, ThemeChoice } from "types.slint";
-import { VScrollBar, ModalButton, CheckRow, SegmentedToggle, IconButton, PastePopup, BackdropArea } from "widgets.slint";
+import { VScrollBar, ModalButton, CheckRow, SegmentedToggle, IconButton, PastePopup, BackdropArea, KeyActivation, FocusRing } from "widgets.slint";
 import { IconPlus, IconPencil, IconSettings, IconKey, IconPalette, IconFlask, IconInfo, IconKeyboard, IconDisplay, IconUndo, IconSearch, IconClose } from "icons.slint";
 import { ConnectionModalField, ConnProfileRowData, TintDot } from "connection-picker.slint";
 import { Preferences, About, Shortcuts } from "../globals.slint";
@@ -21,7 +21,18 @@ component SegmentButton inherits Rectangle {
     border-color: selected ? Theme.accent-blue : Theme.border-soft;
     background: selected ? Theme.accent-blue.with-alpha(0.18) : (area.has-hover ? Theme.bg-hover : transparent);
 
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     label := Text {
         text: root.text;
         color: selected ? Theme.accent-blue : Theme.text-secondary;
@@ -46,6 +57,9 @@ component ProfileRow inherits Rectangle {
     background: row-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-sunken;
 
     row-area := TouchArea {
+        accessible-role: list-item;
+        accessible-label: root.name;
+        accessible-action-default => { row-area.clicked(); }
         mouse-cursor: pointer;
         clicked => { root.activate(); }
 
@@ -118,11 +132,22 @@ component ProfileRow inherits Rectangle {
                     tint: Theme.text-tertiary;
                 }
                 edit-touch := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Edit");
+                    accessible-action-default => { edit-touch.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.edit(); }
+                    edit-touch-keys := KeyActivation {
+                        activated => { edit-touch.clicked(); }
+                    }
+                    FocusRing { shown: edit-touch-keys.has-focus; }
                 }
             }
         }
+        row-area-keys := KeyActivation {
+            activated => { row-area.clicked(); }
+        }
+        FocusRing { shown: row-area-keys.has-focus; }
     }
 }
 
@@ -135,7 +160,16 @@ component AddLink inherits Rectangle {
     height: Theme.px(24px);
     border-radius: Theme.radius-sm;
     background: add-area.has-hover ? Theme.bg-hover : transparent;
-    add-area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { add-area.clicked(); }
+    add-area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    add-area-keys := KeyActivation {
+        activated => { add-area.clicked(); }
+    }
+    FocusRing { shown: add-area-keys.has-focus; }
     add-row := HorizontalLayout {
         x: Theme.px(10px);
         width: parent.width - Theme.px(20px);
@@ -165,6 +199,9 @@ component ConnProfileRow inherits Rectangle {
     background: row-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-sunken;
 
     row-area := TouchArea {
+        accessible-role: list-item;
+        accessible-label: root.name;
+        accessible-action-default => { row-area.clicked(); }
         mouse-cursor: pointer;
         clicked => { root.edit(); }
 
@@ -197,12 +234,27 @@ component ConnProfileRow inherits Rectangle {
             }
             IconPencil { size: Theme.icon-sm; tint: Theme.text-tertiary; }
         }
+        row-area-keys := KeyActivation {
+            activated => { row-area.clicked(); }
+        }
+        FocusRing { shown: row-area-keys.has-focus; }
     }
 }
 
 // the eight tints to choose from, the chosen one ringed
 component TintSwatches inherits HorizontalLayout {
     in-out property <ProfileTint> tint: ProfileTint.red;
+    // a tint's name, for screen readers
+    pure function tint-name(t: ProfileTint) -> string {
+        if t == ProfileTint.red { return @tr("Red"); }
+        if t == ProfileTint.orange { return @tr("Orange"); }
+        if t == ProfileTint.yellow { return @tr("Yellow"); }
+        if t == ProfileTint.green { return @tr("Green"); }
+        if t == ProfileTint.cyan { return @tr("Cyan"); }
+        if t == ProfileTint.blue { return @tr("Blue"); }
+        if t == ProfileTint.purple { return @tr("Purple"); }
+        return @tr("Pink");
+    }
     property <[ProfileTint]> tints: [
         ProfileTint.red, ProfileTint.orange, ProfileTint.yellow, ProfileTint.green,
         ProfileTint.cyan, ProfileTint.blue, ProfileTint.purple, ProfileTint.pink,
@@ -223,8 +275,17 @@ component TintSwatches inherits HorizontalLayout {
             size: Theme.px(16px);
         }
         swatch-area := TouchArea {
+            accessible-role: radio-button;
+            accessible-label: root.tint-name(t);
+            accessible-checkable: true;
+            accessible-checked: root.tint == t;
+            accessible-action-default => { swatch-area.clicked(); }
             mouse-cursor: pointer;
             clicked => { root.tint = t; }
+            swatch-area-keys := KeyActivation {
+                activated => { swatch-area.clicked(); }
+            }
+            FocusRing { shown: swatch-area-keys.has-focus; }
         }
     }
 }
@@ -260,7 +321,17 @@ component CategoryItem inherits Rectangle {
     border-radius: Theme.radius-md;
     background: selected ? Theme.bg-selected-soft : (area.has-hover ? Theme.bg-hover : transparent);
 
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     HorizontalLayout {
         padding-left: Theme.px(10px);
         padding-right: Theme.px(10px);
@@ -356,9 +427,18 @@ component ShortcutLine inherits Rectangle {
     background: root.recording ? Theme.accent-blue.with-alpha(0.08) : (line-area.has-hover && !root.fixed ? Theme.bg-hover : transparent);
 
     line-area := TouchArea {
+        accessible-role: button;
+        accessible-label: root.title;
+        accessible-enabled: !root.fixed;
+        accessible-action-default => { line-area.clicked(); }
         enabled: !root.fixed;
         mouse-cursor: root.fixed ? MouseCursor.default : MouseCursor.pointer;
         clicked => { root.start(); }
+        line-area-keys := KeyActivation {
+            enabled: !root.fixed;
+            activated => { line-area.clicked(); }
+        }
+        FocusRing { shown: line-area-keys.has-focus; }
     }
     HorizontalLayout {
         padding-left: Theme.px(10px);
@@ -399,9 +479,18 @@ component ShortcutLine inherits Rectangle {
                     tint: Theme.text-tertiary;
                 }
                 reset-area := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Reset to default");
+                    accessible-enabled: root.custom;
+                    accessible-action-default => { reset-area.clicked(); }
                     enabled: root.custom;
                     mouse-cursor: root.custom ? MouseCursor.pointer : MouseCursor.default;
                     clicked => { root.reset(); }
+                    reset-area-keys := KeyActivation {
+                        enabled: root.custom;
+                        activated => { reset-area.clicked(); }
+                    }
+                    FocusRing { shown: reset-area-keys.has-focus; }
                 }
             }
         }
@@ -465,6 +554,7 @@ component SettingsSearch inherits Rectangle {
                     }
                 }
                 input := TextInput {
+                    accessible-label: @tr("Search settings");
                     property <length> computed-x;
                     x: min(0px, max(parent.width - self.width, self.computed-x));
                     width: max(parent.width, self.preferred-width);
@@ -500,6 +590,7 @@ component SettingsSearch inherits Rectangle {
         if root.text != "": IconButton {
             box-size: Theme.px(20px);
             y: (parent.height - self.height) / 2;
+            hint: @tr("Clear");
             clicked => { root.text = ""; }
             IconClose { size: Theme.icon-sm; tint: Theme.text-tertiary; }
         }
@@ -534,6 +625,7 @@ global SettingTexts {
     out property <string> syntax-hint: @tr("The colors of JSON, YAML, XML and Redisql text. One that would be hard to read on the theme's background is brought closer to its text color.");
     out property <string> depth-hint: @tr("How many entries of each key (hash fields, list items, set members...) the global search reads. Fewer is faster, but a match deeper inside a big key is missed.");
     out property <string> opening-view-hint: @tr("The view a key shows when its tab opens. A query's result always opens as a table, and a search hit or a link to a field in the fields view.");
+    out property <string> shutdown-hint: @tr("Windows then waits before shutting down or restarting, and names Cachemire as still open: Shut down anyway closes it. Off, Cachemire saves its tabs and closes along with Windows.");
     out property <string> restore-hint: @tr("Cachemire reconnects to the connection it was closed on, with its tabs and open folders. An AWS connection signs in again first, in the browser if its session has expired.");
     out property <string> updates-hint: @tr("Each time Cachemire starts, it looks for a newer version on the channel picked above, and opens it when there is one.");
     out property <string> server-search-hint: @tr("The global search lets Redis filter the data itself, so far less of it travels. It uses the server's CPU while it runs, needs permission to run scripts, and goes back to the normal search if the server refuses.");
@@ -690,8 +782,17 @@ component ThemeChoices inherits Rectangle {
         border-color: choice.id == root.current ? Theme.accent-blue : Theme.border-soft;
         background: choice-area.has-hover ? Theme.bg-hover : Theme.bg-panel;
         choice-area := TouchArea {
+            accessible-role: radio-button;
+            accessible-label: choice.name;
+            accessible-checkable: true;
+            accessible-checked: choice.id == root.current;
+            accessible-action-default => { choice-area.clicked(); }
             mouse-cursor: pointer;
             clicked => { root.picked(choice.id); }
+            choice-area-keys := KeyActivation {
+                activated => { choice-area.clicked(); }
+            }
+            FocusRing { shown: choice-area-keys.has-focus; }
         }
         HorizontalLayout {
             padding-left: Theme.px(8px);
@@ -754,6 +855,9 @@ component FontButton inherits VerticalLayout {
         border-color: root.open ? Theme.accent-blue-dim : Theme.border-soft;
         background: area.has-hover ? Theme.bg-hover : Theme.bg-sunken;
         area := TouchArea {
+            accessible-role: combobox;
+            accessible-label: root.family;
+            accessible-action-default => { area.clicked(); }
             mouse-cursor: pointer;
             clicked => {
                 FontMenu.x = self.absolute-position.x;
@@ -762,6 +866,10 @@ component FontButton inherits VerticalLayout {
                 FontMenu.width = self.width;
                 FontMenu.open = root.open ? 0 : root.which;
             }
+            area-keys := KeyActivation {
+                activated => { area.clicked(); }
+            }
+            FocusRing { shown: area-keys.has-focus; }
         }
         HorizontalLayout {
             padding-left: Theme.px(10px);
@@ -848,8 +956,17 @@ component FontList inherits Rectangle {
                         border-radius: Theme.radius-sm;
                         background: option == root.family ? Theme.bg-selected-soft : (option-area.has-hover ? Theme.bg-hover-elevated : transparent);
                         option-area := TouchArea {
+                            accessible-role: radio-button;
+                            accessible-label: option;
+                            accessible-checkable: true;
+                            accessible-checked: option == root.family;
+                            accessible-action-default => { option-area.clicked(); }
                             mouse-cursor: pointer;
                             clicked => { root.picked(option); }
+                            option-area-keys := KeyActivation {
+                                activated => { option-area.clicked(); }
+                            }
+                            FocusRing { shown: option-area-keys.has-focus; }
                         }
                         HorizontalLayout {
                             padding-left: Theme.px(8px);
@@ -1039,6 +1156,7 @@ component GeneralSettings inherits VerticalLayout {
     in property <bool> show-opening-view: true;
     in property <bool> show-depth: true;
     in property <bool> show-restore: true;
+    in property <bool> show-shutdown: true;
 
     spacing: Theme.px(20px);
     if root.show-export: VerticalLayout {
@@ -1088,6 +1206,17 @@ component GeneralSettings inherits VerticalLayout {
             toggled => { Preferences.restore-session-toggled(!Preferences.restore-session); }
         }
         SettingHint { text: SettingTexts.restore-hint; }
+    }
+
+    if root.show-shutdown && Platform.os == OperatingSystemType.windows: VerticalLayout {
+        spacing: Theme.px(4px);
+        SettingTitle { text: @tr("Windows shutdown"); }
+        CheckRow {
+            text: @tr("Hold the shutdown while Cachemire is open");
+            checked: Preferences.hold-shutdown;
+            toggled => { Preferences.hold-shutdown-toggled(!Preferences.hold-shutdown); }
+        }
+        SettingHint { text: SettingTexts.shutdown-hint; }
     }
 }
 
@@ -1197,9 +1326,16 @@ component AboutSettings inherits VerticalLayout {
                     text: @tr("GitHub repository");
                     font-size: Theme.pt(12px);
                     color: Theme.accent-blue;
-                    TouchArea {
+                    a11y-area-1 := TouchArea {
+                        accessible-role: button;
+                        accessible-label: @tr("GitHub repository");
+                        accessible-action-default => { a11y-area-1.clicked(); }
                         mouse-cursor: pointer;
                         clicked => { About.open-repo(); }
+                        a11y-area-1-keys := KeyActivation {
+                            activated => { a11y-area-1.clicked(); }
+                        }
+                        FocusRing { shown: a11y-area-1-keys.has-focus; }
                     }
                 }
             }
@@ -1413,6 +1549,7 @@ export component SettingsModal inherits Rectangle {
         Shortcuts.recording = false;
         FontMenu.open = 0;
         Preferences.open = false;
+        Preferences.closed();
     }
     // the connection profile form is showing instead of the list
     in-out property <bool> editing-conn-profile <=> Preferences.conn-profile-editing;
@@ -1448,6 +1585,8 @@ export component SettingsModal inherits Rectangle {
     property <bool> found-opening-view: root.hit(@tr("General") + " " + @tr("New tabs open in") + " " + @tr("Fields view") + " " + @tr("Table view") + " " + @tr("Last view picked") + " " + SettingTexts.opening-view-hint);
     property <bool> found-depth: root.hit(@tr("General") + " " + @tr("Search depth") + " 60 200 1000 " + SettingTexts.depth-hint);
     property <bool> found-restore: root.hit(@tr("General") + " " + @tr("Startup") + " " + @tr("Restore the last connection") + " " + SettingTexts.restore-hint);
+    property <bool> found-shutdown: Platform.os == OperatingSystemType.windows
+        && root.hit(@tr("General") + " " + @tr("Windows shutdown") + " " + @tr("Hold the shutdown while Cachemire is open") + " " + SettingTexts.shutdown-hint);
     property <bool> found-server-search: root.hit(@tr("Experimental") + " " + @tr("Search on the server (Lua script)") + " " + SettingTexts.server-search-hint);
     property <bool> found-version: root.hit(@tr("About") + " Cachemire Léo Parent " + About.version + " " + @tr("GitHub repository"));
     property <bool> found-updates: root.hit(@tr("About") + " " + @tr("Updates") + " " + @tr("Stable") + " " + @tr("Beta") + " " + @tr("Check for updates") + " " + @tr("Check for Updates at startup") + " " + SettingTexts.updates-hint);
@@ -1457,7 +1596,7 @@ export component SettingsModal inherits Rectangle {
         || root.found(SettingsCategory.conn-profiles) || root.found(SettingsCategory.experimental) || root.found(SettingsCategory.about);
 
     pure function found(category: SettingsCategory) -> bool {
-        return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-restore
+        return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-restore || root.found-shutdown
             : category == SettingsCategory.display ? root.found-language || root.found-zoom || root.found-theme || root.found-syntax || root.found-fonts
             : category == SettingsCategory.key-bindings ? root.query == "" || Shortcuts.rows.length > 0 || Shortcuts.standard.length > 0
             : category == SettingsCategory.ssh-profiles ? root.found-ssh
@@ -1709,6 +1848,7 @@ export component SettingsModal inherits Rectangle {
                                 show-opening-view: root.found-opening-view;
                                 show-depth: root.found-depth;
                                 show-restore: root.found-restore;
+                                show-shutdown: root.found-shutdown;
                             }
                         }
                         if root.found(SettingsCategory.display): ResultSection {
@@ -1835,6 +1975,7 @@ export component SettingsModal inherits Rectangle {
 
                     if error != "": Text {
                         text: error;
+                        accessible-live-region: polite;
                         height: Theme.pt(28px);
                         color: Theme.accent-red;
                         font-size: Theme.pt(11px);

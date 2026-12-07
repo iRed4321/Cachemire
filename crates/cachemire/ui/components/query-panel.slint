@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { IconSpinner, IconUndo, IconRedo, IconHistory } from "icons.slint";
-import { CheckBox, IconButton, TextMenuPopup } from "widgets.slint";
+import { CheckBox, IconButton, TextMenuPopup, KeyActivation, FocusRing } from "widgets.slint";
 import { SuggestionRow, CompletionEdit } from "key-detail-types.slint";
 import { SuggestionPopup } from "key-detail-widgets.slint";
 import { HistoryRow } from "types.slint";
@@ -56,6 +56,7 @@ component SaveQueryPopup inherits PopupWindow {
                 border-width: 1px;
                 border-color: name-input.has-focus ? Theme.accent-blue-dim : Theme.border-soft;
                 name-input := TextInput {
+                    accessible-label: @tr("Save query as...");
                     x: Theme.px(6px);
                     width: parent.width - Theme.px(12px);
                     height: 100%;
@@ -79,8 +80,17 @@ component SaveQueryPopup inherits PopupWindow {
             global-row := Rectangle {
                 height: global-h;
                 global-area := TouchArea {
+                    accessible-role: checkbox;
+                    accessible-label: @tr("Global (all connections)");
+                    accessible-checkable: true;
+                    accessible-checked: root.global;
+                    accessible-action-default => { global-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.global = !root.global; }
+                    global-area-keys := KeyActivation {
+                        activated => { global-area.clicked(); }
+                    }
+                    FocusRing { shown: global-area-keys.has-focus; }
                 }
                 HorizontalLayout {
                     spacing: Theme.px(6px);
@@ -103,12 +113,20 @@ component SaveQueryPopup inherits PopupWindow {
                 border-radius: Theme.radius-sm;
                 background: root.name == "" ? Theme.text-disabled : (save-area.has-hover ? Theme.accent-blue-dim : Theme.accent-blue);
                 save-area := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Save");
+                    accessible-enabled: root.name != "";
+                    accessible-action-default => { save-area.clicked(); }
                     mouse-cursor: root.name == "" ? default : pointer;
                     clicked => {
                         if root.name != "" {
                             root.save(root.name, root.global);
                         }
                     }
+                    save-area-keys := KeyActivation {
+                        activated => { save-area.clicked(); }
+                    }
+                    FocusRing { shown: save-area-keys.has-focus; }
                 }
                 Text {
                     text: @tr("Save");
@@ -217,8 +235,15 @@ component HistoryPopup inherits PopupWindow {
                 border-radius: Theme.radius-sm;
                 background: clear-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated;
                 clear-area := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Clear history");
+                    accessible-action-default => { clear-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.cleared(); }
+                    clear-area-keys := KeyActivation {
+                        activated => { clear-area.clicked(); }
+                    }
+                    FocusRing { shown: clear-area-keys.has-focus; }
                 }
                 Text {
                     x: Theme.px(8px);
@@ -440,6 +465,7 @@ export component QueryEditor inherits Rectangle {
                             }
 
                             input := TextInput {
+                                accessible-label: @tr("Query");
                                 // pinned like StyledText's x/y above, and matching it exactly so the real
                                 // cursor (which places `caret`) lines up with the colored glyphs behind it
                                 x: 0px;
@@ -637,8 +663,15 @@ export component QueryToolbar inherits HorizontalLayout {
                         border-color: Theme.border-soft;
                         background: save-area.has-hover ? Theme.bg-hover : transparent;
                         save-area := TouchArea {
+                            accessible-role: button;
+                            accessible-label: @tr("Save");
+                            accessible-action-default => { save-area.clicked(); }
                             mouse-cursor: pointer;
                             clicked => { save-popup.show(); }
+                            save-area-keys := KeyActivation {
+                                activated => { save-area.clicked(); }
+                            }
+                            FocusRing { shown: save-area-keys.has-focus; }
                         }
                         save-row := HorizontalLayout {
                             x: Theme.px(10px);
@@ -672,8 +705,15 @@ export component QueryToolbar inherits HorizontalLayout {
                         border-color: Theme.border-soft;
                         background: run-all-area.has-hover ? Theme.bg-hover : transparent;
                         run-all-area := TouchArea {
+                            accessible-role: button;
+                            accessible-label: @tr("Run all");
+                            accessible-action-default => { run-all-area.clicked(); }
                             mouse-cursor: pointer;
                             clicked => { root.command(3); }
+                            run-all-area-keys := KeyActivation {
+                                activated => { run-all-area.clicked(); }
+                            }
+                            FocusRing { shown: run-all-area-keys.has-focus; }
                         }
                         run-all-label := Text {
                             x: Theme.px(10px);
@@ -694,12 +734,19 @@ export component QueryToolbar inherits HorizontalLayout {
                         border-radius: Theme.radius-sm;
                         background: run-area.has-hover ? Theme.accent-blue-dim : Theme.accent-blue;
                         run-area := TouchArea {
+                            accessible-role: button;
+                            accessible-label: @tr("Run");
+                            accessible-action-default => { run-area.clicked(); }
                             mouse-cursor: pointer;
                             clicked => {
                                 root.command(2);
                                 click-flash-tick += 1;
                                 click-flash = true;
                             }
+                            run-area-keys := KeyActivation {
+                                activated => { run-area.clicked(); }
+                            }
+                            FocusRing { shown: run-area-keys.has-focus; }
                         }
                         // a white pulse on every click, snapping on then easing out: the loading spinner
                         // is delayed (see LOADING_DELAY in redisql/mod.rs), so a fast query shows nothing else
@@ -776,8 +823,16 @@ export component ResultTabs inherits Rectangle {
                 border-color: i == root.active ? Theme.accent-blue : Theme.border-soft;
                 background: i == root.active ? Theme.bg-selected-soft : (result-area.has-hover ? Theme.bg-hover : transparent);
                 result-area := TouchArea {
+                    accessible-role: tab;
+                    accessible-label: label;
+                    accessible-item-selected: i == root.active;
+                    accessible-action-default => { result-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.selected(i); }
+                    result-area-keys := KeyActivation {
+                        activated => { result-area.clicked(); }
+                    }
+                    FocusRing { shown: result-area-keys.has-focus; }
                 }
                 result-label := Text {
                     x: Theme.px(10px);

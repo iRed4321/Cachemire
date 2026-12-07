@@ -9,10 +9,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub mod client;
+pub mod kube_tunnel;
 pub mod pool;
 pub mod ssh_tunnel;
 pub mod store;
 pub mod tls;
+pub mod tunnel;
 pub mod url;
 
 /// How to reach the Redis server through an SSH server, when a connection
@@ -27,6 +29,43 @@ pub struct SshSettings {
     /// path of a private key file (`~` stands for the home directory)
     pub private_key: String,
     pub passphrase: Secret,
+}
+
+/// How to reach the Redis server from inside a Kubernetes cluster, signed in with the
+/// user's kubeconfig or an AWS profile (EKS). Empty fields take the kubeconfig's current context
+/// and its namespace; a relay pod connects for us when the server isn't a pod there.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KubeSettings {
+    pub context: String,
+    /// an EKS cluster signed in to with AWS profile `aws_profile` ("" for `default`) instead of
+    /// a kubeconfig context; "" for none
+    pub eks_cluster: String,
+    pub aws_profile: String,
+    pub namespace: String,
+    pub relay_pod: String,
+    /// a relay pod is started for the connection and deleted after it (then `relay_pod` is unused),
+    /// running `relay_image` ("" for [`kube_tunnel::DEFAULT_RELAY_IMAGE`])
+    pub temporary_relay: bool,
+    pub relay_image: String,
+    /// the Secret of the namespace ("" for none) whose key `password_key` holds the Redis
+    /// password, read on each connection
+    pub password_secret: String,
+    pub password_key: String,
+}
+
+/// What a server turned out to be the last time it was connected to (or what its cloud
+/// listing says): shown before it is connected to again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerKind {
+    /// "Redis" or "Valkey"
+    pub product: String,
+    /// as the server gives it ("" when not known)
+    #[serde(default)]
+    pub version: String,
+    /// how many primaries the cluster has: 0 for a server on its own
+    #[serde(default)]
+    pub primaries: u32,
 }
 
 /// Identifies a cloud endpoint across runs: the account and region it lives in
@@ -56,6 +95,8 @@ pub struct ConnectionItem {
     pub password: Secret,
     /// `Some` when the connection goes through an SSH tunnel
     pub ssh: Option<SshSettings>,
+    /// `Some` when the server is reached inside a Kubernetes cluster (then `ssh` is unused)
+    pub kubernetes: Option<KubeSettings>,
     /// the connection profile (see Settings) it belongs to; "" for none
     pub profile_id: String,
     /// the connection's own read-only setting; its profile may make it read-only too
@@ -122,6 +163,16 @@ pub struct ConnectionPayloadInput {
     pub ssh_password: Option<Secret>,
     pub ssh_private_key: Option<String>,
     pub ssh_passphrase: Option<Secret>,
+    pub kube_enabled: Option<bool>,
+    pub kube_context: Option<String>,
+    pub kube_namespace: Option<String>,
+    pub kube_relay_pod: Option<String>,
+    pub kube_temporary_relay: Option<bool>,
+    pub kube_relay_image: Option<String>,
+    pub kube_eks_cluster: Option<String>,
+    pub kube_aws_profile: Option<String>,
+    pub kube_password_secret: Option<String>,
+    pub kube_password_key: Option<String>,
     /// the connection profile to use; `Some("")` for none
     pub profile_id: Option<String>,
     pub read_only: Option<bool>,

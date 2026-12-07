@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { IconButton, VScrollBar, WheelScroller, HResizeHandle } from "widgets.slint";
+import { IconButton, VScrollBar, WheelScroller, HResizeHandle, KeyActivation, FocusRing } from "widgets.slint";
 import { SearchField } from "key-detail-widgets.slint";
 import { IconPause, IconPlay } from "icons.slint";
 import { SearchRowData } from "types.slint";
@@ -35,6 +35,8 @@ component SearchRow inherits Rectangle {
     in property <int> index;
     in property <length> key-w;
     in property <length> field-w;
+    // the row the results' arrow keys are on, while they're used
+    in property <bool> cursor: false;
     // a click anywhere on the row
     callback opened();
 
@@ -45,6 +47,9 @@ component SearchRow inherits Rectangle {
     // moves itself, which would leave a TouchArea behind it hovered only where the
     // text isn't (the gaps between columns)
     area := TouchArea {
+        accessible-role: list-item;
+        accessible-label: root.data.key-name;
+        accessible-action-default => { area.clicked(); }
         mouse-cursor: MouseCursor.pointer;
         clicked => { root.opened(); }
         HorizontalLayout {
@@ -52,6 +57,7 @@ component SearchRow inherits Rectangle {
             HitCell { width: root.field-w; text: root.data.field; tint: Theme.text-secondary; clicked => { root.opened(); } }
             HitCell { horizontal-stretch: 1; text: root.data.value; clicked => { root.opened(); } }
         }
+        FocusRing { shown: root.cursor; }
     }
 }
 
@@ -107,6 +113,21 @@ export component SearchPanel inherits Rectangle {
     property <length> flick-height-snapshot: 0px;
     property <length> content-y-snapshot: 0px;
     property <int> paint-buffer: 6;
+    // the results' keyboard cursor (-1: none yet) and whether its ring shows (keys only)
+    property <int> hit-cursor: -1;
+    property <bool> hit-ring: false;
+    property <bool> hit-on-row: hit-cursor >= 0 && hit-cursor < rows.length;
+    function move-hit(row: int) {
+        if rows.length > 0 {
+            hit-cursor = max(0, min(rows.length - 1, row));
+            let top = hit-cursor * row-stride;
+            if top < -content-y-snapshot {
+                scroll-y = -top;
+            } else if top + row-stride > -content-y-snapshot + flick-height-snapshot {
+                scroll-y = -(top + row-stride - flick-height-snapshot);
+            }
+        }
+    }
     property <int> first-index: max(0, floor(-content-y-snapshot / row-stride) - paint-buffer);
     property <int> last-index: min(rows.length - 1, ceil((-content-y-snapshot + flick-height-snapshot) / row-stride) + paint-buffer);
 
@@ -208,8 +229,15 @@ export component SearchPanel inherits Rectangle {
                     border-color: Theme.border-soft;
                     background: pause-area.has-hover ? Theme.bg-hover : transparent;
                     pause-area := TouchArea {
+                        accessible-role: button;
+                        accessible-label: root.paused ? @tr("Resume") : @tr("Pause");
+                        accessible-action-default => { pause-area.clicked(); }
                         mouse-cursor: pointer;
                         clicked => { root.pause-toggled(); }
+                        pause-area-keys := KeyActivation {
+                            activated => { pause-area.clicked(); }
+                        }
+                        FocusRing { shown: pause-area-keys.has-focus; }
                     }
                     pause-row := HorizontalLayout {
                         x: Theme.px(10px);
@@ -277,52 +305,95 @@ export component SearchPanel inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
+            // the results' keys: Tab gives them the first hit in sight, Up/Down, the page keys and
+            // Home/End move, Enter or Space opens the hit
+            hits-keys := FocusScope {
                 vertical-stretch: 1;
-                results-flick := Flickable {
-                    horizontal-stretch: 1;
-                    content-y <=> root.scroll-y;
-                    content-height: root.rows.length * root.row-stride;
-                    init => {
-                        root.flick-height-snapshot = self.height;
-                        root.content-y-snapshot = self.content-y;
+                focus-on-click: false;
+                accessible-role: list;
+                accessible-label: root.hit-on-row ? root.rows[root.hit-cursor].key-name : "";
+                accessible-item-count: root.rows.length;
+                focus-gained(reason) => {
+                    root.hit-ring = reason == FocusReason.tab-navigation;
+                    root.move-hit(root.hit-on-row ? root.hit-cursor : floor(-root.content-y-snapshot / root.row-stride));
+                }
+                key-pressed(event) => {
+                    if !root.hit-on-row || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                        return reject;
                     }
-                    changed height => { root.flick-height-snapshot = self.height; }
-                    changed content-y => { root.content-y-snapshot = self.content-y; }
-
-                    WheelScroller {
-                        x: 0;
-                        y: -root.content-y-snapshot;
-                        width: root.content-w;
-                        height: root.flick-height-snapshot;
-                        scroll-by(delta) => {
-                            results-flick.scroll-to({ x: 0px, y: -results-flick.content-y - delta }, ScrollBehavior.instant);
+                    let page = max(1, floor(root.flick-height-snapshot / root.row-stride) - 1);
+                    if event.text == Key.UpArrow {
+                        root.move-hit(root.hit-cursor - 1);
+                    } else if event.text == Key.DownArrow {
+                        root.move-hit(root.hit-cursor + 1);
+                    } else if event.text == Key.PageUp {
+                        root.move-hit(root.hit-cursor - page);
+                    } else if event.text == Key.PageDown {
+                        root.move-hit(root.hit-cursor + page);
+                    } else if event.text == Key.Home {
+                        root.move-hit(0);
+                    } else if event.text == Key.End {
+                        root.move-hit(root.rows.length - 1);
+                    } else if event.text == Key.Return || event.text == " " {
+                        root.hit-opened(root.rows[root.hit-cursor].key-name, root.rows[root.hit-cursor].target-field);
+                    } else {
+                        return reject;
+                    }
+                    root.hit-ring = true;
+                    return accept;
+                }
+                HorizontalLayout {
+                    results-flick := Flickable {
+                        horizontal-stretch: 1;
+                        content-y <=> root.scroll-y;
+                        content-height: root.rows.length * root.row-stride;
+                        init => {
+                            root.flick-height-snapshot = self.height;
+                            root.content-y-snapshot = self.content-y;
                         }
-                    }
+                        changed height => { root.flick-height-snapshot = self.height; }
+                        changed content-y => { root.content-y-snapshot = self.content-y; }
 
-                    Rectangle {
-                        x: 0;
-                        y: 0;
-                        width: root.content-w;
-                        height: root.rows.length * root.row-stride;
-                        for row[i] in root.rows: Rectangle {
-                            y: i * root.row-stride;
-                            width: parent.width;
-                            height: root.row-stride;
-                            if i >= root.first-index && i <= root.last-index: SearchRow {
+                        WheelScroller {
+                            x: 0;
+                            y: -root.content-y-snapshot;
+                            width: root.content-w;
+                            height: root.flick-height-snapshot;
+                            scroll-by(delta) => {
+                                results-flick.scroll-to({ x: 0px, y: -results-flick.content-y - delta }, ScrollBehavior.instant);
+                            }
+                        }
+
+                        Rectangle {
+                            x: 0;
+                            y: 0;
+                            width: root.content-w;
+                            height: root.rows.length * root.row-stride;
+                            for row[i] in root.rows: Rectangle {
+                                y: i * root.row-stride;
                                 width: parent.width;
-                                data: row;
-                                index: i;
-                                key-w: root.key-w;
-                                field-w: root.field-w;
-                                opened => { root.hit-opened(row.key-name, row.target-field); }
+                                height: root.row-stride;
+                                if i >= root.first-index && i <= root.last-index: SearchRow {
+                                    width: parent.width;
+                                    data: row;
+                                    index: i;
+                                    key-w: root.key-w;
+                                    field-w: root.field-w;
+                                    cursor: root.hit-ring && hits-keys.has-focus && i == root.hit-cursor;
+                                    opened => {
+                                        root.hit-cursor = i;
+                                        root.hit-ring = false;
+                                        hits-keys.focus();
+                                        root.hit-opened(row.key-name, row.target-field);
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                VScrollBar {
-                    content-height: results-flick.content-height;
-                    content-y <=> results-flick.content-y;
+                    VScrollBar {
+                        content-height: results-flick.content-height;
+                        content-y <=> results-flick.content-y;
+                    }
                 }
             }
         }

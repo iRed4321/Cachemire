@@ -11,6 +11,7 @@ use slint::winit_030::WinitWindowAccessor;
 
 mod app;
 mod cloud;
+mod cluster_browser;
 mod connections;
 #[cfg(windows)]
 mod drag_latch;
@@ -29,6 +30,8 @@ mod search;
 mod server_stats;
 mod settings;
 mod shortcuts;
+#[cfg(windows)]
+mod shutdown;
 mod styled_text;
 mod table_text;
 mod tabs;
@@ -104,6 +107,8 @@ fn install_window_events(window: &MainWindow) {
         use_exe_icon(window, event, &mut icon_applied);
         #[cfg(windows)]
         drag_latch::on_window_event(window, event, &mut cursor);
+        #[cfg(windows)]
+        window.with_winit_window(shutdown::install);
         slint::winit_030::EventResult::Propagate
     });
 }
@@ -125,7 +130,18 @@ fn select_backend() -> Result<(), slint::PlatformError> {
     selector.select()
 }
 
+/// mimalloc, which gives freed memory back to the system within seconds; glibc's allocator
+/// keeps what a closed big hash took (measured: 248 MB kept, against 95 MB once given back).
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> Result<(), slint::PlatformError> {
+    // a kubeconfig's sign-in command (`aws eks get-token`…) runs without opening a console window
+    #[cfg(windows)]
+    // SAFETY: the first thing main does, before any other thread exists to read the environment
+    unsafe {
+        std::env::set_var("KUBE_RS_UNSTABLE_CREATE_NO_WINDOW", "1")
+    };
     let _log = logging::init(&cachemire_core::state::resolve_data_file().with_file_name("logs"));
     let link = links::from_args(std::env::args().skip(1));
     // held until the process ends
@@ -212,6 +228,8 @@ fn main() -> Result<(), slint::PlatformError> {
         transfer: Default::default(),
         cloud: Default::default(),
         asked: Default::default(),
+        browsing: Default::default(),
+        kube_lists: Default::default(),
     });
 
     // what needs the app's shared state (tabs, the tree, search and query tabs...)
@@ -227,6 +245,7 @@ fn main() -> Result<(), slint::PlatformError> {
     links::init(&app, &window);
     keyring_dialogs::init(&window);
     host_key_dialog::init(&window);
+    cluster_browser::init(&window);
 
     // what only needs the stores and the runtime
     server_stats::init(&window, state.clone(), rt.clone());
@@ -243,8 +262,21 @@ fn main() -> Result<(), slint::PlatformError> {
     last_session::keep_saved();
     links::watch(links::inbox());
 
+    let save_window_state = std::rc::Rc::new(save_window_state);
+    #[cfg(windows)]
+    shutdown::register_restart();
+    #[cfg(windows)]
+    shutdown::on_end({
+        let save_window_state = save_window_state.clone();
+        move || {
+            app::with(|app, window| last_session::save(app, window));
+            save_window_state();
+            app::with(|app, _| connections::delete_temporary_relays(app));
+        }
+    });
     let outcome = window.run();
     last_session::save(&app, &window);
     save_window_state();
+    connections::delete_temporary_relays(&app);
     outcome
 }

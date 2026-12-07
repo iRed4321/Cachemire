@@ -8,7 +8,7 @@ test is fixed. After any change `cargo test` is run, and `cargo fmt --all` for R
 
 - `src/**/tests.rs`: unit tests, one sibling file per module (`#[cfg(test)] mod tests;`).
 - `src/ui_tests/`: headless UI tests with the `Harness` (`mod.rs`), by area (`app.rs`, `cloud.rs`,
-  `connections.rs`, `dialogs.rs`, `export.rs`, `formats.rs`, `links.rs`, `shortcuts.rs`, `smart_box.rs`, `tabs.rs`, `themes.rs`) and `e2e/` against a real Redis.
+  `connections.rs`, `dialogs.rs`, `export.rs`, `formats.rs`, `keyboard.rs`, `links.rs`, `shortcuts.rs`, `smart_box.rs`, `tabs.rs`, `themes.rs`) and `e2e/` against a real Redis.
 - `crates/cachemire-core/src/e2e/`: core end-to-end tests; `src/test_support.rs`: shared helpers.
 - `crates/xtask/src/e2e.rs`: `cargo xtask e2e`. `.config/nextest.toml`: the `ci` profile.
 - `.github/workflows/ci.yml`: what CI runs.
@@ -61,6 +61,9 @@ state where the key panel accepts input (connected, one tab, badge `HASH`, panel
 Tests then drive the real window:
 
 - `click(x, y)` dispatches move, press and release; `mod.rs` also has `install_app`, `wait_for`, `sweep` and `wait_out_double_click`.
+  `sweep` clicks a grid until a click does what is looked for: keep its area tight around the target,
+  since every point costs a click and the `between`/`found` calls (a sleep in them lasts a ~16 ms timer
+  tick on Windows), and a sweep over the whole window takes a minute there.
 - `frame()` runs what other threads handed to the UI thread, updates timers and animations, and
   renders into `buffer` (RGB565); `settle()` loops it 30 times at 20 ms for animations and inertia.
 - Assertions read Slint globals (`window.global::<KeyPanel>()...`) or the rendered pixels.
@@ -80,7 +83,8 @@ Design constraints visible in `ui_tests/mod.rs`:
 
 ### End-to-end tests against a real Redis
 
-Both e2e suites are `#[ignore = "needs a Redis server: cargo xtask e2e"]`, so a plain `cargo test` skips them.
+Both e2e suites are `#[ignore = "needs a Redis server: cargo xtask e2e"]` (the core's cluster tests:
+`"needs a Redis cluster: cargo xtask e2e"`), so a plain `cargo test` skips them.
 
 `cargo xtask e2e` (`crates/xtask/src/e2e.rs`):
 
@@ -91,13 +95,26 @@ Both e2e suites are `#[ignore = "needs a Redis server: cargo xtask e2e"]`, so a 
 3. It waits until the server answers, then runs `cargo nextest run --run-ignored only -E 'test(/(^|::)e2e::/)'`
    (every test inside an `e2e` module of either crate) with the URL in the environment; without nextest it
    falls back to `cargo test -- --ignored e2e::`. Extra arguments go after `--` (`-- --profile ci`).
-4. It shuts the server down afterwards.
+4. It also starts a cluster of three primaries (`CLUSTER_NODES`), the same first way that works (in Docker,
+   all three in one container that publishes their ports), each with its own bus port and announcing
+   `127.0.0.1`; it gives each a third of the slots (`CLUSTER ADDSLOTSRANGE`, Redis 7+), has the first
+   `CLUSTER MEET` the others and waits for `cluster_state:ok` on all. Started here, the nodes keep their
+   nodes files and logs in the system's temporary folder (`cachemire-e2e-cluster-<port>`, removed afterwards;
+   a Windows Dev Drive may refuse a nodes file's lock), and the end of each log is printed if the cluster doesn't form. `CACHEMIRE_E2E_CLUSTER` set to one node's
+   URL uses that cluster instead (the tests write keys under `e2e:` into it and leave some there). With WSL
+   as the only way (a cluster can stall WSL 1), no cluster is started and the cluster's tests are left out
+   of the filter (`FILTER_NO_CLUSTER`). The CI runs them on both OSes: on Windows it puts a native Redis
+   build (redis-windows, pinned and checked by its SHA-256) on the PATH instead of WSL, which can lock a runner up.
+5. It shuts the servers down afterwards.
 
 Isolation between tests: `TestRedis::claim` increments a counter key in database 0, takes database
 `1 + (n - 1) % (databases - 1)` and `FLUSHDB`s it, so parallel tests and parallel test processes use
-different databases. That is why the server is started with many databases.
+different databases. That is why the server is started with many databases. A cluster has one database:
+`TestCluster::claim` gives each test a key prefix of its own (`e2e:<test>:<pid>:<ms>:`, no hash tag, so its
+keys spread over the slots), and the cluster tests only look at their own keys.
 
-Core e2e areas: `connection`, `browse`, `read`, `edit`, `export`, `search`, `redisql`. The app's `ui_tests/e2e`
+Core e2e areas: `connection`, `browse`, `read`, `edit`, `export`, `search`, `redisql`, and `cluster` (connecting
+through one node, walking every primary, a level, a search, renames across slots, a folder moved and deleted). The app's `ui_tests/e2e`
 (`tree.rs`, `values.rs`, `big_keys.rs`, `tabs.rs`, `connections.rs`, `secrets.rs`) start a `Running` struct: seed the database, build a `Harness`, connect through
 `connections::connect_to`, wait for the tree, then act like a user (these also hold an `EventLoopTurn`).
 
@@ -112,7 +129,7 @@ cargo deny check                   (Linux): advisories, licences, sources
 cargo clippy --all-targets -- -D warnings
 cargo nextest run --no-run         build the tests, under cargo-llvm-cov's environment
 cargo nextest run --profile ci     unit + headless UI tests; results to target/nextest/ci/junit.xml
-xtask e2e -- --profile ci          end-to-end tests (Windows: Redis installed in WSL)
+xtask e2e -- --profile ci          end-to-end tests (Windows: a native Redis build on the PATH)
 cargo llvm-cov report              coverage, test-only files excluded
 ```
 

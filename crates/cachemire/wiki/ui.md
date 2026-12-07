@@ -51,7 +51,7 @@ main.slint            MainWindow  (root, overlays, shortcuts, zoom, toast, hint)
         types.slint       enums and row/form structs shared with Rust
         widgets.slint     Hint, IconButton, FloatingCard, scrollbars, WheelScroller, resize handles...
         icons.slint       one Icon* component per glyph (drawn with Path)
-        title-bar.slint   TitleBar (connection pill, AWS buttons, window buttons)
+        title-bar.slint   TitleBar (connection pill, AWS buttons, window buttons), its details and menu
         keyspace-panel    KeyspacePanel (tree + saved queries)
         content-header    TabBar and the three context menus
         key-detail*.slint KeyDetail and its parts (rows, table, values, widgets, types)
@@ -72,7 +72,7 @@ main.slint            MainWindow  (root, overlays, shortcuts, zoom, toast, hint)
 | `components/widgets.slint` | `Hint` global, `IconButton`, `CheckBox`, `FloatingCard`, `PastePopup`/`TextMenuPopup`, `VScrollBar`/`HScrollBar`, `WheelScroller`, `HResizeHandle`/`VResizeHandle`, `ModalButton`, `SegmentedToggle`... |
 | `components/icons.slint` | ~40 `Icon*` components |
 | `components/title-bar.slint` | the custom title bar (the window has `no-frame: true`) |
-| `components/connection-picker.slint` | `ConnectionDropdown`, `ConnectionModal` (the connection form), SSH fields |
+| `components/connection-picker.slint` | `ConnectionDropdown` (the connection list), `ProfileChip`, `ConnectionModal` (the connection form), SSH fields |
 | `components/cloud-picker.slint`, `cloud-settings.slint` | AWS profile dropdown; the cloud account dialog (`CloudSettings` global) |
 | `components/connection-transfer.slint` | import/export of saved connections (`ConnectionTransfer` global) |
 | `components/keyspace-panel.slint` | `KeyspacePanel`: tree, search box, export mode bar, saved queries |
@@ -137,7 +137,7 @@ to them.
   the theme, syntax or font settings. Profile colors (`profile-color`) are fixed.
   `bg-app` is `bg-app-base` mixed with the profile tint when `env-tinted` is true (25%), and
   `chrome-border` mixes 50% (`env-border`). With `env-light` (the profile's light theming) both stay
-  plain and only the title bar's connection pill, with the settings and copy buttons beside it, takes the
+  plain and only the title bar's connection pill, with the settings and "more" buttons beside it, takes the
   tint: `env-border`, and a background mixed with 10% of the color (15% on hover). This is how a connection profile (Production = red...) colors the window.
 - **Fonts**: `font-ui` = Roboto, `font-mono` = JetBrains Mono, both bundled by `import "...ttf"` lines
   at the top of the file, unless the Display settings picked installed ones (`ui_font`, `mono_font`,
@@ -241,7 +241,7 @@ properties then `set_open(true)`. A modal's dimmed backdrop is a `BackdropArea` 
   two secret prompts, sharing `DialogBackdrop` from `secrets-dialogs.slint`.
 - A dialog that must resume a flow after the user answers keeps a boxed closure in
   [`App::asked`](crate::app::App) and calls it on answer (see host-key `Answer`).
-- Dropdowns and context menus (connections, AWS profiles, tab menu, row menu, "Copy") are
+- Dropdowns and context menus (connections, AWS profiles, tab menu, row menu, "Copy" / "Open row in fields view") are
   `if flag: BackdropArea` catchers (any click outside closes, the wheel scrolls nothing behind) followed by the menu component, so the menu
   paints on top. Positions are clamped to the window with `min(x, root.width - ..)`. The flags
   (`connections-open`, `tab-menu-open`, `row-menu-open`...) are pure UI state on `MainWindow`; they are
@@ -287,6 +287,42 @@ Settings are stored in the settings and applied by `set_keys` to the `Shortcuts`
   `SettingsModal` holds the focus and takes it first (`escape()`: a profile form goes back to its list,
   else the window closes). The cloud settings (`CloudSettingsModal`) are wrapped the same way, Esc
   closing them as Cancel does; `root-scope` gets the focus back when either closes.
+
+### Accessibility
+
+Slint's `accessibility` feature is on (`Cargo.toml`): the element tree reaches the system's
+accessibility API through AccessKit (AT-SPI on Linux, UI Automation on Windows), for screen readers.
+What an element says comes from its `accessible-*` properties; an element without `accessible-role` is
+left out (icons are, being `Path`s). The conventions:
+
+- **Shared widgets** (`widgets.slint`) carry their role, name and default action: `IconButton` and
+  `SquareIconButton` are buttons named by their `hint`, `ModalButton` by its text (`accessible-enabled`
+  following `enabled`), `CheckRow` a checkbox, `SegmentedToggle` a radio group, the menu rows buttons.
+  An `IconButton` with no `hint` would be a nameless button: give each one a hint.
+- **A clickable element built from a `TouchArea`** gets, on the `TouchArea` itself (or on the component's
+  root when the component is the control), `accessible-role` (`button`, `checkbox`, `radio-button`, `tab`,
+  `list-item`, `combobox`), `accessible-label`, the state that applies (`accessible-checked`,
+  `accessible-item-selected`, `accessible-expanded`, `accessible-enabled`) and
+  `accessible-action-default => { area.clicked(); }`.
+- **Keyboard**: a control the mouse alone could reach gets a `KeyActivation` (a `FocusScope` with
+  `focus-on-click: false`: Tab reaches it, Enter or Space runs `activated`) and a `FocusRing` (a 2 px
+  `Theme.accent-blue` border while it has the focus, which only the keyboard gives it). A button only
+  drawn on hover shows while `focused` too (`IconButton.focused`). Rows that the list's own keys move
+  through (the connection and profile lists' Up, Down, Enter) get the role and no Tab stop.
+- **Lists with arrow keys**: the key tree, the table view and the search results are one Tab stop each, a
+  `FocusScope` (`tree-keys`, `table-keys`, `hits-keys`) holding a cursor (`tree-cursor`, `focus-row`/`focus-col`,
+  `hit-cursor`) that Up/Down, Page Up/Down and Home/End move and scroll into sight. Tab puts it on the
+  selected row (the tree) or the first in sight. The tree: Right opens a folder or goes into it, Left closes
+  it or goes up to its folder (`KeyTree.parent-row`; the cursor finds its row again by name with
+  `KeyTree.row-index`, since rows come and go above it), Enter or Space opens the row (Space ticks it in
+  export mode). The table: Left/Right and Home/End go along the row, Ctrl+Home/End to the first and last
+  row, Space ticks the row, Enter opens it in the fields view. The menu key or Shift+F10 opens the row's
+  menu in the tree and the table. The cursor's ring shows only once a key was used, not after a click,
+  and the `FocusScope`'s accessible label follows the row it is on.
+- **Text boxes**: each `TextInput` has an `accessible-label` (the field's label, else its placeholder).
+- **Messages**: a toast, a form's error or test result and the connection pill's status line are
+  `accessible-live-region` (`polite`, `assertive` for a form error), so a screen reader reads them when
+  they change.
 
 ## 8. Behaviours visible in `main.slint`
 
@@ -346,7 +382,8 @@ Following `.claude/skills/add-ui-dialog/SKILL.md`:
 4. Async work: `app::with(|app, _| app.rt.spawn(..))` then `app::later`; never block the UI thread.
 5. Colors from `Theme`, sizes through `Theme.px`/`pt`, texts with `@tr(...)` followed by
    `cargo xtask i18n`; errors through `Localize`.
-6. Do not name `private_unstable_api` outside `styled_text.rs`; no business logic in this crate.
+6. Accessibility: a role, a name and keyboard use for each control (see "Accessibility" above).
+7. Do not name `private_unstable_api` outside `styled_text.rs`; no business logic in this crate.
 
 UI tests (`src/ui_tests/`, headless, software renderer) are described in
 [testing](crate::wiki::testing); other chapters: [state](crate::wiki::state),

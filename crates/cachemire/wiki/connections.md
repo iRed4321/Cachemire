@@ -69,7 +69,7 @@ sequenceDiagram
     else unknown SSH host key
         Note over U: host_key_dialog::ask(.., retry), return
     else ok
-        Note over U: connections.set_active(id) (saves last_connected_at)
+        Note over U: remember_server(id, kind) (asked in the task: server_info::server_kind)<br/>connections.set_active(id) (saves last_connected_at)
     end
     Note over U: build ConnectionView (connected / failed_view), show(): set view, apply_tint<br/>announce? ConnectionState.established() -> refresh list + keyspace::reload<br/>then() (the continuation, if any), tabs::follow_connection
 ```
@@ -94,12 +94,56 @@ Points worth knowing:
 - **A failure** goes through `failed_view`: the error is logged with its
   [`ErrorKind`](cachemire_core::error::ErrorKind), `status_detail` is the localised text
   ([`Localize`](crate::error::Localize), see [errors](crate::wiki::errors)), and `ssh_failed` is
-  `kind == Tunnel`, which turns the SSH badge red rather than the status dot. `ssh_via` (a
-  `user@host[:port]` label) is computed from the saved connection, not from the outcome, so the SSH
-  glyph still shows on a failure.
-- [`disconnect`](crate::connections::disconnect) (the pill's x) clears `picked`, discards the
-  tabs and the remembered last session, clears the active connection, invalidates the pool
-  (closing its tunnel), and refreshes.
+  `kind == Tunnel` (kept in the view; nothing colors it).
+- **What the view shows** comes from `picker::shown`, whatever the state: the name, address, SSH
+  server (`user@host[:port]`), connection profile and server kind of the connection being
+  connected to, in use, or that failed (`with_shown`). While connecting, the connection in use keeps
+  its `connection_id`.
+- [`disconnect`](crate::connections::disconnect) (the title bar menu's "Disconnect") clears
+  `picked`, discards the tabs and the remembered last session, clears the active connection,
+  invalidates the pool (closing its tunnel), and refreshes.
+- **Reconnect** (in the pill when the connection is lost, and in the menu) is `connect_to` on
+  `app.picked`, announcing: the keyspace reloads once it is back.
+
+## The title bar's connection pill
+
+`components/title-bar.slint`. The pill shows `ConnectionView`:
+
+- in use: the name, the address, an outlined lock + `SSH` (or `K8s`) badge for a tunnel, a chevron;
+- connecting: the name, a spinner and "connecting…" (or "connecting through user@host…");
+- lost (status `Disconnected`): the name, a broken-link icon, the reason (`status_detail`) and a
+  **Reconnect** button. A dot before the name is green once connected, grey otherwise (no hover
+  on it). A line along the bottom of the pill takes the connection profile's color (`has-profile`,
+  `profile-tint`); the other states say what goes on in words, not in a color.
+
+Settings is the button on its left; the one on its right opens `ConnectionMenu` (copy the
+connection string, reconnect, edit, disconnect). Resting the pointer on the pill for 500 ms sets
+`details-shown`, and `main.slint` draws `ConnectionDetails` under it: the profile, the reason of a
+failure, the server (`ConnectionView.server`, from the remembered
+[`ServerKind`](cachemire_core::connection::ServerKind)), the address, the SSH tunnel and the access.
+
+## The connection list
+
+`ConnectionDropdown` (`components/connection-picker.slint`) works like the AWS profiles' list; Rust
+builds it in [`picker::list`](crate::connections::picker), on `ConnectionState.list-requested`
+(when it opens, and on each change of the filter, the source, a chip or a pin):
+
+- the filter keeps the connections holding every typed word in their name, address, profile, kind,
+  SSH host or Kubernetes context/namespace (not shown, but searched); the source switch (only with cloud connections) keeps the saved ones or the cloud
+  account's; the connection profile chips (only when the connections fall under two or more) keep
+  one profile. The source and chip are kept in the settings (`connection_filters`);
+- the pinned connections (`pinned_connections` in the settings, by id) are drawn two per line on
+  top and left out of the rows. A pinned cloud connection its profile doesn't list now (signed out,
+  another profile, a restart) is drawn from what was last seen of it (`pinned_cloud`, refreshed by
+  `cloud::remember_pins` on each listing and pin), saying "AWS · profile"; picking it
+  (`connections::select`) goes through `cloud::open_pinned`, which signs in, lists that profile and
+  connects (`cloud::resume`), or says the endpoint is gone if that profile is the one listed; the rows come in two sections, saved then cloud, each last used
+  first (`last_connected_at`; for a cloud connection, during the run only), titled only when both exist;
+- each row is one line: the name and address, then only what the connection has, its profile,
+  `Cluster` (nothing for a server on its own or before the first connection), `SSH` or `Kubernetes`
+  and read-only, and when it was used ("in use" with a green dot, "open" with a green ring for one
+  kept in the background, both also on pinned tiles). The pencil opens the form (`picker::edit`, filling `ConnectionEditor`) or a
+  cloud connection's settings. Up, Down, Enter and Escape work from the filter.
 
 ## Dialogs that interrupt an attempt
 
@@ -156,13 +200,13 @@ sequenceDiagram
     participant S as SSH server :22
     participant R as redis-host:6379
     U->>T: connect_connection (spawn)
-    Note over T: spawn_blocking(staged(unlock_secrets)), keyring prompt?<br/>resolve_connection (fill from SSH profile)<br/>ConnectionCache::pool, ConnectionPool::open (<= 30 s)<br/>SshTunnel::open (<= 20 s)
+    Note over T: spawn_blocking(staged(unlock_secrets)), keyring prompt?<br/>resolve_connection (fill from SSH profile)<br/>ConnectionCache::pool, ConnectionPool::open (<= 30 s)<br/>ssh_tunnel::open (<= 20 s)
     T->>S: russh connect
     Note over T: HostKeyCheck: known? changed? new? new + not accepted -> Err(UnknownHostKey)
     Note over T: authenticate: private key, then password
     T->>R: probe direct-tcpip
     Note over T: [rediss] TLS handshake over channel, name check<br/>bind 127.0.0.1:P, spawn forward_loop
-    Note over T: create_connection(via P): plain TCP 127.0.0.1:P, first conn,<br/>AUTH/SELECT, cluster check, 2 more conns in parallel
+    Note over T: create_connection(via P): plain TCP 127.0.0.1:P, first conn,<br/>AUTH/SELECT, cluster check, 2 more conns in parallel<br/>(a cluster: 3 cluster conns, each node through the tunnel)
     T-->>U: Result<ConnectionItem, Error>
     Note over U: later(): unknown key? dialog -> trust -> connect_then again<br/>else set_active, view = Connected, established, follow_connection
 ```
@@ -180,6 +224,43 @@ at any stage arrives as an [`Error::Tunnel`](cachemire_core::error::Error::Tunne
 text fields are always `Some`; the three secret fields are `None` when blank, meaning "keep what
 is stored". An empty SSH port is 22; a non-numeric or zero one is
 [`Invalid::SshPort`](cachemire_core::error::Invalid::SshPort).
+
+The form has two exclusive tunnel sections, SSH and "Inside a Kubernetes cluster" (turning one on
+turns the other off). The Kubernetes one holds the context (a dropdown read by
+[`kube_tunnel::contexts`](cachemire_core::connection::kube_tunnel::contexts) when the switch is turned
+on or the form opens, still typeable), the namespace, then "Start a temporary relay pod" with its image
+(placeholder: the default image without its digest, `kube-default-relay-image`), or else the relay pod's
+name, all blank by default; the payload carries them as `kube_*` and the URL host is the name inside the
+cluster. The title bar's details add "temporary relay pod" after the context and namespace.
+"EKS cluster, signed in with an AWS profile" swaps the context for an AWS profile (a dropdown of the
+local profiles, `aws-profiles-requested`) and an EKS cluster name. "Password from the Secret" and its key
+make the connection read its password there. "Find Redis…" opens the cluster browser on the form's cluster.
+
+The EKS cluster and the namespace have dropdowns too, read in the background by
+`connections/kube_lists.rs` ([`aws::eks::clusters`](cachemire_core::aws::eks::clusters),
+[`kube_tunnel::namespaces`](cachemire_core::connection::kube_tunnel::namespaces)). The form calls
+`kube-lists-requested` when a cluster field changes; a list is read only once the form names an item of
+the list above it (a listed profile, cluster or context, or no context for the current one), so typing
+signs in nowhere. `App::kube_lists` keeps what each list was read for: an answer for something else is
+dropped, and opening the form reads them all again. A refused or failed listing leaves the list out (logged).
+A dropdown is `ConnectionModalField` given `choices`: an arrow at the box's right opens a `PopupWindow`
+under it (eight rows, then it scrolls); a pick fills the box, which stays typeable.
+
+## The cluster browser ("Find Redis")
+
+[`cluster_browser`](crate::cluster_browser) drives the `ClusterBrowser` global
+(`components/cluster-browser.slint`): it runs
+[`kube_tunnel::discover`](cachemire_core::connection::kube_tunnel::discover) on a cluster (a `generation`
+drops stale looks) and lists what it found with why, how it is reached and where its password is. Two ways in:
+
+- an EKS cluster's row in the connection list (ids `eks:<cluster>`, `PickerRow.browse`: no pin, no pencil;
+  [`cloud`](crate::cloud) lists them after the ElastiCache endpoints, and shows only them, with a toast, when
+  the endpoints are refused): a pick opens a new connection form on that cluster;
+- "Find Redis…" in the form: a pick fills the open form in.
+
+A pick sets the URL (`redis://service.namespace:port`), the namespace, a temporary relay pod for a Service
+with no selector (unless a relay pod is named), the password's Secret, and the name when empty.
+"Other address…" opens the form on the cluster with nothing found.
 
 - **Save** (`save_form` then
   `save_payload`): runs `create_with_id` or `update` inside
@@ -210,7 +291,7 @@ profile badge. A profile id that no longer exists counts as none.
 ## Connection profiles
 
 [`profiles`](crate::connections::profiles) edits the *connection profiles* (name, tint, read-only, light theming)
-stored in the settings. [`apply_tint`](crate::connections::profiles::apply_tint) tints the window (only the connection pill for a light tint) for the
+stored in the settings. [`apply_tint`](crate::connections::profiles::apply_tint) tints the window (only the border of the connection pill and its two buttons for a light tint) for the
 connection in use and sets `ConnectionState.read_only` (and forces the key panel non-editable)
 using [`is_read_only`](cachemire_core::state::is_read_only). A profile cannot be deleted while a connection uses it
 (the message lists up to three names, then `+N`). The tint enum has `to_tint` / `from_tint` as
@@ -248,8 +329,8 @@ local profiles, selected profile, a `generation` counter and a pending [`resume`
   has (`observe_cloud_listing`; the cleanups run on a blocking thread), `apply_cloud` gives each item its
   profile and tunnel, and `set_cloud_connections` makes them known for the run.
 - **Profile list** (`AwsProfileDropdown`): a filter (`list_requested`, which fills `AwsAccount.profiles`; an edit scrolls back to the top),
-  the three profiles used last (`remember_cloud_profile` dates each listing) then the others, each with
-  its account's connection profile and tunnel, a star, a gear, and "Sign out of AWS" at the bottom. A profile's
+  the three profiles used last (`remember_cloud_profile` dates each listing) then the others, each on one
+  line with its account's connection profile and `SSH` when it has a tunnel (only what it has), a star, a gear, and "Sign out of AWS" at the bottom. A profile's
   account is the one listed now, the one it last listed, or its SSO `account_id` ([`account_of`](crate::cloud::account_of));
   with none known, it has no gear.
   The profiles are read at sign-in; the reload button beside the count (`reload_requested`) reads

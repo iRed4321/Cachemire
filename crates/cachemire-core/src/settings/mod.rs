@@ -20,7 +20,7 @@ mod connection_profiles;
 mod saved_queries;
 mod ssh_profiles;
 
-pub use cloud::{CloudScope, CloudSsh};
+pub use cloud::{CloudScope, CloudSsh, PinnedCloud};
 use cloud::{StoredCloud, cloud_entries};
 pub use connection_profiles::{ConnectionProfile, ProfileColor};
 use connection_profiles::{DEFAULT_PROFILE_ID, StoredConnectionProfile};
@@ -78,6 +78,9 @@ struct StoredSettings {
     // whether the app reopens the last connection with its tabs and open folders
     #[serde(default)]
     restore_session: bool,
+    // Windows: whether a shutdown waits, with Cachemire named as still open, until the user goes on
+    #[serde(default)]
+    hold_shutdown: bool,
     // whether an SSH server's host key seen for the first time is trusted without asking
     #[serde(default)]
     accept_new_ssh_host_keys: bool,
@@ -119,6 +122,14 @@ struct StoredSettings {
     // what is set for AWS accounts and their endpoints (none of the endpoints themselves)
     #[serde(default)]
     cloud: StoredCloud,
+    // the connections pinned at the top of the connection list, by id, in the order pinned
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pinned_connections: Vec<String>,
+    // the source ("saved", "cloud") and profile chip picked over the connection list ("": all)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    connection_source: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    connection_chip: String,
     // what a newer version wrote that this one doesn't know: saved back as it was
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
@@ -204,6 +215,42 @@ impl SettingsStore {
         }
         let mut next = self.state.clone();
         next.search_depth = depth;
+        self.commit(next, false)
+    }
+
+    /// The connections pinned at the top of the connection list, by id, in the order pinned.
+    pub fn pinned_connections(&self) -> &[String] {
+        &self.state.pinned_connections
+    }
+
+    /// Pins connection `id` at the end of the pinned ones, or unpins it (forgetting what was
+    /// remembered of it if it is a cloud one).
+    pub fn set_connection_pinned(&mut self, id: &str, pinned: bool) -> Result<(), Error> {
+        if self.state.pinned_connections.iter().any(|p| p == id) == pinned {
+            return Ok(());
+        }
+        let mut next = self.state.clone();
+        next.pinned_connections.retain(|p| p != id);
+        next.cloud.pinned_connections.retain(|p| p.id != id);
+        if pinned {
+            next.pinned_connections.push(id.to_string());
+        }
+        self.commit(next, false)
+    }
+
+    /// The source and the profile chip picked over the connection list ("" for all).
+    pub fn connection_filters(&self) -> (&str, &str) {
+        (&self.state.connection_source, &self.state.connection_chip)
+    }
+
+    /// Keeps `source` and `chip` picked over the connection list ("" for all).
+    pub fn set_connection_filters(&mut self, source: &str, chip: &str) -> Result<(), Error> {
+        if self.state.connection_source == source && self.state.connection_chip == chip {
+            return Ok(());
+        }
+        let mut next = self.state.clone();
+        next.connection_source = source.to_string();
+        next.connection_chip = chip.to_string();
         self.commit(next, false)
     }
 
@@ -304,6 +351,17 @@ impl SettingsStore {
     pub fn set_restore_session(&mut self, enabled: bool) -> Result<(), Error> {
         let mut next = self.state.clone();
         next.restore_session = enabled;
+        self.commit(next, false)
+    }
+
+    /// Windows: whether shutting down or restarting waits for the user while Cachemire is open.
+    pub fn hold_shutdown(&self) -> bool {
+        self.state.hold_shutdown
+    }
+
+    pub fn set_hold_shutdown(&mut self, enabled: bool) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.hold_shutdown = enabled;
         self.commit(next, false)
     }
 

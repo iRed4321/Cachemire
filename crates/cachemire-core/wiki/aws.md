@@ -53,20 +53,40 @@ and the `ring` crypto provider (`http_client`).
 (account id from STS `GetCallerIdentity`, region, items):
 
 1. find the profile, sign in, require a region ([`NoRegion`](crate::aws::AwsError::NoRegion));
-2. page through `DescribeCacheClusters` (with node info): engine must be `redis`; a cluster with a
-   replication group id only records the group id; a standalone one becomes an item from its
-   first node's endpoint;
-3. page through `DescribeReplicationGroups`: only groups seen in step 2 that are **not** in cluster
-   mode (`cluster_enabled` false and no configuration endpoint) become items, using the primary endpoint;
+2. page through `DescribeCacheClusters` (with node info): engine must be `redis` or `valkey`; a
+   cluster with a replication group id only records the group id; a standalone one becomes an item
+   from its first node's endpoint;
+3. page through `DescribeReplicationGroups`: the groups seen in step 2 become items, using the
+   configuration endpoint of a group in cluster mode, else the first node group's primary endpoint;
 4. sort by name.
 
-Memcached, Valkey clusters and cluster-mode groups are left out. Each item is a
+Memcached and ElastiCache Serverless caches are left out. A cluster-mode group's connection finds
+the cluster's nodes from its configuration endpoint (see [connection](crate::wiki::connection)). Each item is a
 [`ConnectionItem`](crate::connection::ConnectionItem) with id
 [`connection_id`](crate::aws::connection_id)`(profile, name)` = `aws:<profile>:<name>` (prefix
 [`ID_PREFIX`](crate::aws::ID_PREFIX)), a URL from `cloud_url` (`rediss://` when in-transit
 encryption is on, port from the endpoint else 6379), no credentials, no SSH and no profile. The
 settings layer fills in the profile and tunnel afterwards
 ([`apply_cloud`](crate::settings::SettingsStore::apply_cloud)).
+
+## EKS
+
+`aws/eks/` (see also the Kubernetes part of [connection](crate::wiki::connection)):
+
+- [`clusters`](crate::aws::eks::clusters) lists the EKS cluster names of a profile, in its region
+  (`ListClusters`, paged), with the account (STS). The app lists them after the ElastiCache endpoints, so a
+  browser sign-in happens once, and shows them in the cloud section of the connection list.
+- [`Signer`](crate::aws::eks::Signer) signs in with a profile like `sign_in`, then
+  [`describe`](crate::aws::eks::Signer::describe) (`DescribeCluster`: endpoint, CA, public access and its
+  ranges, [`AuthMode`](crate::aws::eks::AuthMode)) and [`token`](crate::aws::eks::Signer::token). Credentials
+  within 5 minutes of their end (an SSO role's) make it sign in again, in the browser if the SSO session is over.
+- The token, as `aws eks get-token` makes it: an STS `GetCallerIdentity` GET URL presigned with SigV4
+  (`aws-sigv4`, in the query, 60 s, header `x-k8s-aws-id: <cluster>` signed), base64url without padding,
+  after `k8s-aws-v1.`. The API server calls that URL to know who signs in. A
+  failure to sign is [`AwsError::Token`](crate::aws::AwsError::Token).
+
+A sign-in the app didn't start (an EKS connection's) shows the page set by
+[`set_sign_in_page`](crate::aws::set_sign_in_page), which the app keeps in its language.
 
 ## Errors
 

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Hint, IconButton } from "widgets.slint";
+import { Hint, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { IconChevron, IconCopy, IconDownload, IconExternalLink, IconLink, IconMore, IconPencil, IconSpinner } from "icons.slint";
 import { RowMenu, SearchField } from "key-detail-widgets.slint";
 import { KeyScroll, ExportPrefs, ValueLine } from "key-detail-types.slint";
@@ -30,8 +30,17 @@ export component RowHeader inherits Rectangle {
     border-radius: Theme.radius-sm;
 
     header-area := TouchArea {
+        accessible-role: button;
+        accessible-label: root.field;
+        accessible-expandable: true;
+        accessible-expanded: true;
+        accessible-action-default => { header-area.clicked(); }
         mouse-cursor: pointer;
         clicked => { root.collapse(); }
+        header-area-keys := KeyActivation {
+            activated => { header-area.clicked(); }
+        }
+        FocusRing { shown: header-area-keys.has-focus; }
     }
 
     HorizontalLayout {
@@ -46,6 +55,9 @@ export component RowHeader inherits Rectangle {
         // the field's name: a click copies it (and leaves the row open), which a hint says
         // once the pointer rests on it
         name-area := TouchArea {
+            accessible-role: button;
+            accessible-label: @tr("Click to copy");
+            accessible-action-default => { name-area.clicked(); }
             min-width: Theme.px(24px);
             max-width: Theme.px(320px);
             horizontal-stretch: 0;
@@ -578,6 +590,11 @@ export component AllValuesRow inherits Rectangle {
     // tracking reaches it even though the StyledText cells accept mouse
     // moves themselves (which would starve a sibling TouchArea of them)
     row-area := TouchArea {
+        accessible-role: list-item;
+        accessible-label: field;
+        accessible-expandable: true;
+        accessible-expanded: expanded;
+        accessible-action-default => { row-area.clicked(); }
         // hand on a collapsed row (click opens it); an open one is text to
         // select, and its header brings its own hand
         mouse-cursor: too-long != "" ? MouseCursor.default : !expanded ? MouseCursor.pointer : (pretty-loaded ? MouseCursor.text : MouseCursor.default);
@@ -672,8 +689,15 @@ export component AllValuesRow inherits Rectangle {
                         border-color: Theme.border-soft;
                         background: load-area.has-hover ? Theme.bg-hover : transparent;
                         load-area := TouchArea {
+                            accessible-role: button;
+                            accessible-label: @tr("Try to load");
+                            accessible-action-default => { load-area.clicked(); }
                             mouse-cursor: pointer;
                             clicked => { KeyPanel.load-value(root.field); }
+                            load-area-keys := KeyActivation {
+                                activated => { load-area.clicked(); }
+                            }
+                            FocusRing { shown: load-area-keys.has-focus; }
                         }
                         load-label := Text {
                             text: @tr("Try to load");
@@ -796,6 +820,10 @@ export component AllValuesRow inherits Rectangle {
                 }
             }
         }
+        row-area-keys := KeyActivation {
+            activated => { row-area.clicked(); }
+        }
+        FocusRing { shown: row-area-keys.has-focus; }
     }
 
     // Header of an open row: chevron/name, find, and export pills; a click elsewhere on

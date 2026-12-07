@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Hint, IconButton, PastePopup } from "widgets.slint";
+import { Hint, IconButton, PastePopup, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyView, SearchScope, ExportTarget } from "types.slint";
 import { IconCopy, IconDownload, IconExternalLink, IconSearch, IconFunnel, IconClose, IconChevron, IconCheck, IconLink } from "icons.slint";
 import { BadgeData, SuggestionRow } from "key-detail-types.slint";
@@ -42,6 +42,9 @@ export component ScrollTopButton inherits Rectangle {
             Hint.show-above(@tr("Back to the top"), area.absolute-position.x, area.absolute-position.y - Theme.px(6px));
         }
     }
+    accessible-role: button;
+    accessible-label: @tr("Back to the top");
+    accessible-action-default => { area.clicked(); }
     area := TouchArea {
         mouse-cursor: pointer;
         pointer-event(event) => {
@@ -50,6 +53,10 @@ export component ScrollTopButton inherits Rectangle {
             }
         }
     }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
 }
 
 // the color of each scope the smart box's search can look in, which its badges take
@@ -181,6 +188,7 @@ export component SearchField inherits Rectangle {
                 // scrolls to keep the cursor visible on long filters — see the
                 // same pattern in ConnectionModalField (connection-picker.slint)
                 input := TextInput {
+                    accessible-label: root.placeholder;
                     property <length> computed-x;
                     x: min(0px, max(parent.width - self.width, self.computed-x));
                     width: max(parent.width, self.preferred-width);
@@ -223,7 +231,10 @@ export component SearchField inherits Rectangle {
                 }
             }
         }
-        if root.clearable: TouchArea {
+        if root.clearable: a11y-area-6 := TouchArea {
+            accessible-role: button;
+            accessible-label: @tr("Clear");
+            accessible-action-default => { a11y-area-6.clicked(); }
             width: Theme.px(16px);
             visible: root.text != "";
             mouse-cursor: pointer;
@@ -238,6 +249,10 @@ export component SearchField inherits Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
             }
+            a11y-area-6-keys := KeyActivation {
+                activated => { a11y-area-6.clicked(); }
+            }
+            FocusRing { shown: a11y-area-6-keys.has-focus; }
         }
     }
 }
@@ -291,6 +306,9 @@ component BadgeChip inherits Rectangle {
 
         // the whole pill, the × inside it, so pointing at the × or the scope keeps it open
         area := TouchArea {
+            accessible-role: button;
+            accessible-label: root.data.text;
+            accessible-action-default => { area.clicked(); }
             mouse-cursor: pointer;
             clicked => { root.clicked(); }
             Text {
@@ -319,7 +337,10 @@ component BadgeChip inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
-            TouchArea {
+            a11y-area-5 := TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("Remove");
+                accessible-action-default => { a11y-area-5.clicked(); }
                 x: pill.width - Theme.px(4px) - self.width;
                 y: pill.height - (root.height + self.height) / 2;
                 width: Theme.px(12px);
@@ -332,7 +353,15 @@ component BadgeChip inherits Rectangle {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }
+                a11y-area-5-keys := KeyActivation {
+                    activated => { a11y-area-5.clicked(); }
+                }
+                FocusRing { shown: a11y-area-5-keys.has-focus; }
             }
+            area-keys := KeyActivation {
+                activated => { area.clicked(); }
+            }
+            FocusRing { shown: area-keys.has-focus; }
         }
     }
 }
@@ -385,12 +414,21 @@ export component ViewSwitcher inherits Rectangle {
                 }
             }
             area := TouchArea {
+                accessible-role: radio-button;
+                accessible-label: option.label;
+                accessible-checkable: true;
+                accessible-checked: active;
+                accessible-action-default => { area.clicked(); }
                 mouse-cursor: pointer;
                 clicked => {
                     if !active {
                         root.selected(option.view);
                     }
                 }
+                area-keys := KeyActivation {
+                    activated => { area.clicked(); }
+                }
+                FocusRing { shown: area-keys.has-focus; }
             }
         }
     }
@@ -417,7 +455,10 @@ component FilterChip inherits Rectangle {
         padding-right: Theme.px(4px);
         spacing: Theme.px(4px);
         cross-axis-alignment: center;
-        TouchArea {
+        a11y-area-4 := TouchArea {
+            accessible-role: button;
+            accessible-label: root.path;
+            accessible-action-default => { a11y-area-4.clicked(); }
             mouse-cursor: pointer;
             clicked => { root.clicked(); }
             HorizontalLayout {
@@ -435,8 +476,15 @@ component FilterChip inherits Rectangle {
                     overflow: elide;
                 }
             }
+            a11y-area-4-keys := KeyActivation {
+                activated => { a11y-area-4.clicked(); }
+            }
+            FocusRing { shown: a11y-area-4-keys.has-focus; }
         }
-        TouchArea {
+        a11y-area-3 := TouchArea {
+            accessible-role: button;
+            accessible-label: @tr("Remove");
+            accessible-action-default => { a11y-area-3.clicked(); }
             width: Theme.px(12px);
             height: Theme.px(12px);
             mouse-cursor: pointer;
@@ -447,6 +495,10 @@ component FilterChip inherits Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
             }
+            a11y-area-3-keys := KeyActivation {
+                activated => { a11y-area-3.clicked(); }
+            }
+            FocusRing { shown: a11y-area-3-keys.has-focus; }
         }
     }
 }
@@ -553,6 +605,7 @@ export component SmartBox inherits Rectangle {
                 }
 
                 input := TextInput {
+                    accessible-label: root.placeholder;
                     property <length> computed-x;
                     x: min(0px, max(parent.width - self.width, self.computed-x));
                     width: max(parent.width, self.preferred-width);
@@ -674,7 +727,18 @@ component MenuItem inherits Rectangle {
     border-radius: Theme.radius-sm;
     // opaque at rest: a hover change only redraws the row, which then covers its own area
     background: area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated;
-    area := TouchArea { mouse-cursor: pointer; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea {
+        mouse-cursor: pointer;
+    }
+    area-keys := KeyActivation {
+        activated => { area.clicked(); }
+    }
+    FocusRing { shown: area-keys.has-focus; }
     HorizontalLayout {
         padding-left: Theme.px(10px);
         padding-right: Theme.px(10px);
@@ -729,8 +793,15 @@ export component FormatPicker inherits HorizontalLayout {
         border-color: picker-area.has-hover ? Theme.text-tertiary : Theme.border-soft;
         background: Theme.bg-panel;
         picker-area := TouchArea {
+            accessible-role: combobox;
+            accessible-label: root.names[root.format];
+            accessible-action-default => { picker-area.clicked(); }
             mouse-cursor: pointer;
             clicked => { picker-menu.show(); }
+            picker-area-keys := KeyActivation {
+                activated => { picker-area.clicked(); }
+            }
+            FocusRing { shown: picker-area-keys.has-focus; }
         }
         button-content := HorizontalLayout {
             padding-left: Theme.px(7px);

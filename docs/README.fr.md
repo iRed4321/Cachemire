@@ -8,7 +8,7 @@
 
 **Votre cache sous toutes les coutures !**
 
-Pensé pour les hashs Redis remplis de JSON : lisez chaque valeur en JSON coloré, filtrez-les toutes avec un chemin JSON et affichez les résultats dans un tableau exportable en CSV. Redisql, un petit langage de requête inspiré du SQL, extrait des lignes de plusieurs clés et les joint entre elles. Fonctionne à travers des tunnels SSH et avec AWS ElastiCache.
+Pensé pour les hashs Redis remplis de JSON : lisez chaque valeur en JSON coloré, filtrez-les toutes avec un chemin JSON et affichez les résultats dans un tableau exportable en CSV. Redisql, un petit langage de requête inspiré du SQL, extrait des lignes de plusieurs clés et les joint entre elles. Fonctionne à travers des tunnels SSH, dans des clusters Kubernetes et avec AWS ElastiCache.
 
 <p>
   <a href="https://github.com/iRed4321/Cachemire/releases/latest"><img alt="Version stable" src="https://img.shields.io/github/v/release/iRed4321/Cachemire?label=stable"></a>
@@ -86,12 +86,12 @@ Les clés, les recherches et les requêtes s'ouvrent dans des onglets que vous p
 
 - **URL de connexion** : `redis://user:pass@host:6379/0`, ou `rediss://` pour le TLS. Testez-la avant de l'enregistrer.
 - 🔐 **Tunnels SSH** par mot de passe, par clé privée, ou les deux. La clé d'hôte est présentée pour approbation la première fois (ou reprise de `~/.ssh/known_hosts`), puis refusée si elle change. Les profils SSH permettent de partager un même identifiant entre plusieurs tunnels.
+- ☸️ **Kubernetes** : atteignez un serveur qui ne vit qu'à l'intérieur d'un cluster Kubernetes, connecté avec votre kubeconfig (contexte et espace de noms au choix), comme le fait `kubectl port-forward`. Un Service sans pod derrière lui, ou un serveur hors du cluster, est atteint par un pod relais : un pod de votre choix qui dispose de socat, nc ou bash, ou un petit pod temporaire que Cachemire démarre pendant la connexion et supprime ensuite. Un cluster EKS est atteint avec un profil AWS, sans kubeconfig ni AWS CLI ; « Trouver Redis… » liste les Services d'un cluster qui ressemblent à des serveurs Redis, et le mot de passe peut venir d'un Secret Kubernetes.
 - 🎛️ **Profils de connexion** : un nom et une couleur qui teinte l'application pendant la connexion, pour toujours savoir si vous êtes sur `Production`.
-- ☁️ **AWS** : connectez-vous avec vos profils locaux `~/.aws` (SSO compris) et listez les points de terminaison ElastiCache de chacun.
+- ☁️ **AWS** : connectez-vous avec vos profils locaux `~/.aws` (SSO compris) et listez les points de terminaison ElastiCache et les clusters EKS de chacun.
 - 📥 **Import / export** de vos connexions au format JSON, avec ou sans les mots de passe.
 - 🔗 **Liens partageables** : le bouton de lien à côté du nom d'une clé copie un lien `cachemire://` vers la clé, avec son filtre ou l'un de ses champs, sans jamais contenir d'identifiant ni de mot de passe. L'ouvrir mène à cette clé sur la connexion enregistrée ou le point de terminaison AWS correspondant. L'installeur Windows et le .deb enregistrent ces liens ; un AppImage ne le fait qu'une fois intégré au bureau.
-
-> Le mode cluster n'est pas encore pris en charge : un serveur de ce type est refusé avec un message explicite.
+- 🧩 **Clusters** : indiquez n'importe quel nœud d'un cluster Redis ou Valkey (ou un point de terminaison de configuration ElastiCache) pour parcourir, rechercher et modifier tout l'espace de clés, y compris à travers un tunnel SSH ou dans Kubernetes.
 
 ### Sûr par défaut
 
@@ -102,6 +102,8 @@ Les clés, les recherches et les requêtes s'ouvrent dans des onglets que vous p
 - Une valeur qui a changé dans Redis pendant que vous la modifiiez n'est jamais écrasée silencieusement : vous choisissez d'annuler, de la recharger ou de l'écraser.
 
 ### Finitions
+
+♿ **Accessibilité** : les lecteurs d'écran (Orca, NVDA, Narrateur) lisent chaque bouton, champ, onglet, ligne de liste et message, et <kbd>Tab</kbd> avec <kbd>Entrée</kbd> ou <kbd>Espace</kbd> atteint et active les commandes, un anneau bleu montrant celle qui a le focus. Les flèches parcourent l'arbre des clés (Droite et Gauche ouvrent et ferment les dossiers), les tableaux et les résultats de recherche.
 
 Zoomez avec <kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>-</kbd>/<kbd>0</kbd> ou <kbd>Ctrl</kbd>+molette. ⌨️ **Raccourcis clavier configurables**. 🌍 **Anglais et français**, selon la langue du système ou votre choix dans les **Paramètres**, avec changement à la volée, sans redémarrage.
 

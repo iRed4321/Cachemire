@@ -548,10 +548,26 @@ pub fn forget(app: &App, connection: &str) {
     app.keyspace.0.tree.lock().parked_folders.remove(connection);
 }
 
+/// The row of `rows` whose full name is `name`, -1 for none.
+pub(crate) fn row_index(rows: &ModelRc<KeyspaceRowData>, name: &str) -> i32 {
+    rows.iter().position(|row| row.full_name == name).map_or(-1, |i| i as i32)
+}
+
+/// The folder row holding row `index`: the nearest one above it that is less indented, -1 for none.
+pub(crate) fn parent_row(rows: &ModelRc<KeyspaceRowData>, index: i32) -> i32 {
+    let Some(indent) = usize::try_from(index).ok().and_then(|i| rows.row_data(i)).map(|row| row.indent) else { return -1 };
+    (0..index.max(0) as usize).rev().find(|&i| rows.row_data(i).is_some_and(|row| row.indent < indent)).map_or(-1, |i| i as i32)
+}
+
 /// Wires the tree's rows, its search box and its refresh button.
 pub fn init(app: &Rc<App>, window: &MainWindow) {
     selection::init(app, window);
     edit::init(app, window);
+    let tree = window.global::<KeyTree>();
+    let weak = window.as_weak();
+    tree.on_row_index(move |name| weak.upgrade().map_or(-1, |w| row_index(&w.global::<KeyTree>().get_rows(), &name)));
+    let weak = window.as_weak();
+    tree.on_parent_row(move |index| weak.upgrade().map_or(-1, |w| parent_row(&w.global::<KeyTree>().get_rows(), index)));
     window.global::<KeyTree>().on_row_clicked({
         let app = app.clone();
         move |full_name| on_row_clicked(&app, full_name.to_string())
@@ -590,7 +606,8 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::{LeafKind, Node, TreeRowKind, ancestor_folders, label_order};
+    use super::{KeyspaceRowData, LeafKind, Node, TreeRowKind, ancestor_folders, label_order, parent_row, row_index};
+    use slint::{ModelRc, VecModel};
     use std::cmp::Ordering;
 
     #[test]
@@ -624,5 +641,24 @@ mod tests {
         assert_eq!(key("10").cmp_sibling(&key("9")), Ordering::Greater);
         assert_eq!(key("B").cmp_sibling(&key("b")), Ordering::Less);
         assert_eq!(key("b").cmp_sibling(&key("b")), Ordering::Equal);
+    }
+
+    /// Tree rows of `(indent, full name)`.
+    fn tree_rows(rows: &[(i32, &str)]) -> ModelRc<KeyspaceRowData> {
+        let row =
+            |&(indent, name): &(i32, &str)| KeyspaceRowData { indent, full_name: name.into(), name: name.into(), ..Default::default() };
+        ModelRc::new(VecModel::from(rows.iter().map(row).collect::<Vec<_>>()))
+    }
+
+    #[test]
+    fn the_arrow_keys_find_a_row_by_name_and_the_folder_above_it() {
+        let rows = tree_rows(&[(0, "app:"), (1, "app:users:"), (2, "app:users:1"), (1, "app:config"), (0, "plain")]);
+        assert_eq!(row_index(&rows, "app:config"), 3);
+        assert_eq!(row_index(&rows, "gone"), -1);
+        assert_eq!(parent_row(&rows, 2), 1, "the nearest folder above, less indented");
+        assert_eq!(parent_row(&rows, 3), 0, "past a deeper sibling");
+        assert_eq!(parent_row(&rows, 0), -1);
+        assert_eq!(parent_row(&rows, 4), -1, "a key at the top has none");
+        assert_eq!((parent_row(&rows, -1), parent_row(&rows, 9)), (-1, -1));
     }
 }

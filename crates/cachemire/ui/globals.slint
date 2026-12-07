@@ -1,7 +1,7 @@
 // What Rust reads and writes, grouped by feature: each global is one feature's
 // state and the callbacks Rust answers. `main.slint` binds the components to them.
 import { ConnectionStatus, LanguageSetting, SettingsCategory, ShortcutAction, ShortcutRow, ProfileTint, KeyView, OpeningView, SearchScope, ExportFormat, ExportTarget, ThemeChoice } from "components/types.slint";
-import { AwsChip, AwsProfileRow, ConnectionRowData, ConnProfileRowData, ConnectionForm, SshProfileRowData, SshProfileForm, ConnProfileForm, KeyspaceRowData, SavedQueryRowData, TabData, SearchRowData, HistoryRow } from "components/types.slint";
+import { AwsChip, AwsProfileRow, PickerRow, ConnectionRowData, ConnProfileRowData, ConnectionForm, SshProfileRowData, SshProfileForm, ConnProfileForm, KeyspaceRowData, SavedQueryRowData, TabData, SearchRowData, HistoryRow } from "components/types.slint";
 import { AllValuesRowData, FindResult, LineSelection, ValueLine, TableRowData, SuggestionRow, CompletionEdit, BadgeData } from "components/key-detail-types.slint";
 
 // The connection in use, as the title bar shows it; Rust sets it whole.
@@ -18,9 +18,18 @@ export struct ConnectionView {
     address: string,
     // "user@ssh-host" while the connection uses an SSH tunnel, known even on failure
     ssh-via: string,
+    // the tunnel is a Kubernetes cluster's, named by `ssh-via`
+    kubernetes: bool,
     // the last failure was setting up that tunnel, not the Redis endpoint past it
     ssh-failed: bool,
+    // the connection shown, even while connecting or once it failed
     name: string,
+    // its connection profile, whose color the line under the name takes
+    has-profile: bool,
+    profile-name: string,
+    profile-tint: ProfileTint,
+    // what its server is ("Valkey 9.0.0 · cluster of 3 primaries"), "" when not known yet
+    server: string,
 }
 
 // The connection in use, and the saved and cloud connections to pick from.
@@ -34,6 +43,33 @@ export global ConnectionState {
     in-out property <bool> read-only: false;
     callback copy-connection-string();
     callback selected(id: string);
+    // connects again to the connection shown (the one in use, or the one that failed)
+    callback reconnect-requested();
+    // opens the connection form (or a cloud connection's settings) for `id`, "" for the one shown
+    callback edit-requested(id: string);
+
+    // the connection list: the rows its filter, source and chip keep, in sections; the pinned
+    // ones apart (not in `rows`); the row the keyboard is on; "6 of 9"
+    in-out property <[PickerRow]> rows: [];
+    in-out property <[PickerRow]> pins: [];
+    in-out property <int> highlighted: 0;
+    in-out property <string> count-label: "";
+    // the widest forms the count can take ("9 connections", "9 of 9"): its room never changes
+    in-out property <string> count-label-unfiltered: "";
+    in-out property <string> count-label-filtered: "";
+    in-out property <bool> has-pinned: false;
+    // the source segments (all, saved, cloud) when there are cloud connections, and the
+    // connection profile chips in lines that fit; the picked keys ("" for all)
+    in-out property <[AwsChip]> sources: [];
+    in-out property <[[AwsChip]]> chip-lines: [];
+    in-out property <string> source: "";
+    in-out property <string> chip: "";
+    // fills the list with the connections matching `filter`, under the source and chip picked
+    callback list-requested(filter: string);
+    callback source-picked(key: string);
+    callback chip-picked(key: string);
+    // pins `id` at the end of the pinned ones, or unpins it
+    callback pin-toggled(id: string);
     // raised from Rust once a connection picked in the dropdown has connected
     callback established();
     callback disconnect-requested();
@@ -61,6 +97,38 @@ export global ConnectionEditor {
     in-out property <string> ssh-password: "";
     in-out property <string> ssh-key: "";
     in-out property <string> ssh-passphrase: "";
+    in-out property <bool> kube-enabled: false;
+    in-out property <string> kube-context: "";
+    in-out property <string> kube-namespace: "";
+    in-out property <string> kube-relay-pod: "";
+    in-out property <bool> kube-temporary-relay: false;
+    in-out property <string> kube-relay-image: "";
+    // signed in with an AWS profile to an EKS cluster, rather than with a kubeconfig context
+    in-out property <bool> kube-eks: false;
+    in-out property <string> kube-eks-cluster: "";
+    in-out property <string> kube-aws-profile: "";
+    // the Secret of the namespace holding the Redis password ("" for none), and its key
+    in-out property <string> kube-password-secret: "";
+    in-out property <string> kube-password-key: "";
+    // the local AWS profiles to pick from; Rust fills them when the EKS switch is turned on
+    in-out property <[string]> aws-profiles: [];
+    callback aws-profiles-requested();
+    // "Find Redis…": looks through the form's cluster, a pick fills the form in
+    callback find-requested(ConnectionForm);
+    // the image a temporary relay pod runs when none is given, for the field's placeholder; Rust sets it
+    in-out property <string> kube-default-relay-image: "";
+    // the kubeconfig's contexts, and the placeholder naming the current one; Rust fills both
+    in-out property <[string]> kube-contexts: [];
+    in-out property <string> kube-current-label: "";
+    // the Kubernetes switch was turned on: Rust reads the kubeconfig again
+    callback kube-contexts-requested();
+    // the AWS profile's EKS clusters and the cluster's namespaces, read by Rust once the form
+    // names a profile, a cluster or a context listed; `kube-lists-requested` when one changes
+    in-out property <[string]> kube-eks-clusters: [];
+    in-out property <[string]> kube-namespaces: [];
+    callback kube-lists-requested();
+    // a name picked in one of the dropdowns above, for the log (`field`: context, profile, cluster, namespace)
+    callback kube-picked(field: string, name: string);
     in-out property <bool> profile-enabled: false;
     in-out property <string> profile-id: "";
     // the connection's own read-only setting; its profile may make it read-only too
@@ -87,6 +155,17 @@ export global ConnectionEditor {
         self.ssh-password = "";
         self.ssh-key = "";
         self.ssh-passphrase = "";
+        self.kube-enabled = false;
+        self.kube-context = "";
+        self.kube-namespace = "";
+        self.kube-relay-pod = "";
+        self.kube-temporary-relay = false;
+        self.kube-relay-image = "";
+        self.kube-eks = false;
+        self.kube-eks-cluster = "";
+        self.kube-aws-profile = "";
+        self.kube-password-secret = "";
+        self.kube-password-key = "";
         self.profile-enabled = false;
         self.profile-id = "";
         self.read-only = false;
@@ -111,6 +190,16 @@ export global ConnectionEditor {
             ssh-password: ssh-password,
             ssh-key: ssh-key,
             ssh-passphrase: ssh-passphrase,
+            kube-enabled: kube-enabled,
+            kube-context: kube-context,
+            kube-namespace: kube-namespace,
+            kube-relay-pod: kube-relay-pod,
+            kube-temporary-relay: kube-temporary-relay,
+            kube-relay-image: kube-relay-image,
+            kube-eks-cluster: kube-eks ? kube-eks-cluster : "",
+            kube-aws-profile: kube-eks ? kube-aws-profile : "",
+            kube-password-secret: kube-password-secret,
+            kube-password-key: kube-password-key,
             profile-id: profile-enabled ? profile-id : "",
             read-only: read-only,
         };
@@ -182,6 +271,8 @@ export global Preferences {
         self.category = page;
         self.open = true;
     }
+    // the user closed the window
+    callback closed();
     in-out property <string> error: "";
     in-out property <LanguageSetting> language: LanguageSetting.automatic;
     callback language-selected(setting: LanguageSetting);
@@ -205,6 +296,9 @@ export global Preferences {
     // reopens the connection the app was closed on, with its tabs and open folders
     in-out property <bool> restore-session: false;
     callback restore-session-toggled(enabled: bool);
+    // Windows: a shutdown or restart waits for the user while the app is open
+    in-out property <bool> hold-shutdown: false;
+    callback hold-shutdown-toggled(enabled: bool);
     // the themes and the syntax themes (src/theme/mod.rs), and the `id` of the one in use
     in property <[ThemeChoice]> themes;
     in property <string> theme;
@@ -266,6 +360,7 @@ export global Shortcuts {
     in property <keys> zoom-reset;
     in property <keys> search;
     in property <keys> close-tab;
+    in property <keys> connection-list;
     in property <keys> run-statement;
     in property <keys> run-script;
     in property <keys> suggest;
@@ -303,6 +398,10 @@ export global KeyTree {
     // the search box's text (cleared from Rust on connect)
     in-out property <string> search-text: "";
     callback row-clicked(name: string);
+    // for the tree's arrow keys: the row of key or folder `name`, and the folder row holding row
+    // `index` (-1 for none of either)
+    pure callback row-index(name: string) -> int;
+    pure callback parent-row(index: int) -> int;
     callback refresh-requested();
     callback search-submitted(text: string);
     // the "show active tab's key" button, and Rust's answer selecting that row
@@ -544,4 +643,6 @@ export global KeyPanel {
     callback near-start();
     // right-click "Copy" over selectable text
     callback copy-selection(string);
+    // right-click "Open row in fields view" on a table row: the fields view, that row open and scrolled to
+    callback open-row-in-fields(field: string);
 }

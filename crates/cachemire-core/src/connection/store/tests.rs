@@ -77,6 +77,39 @@ fn an_ssh_tunnel_needs_a_host_a_username_and_a_way_to_log_in() {
 }
 
 #[test]
+fn an_eks_connection_keeps_its_cluster_its_profile_and_the_secret_of_its_password() {
+    let with_kube = |edit: &dyn Fn(&mut ConnectionPayloadInput)| {
+        let mut p = payload("eks", "redis://redis-master:6379");
+        p.kube_enabled = Some(true);
+        p.kube_eks_cluster = Some(" prod-cluster ".into());
+        p.kube_aws_profile = Some("dev".into());
+        p.kube_password_secret = Some("redis".into());
+        p.kube_password_key = Some(" redis-password ".into());
+        p.ssh_enabled = Some(true);
+        p.ssh_host = Some("bastion".into());
+        edit(&mut p);
+        connection_from_payload(p, true)
+    };
+    let item = to_item(&with_kube(&|_| {}).unwrap());
+    let kube = item.kubernetes.expect("Kubernetes settings");
+    assert_eq!(
+        (kube.eks_cluster.as_str(), kube.aws_profile.as_str(), kube.password_secret.as_str(), kube.password_key.as_str()),
+        ("prod-cluster", "dev", "redis", "redis-password")
+    );
+    assert!(item.ssh.is_none(), "one way in: the SSH tunnel is off");
+
+    let no_key = with_kube(&|p| p.kube_password_key = Some("  ".into())).unwrap_err();
+    assert_eq!(no_key.to_string(), "Say which key of the Secret holds the password.");
+    assert!(with_kube(&|p| p.kube_password_secret = Some("".into())).is_ok(), "no Secret, no key needed");
+    let off = with_kube(&|p| {
+        p.kube_enabled = Some(false);
+        p.kube_password_key = Some("".into());
+    })
+    .unwrap();
+    assert!(to_item(&off).kubernetes.is_none(), "switched off, its fields aren't checked");
+}
+
+#[test]
 fn updating_keeps_what_the_form_leaves_out_and_reads_the_new_url() {
     let dir = std::env::temp_dir().join(format!("cachemire-store-test-{}", now_ms()));
     let mut store = ConnectionStore::with_vault(dir.join("databases.json"), Arc::new(MemoryVault::default()));

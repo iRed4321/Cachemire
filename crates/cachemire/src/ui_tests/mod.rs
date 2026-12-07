@@ -1,5 +1,5 @@
 //! Headless input/render tests against the real window, on Slint's software renderer, by area: [`app`],
-//! [`dialogs`], [`export`], [`connections`], [`cloud`], [`links`], [`shortcuts`], [`smart_box`], [`tabs`] and
+//! [`dialogs`], [`export`], [`connections`], [`cloud`], [`keyboard`], [`links`], [`shortcuts`], [`smart_box`], [`tabs`] and
 //! [`e2e`] (against a real Redis server). Each test builds its own [`Harness`] (thread-local Slint context).
 
 use crate::{KeyPanel, MainWindow, QueryTab, SavedQueries, SearchTab, TabStrip};
@@ -17,6 +17,7 @@ mod dialogs;
 mod e2e;
 mod export;
 mod formats;
+mod keyboard;
 mod links;
 mod shortcuts;
 mod smart_box;
@@ -190,6 +191,8 @@ fn install_app(
         transfer: Default::default(),
         cloud: Default::default(),
         asked: Default::default(),
+        browsing: Default::default(),
+        kube_lists: Default::default(),
     });
     (app, runtime, turn)
 }

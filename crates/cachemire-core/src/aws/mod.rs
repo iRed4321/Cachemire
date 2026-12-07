@@ -2,7 +2,6 @@
 //! (SSO in the browser, see [`sso`], or the SDK's chain) and the ElastiCache
 //! Redis groups.
 
-use rustc_hash::FxHashSet;
 use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -20,9 +19,27 @@ use crate::connection::store::build_connection_string;
 use crate::error::{Error, ErrorKind};
 use crate::secret::Secret;
 
+pub mod eks;
 mod sso;
 
-pub use sso::SignInPage;
+pub use sso::{SIGN_IN_TIMEOUT, SignInPage};
+
+/// The page a sign-in started without the app asking (an EKS connection's) shows.
+static SIGN_IN_PAGE: parking_lot::Mutex<Option<SignInPage>> = parking_lot::Mutex::new(None);
+
+/// Sets what the browser tab says after a sign-in the app didn't start itself, in its language.
+pub fn set_sign_in_page(page: SignInPage) {
+    *SIGN_IN_PAGE.lock() = Some(page);
+}
+
+/// The page set by [`set_sign_in_page`], else English.
+fn sign_in_page() -> SignInPage {
+    SIGN_IN_PAGE.lock().clone().unwrap_or_else(|| SignInPage {
+        title: "Cachemire".to_string(),
+        signed_in: "You're signed in to AWS. You can close this tab and go back to Cachemire.".to_string(),
+        refused: "The AWS sign-in didn't go through. You can close this tab and try again from Cachemire.".to_string(),
+    })
+}
 
 /// Prefix of a cloud connection's id: `aws:<profile>:<name>`.
 pub const ID_PREFIX: &str = "aws:";
@@ -135,6 +152,8 @@ pub enum AwsError {
     Callback(#[source] std::io::Error),
     #[error("Couldn't open the browser: {0}")]
     Browser(#[source] std::io::Error),
+    #[error("Couldn't make the EKS sign-in token: {0}")]
+    Token(String),
 }
 
 impl AwsError {
@@ -270,10 +289,18 @@ pub struct Listing {
     pub account: String,
     pub region: String,
     pub items: Vec<ConnectionItem>,
+    /// what each connection's server is, by connection id
+    pub servers: rustc_hash::FxHashMap<String, crate::connection::ServerKind>,
 }
 
-/// The ElastiCache Redis groups and standalone nodes that `profile` sees, as
-/// connections. Memcached (and Valkey) clusters and cluster-mode groups are left out.
+/// The server an ElastiCache engine (`redis`, `valkey`) and version make, with `primaries`.
+fn server_of(engine: Option<&str>, version: Option<&str>, primaries: u32) -> crate::connection::ServerKind {
+    let product = if engine == Some("valkey") { "Valkey" } else { "Redis" };
+    crate::connection::ServerKind { product: product.to_string(), version: version.unwrap_or_default().to_string(), primaries }
+}
+
+/// The ElastiCache Redis and Valkey groups and standalone nodes that `profile` sees, as
+/// connections (a cluster-mode group by its configuration endpoint). Memcached is left out.
 pub async fn redis_connections(profile_name: &str, page: &SignInPage) -> Result<Listing, Error> {
     let profile =
         profiles().await.into_iter().find(|p| p.name == profile_name).ok_or_else(|| AwsError::ProfileNotFound(profile_name.to_string()))?;
@@ -301,31 +328,38 @@ pub async fn redis_connections(profile_name: &str, page: &SignInPage) -> Result<
             username: String::new(),
             password: Secret::default(),
             ssh: None,
+            kubernetes: None,
             profile_id: String::new(),
             read_only: false,
         })
     };
 
     let mut items = Vec::new();
-    let mut groups = FxHashSet::default();
+    let mut servers = rustc_hash::FxHashMap::default();
+    // each replication group's engine and version, from its nodes
+    let mut groups: rustc_hash::FxHashMap<String, (Option<String>, Option<String>)> = Default::default();
     let mut marker: Option<String> = None;
     loop {
         let page = client.describe_cache_clusters().show_cache_node_info(true).set_marker(marker.take()).send().await.map_err(describe)?;
         for cluster in page.cache_clusters() {
-            if cluster.engine() != Some("redis") {
+            if !matches!(cluster.engine(), Some("redis" | "valkey")) {
                 continue;
             }
             match cluster.replication_group_id() {
                 Some(group) => {
-                    groups.insert(group.to_string());
+                    groups.insert(group.to_string(), (cluster.engine().map(str::to_string), cluster.engine_version().map(str::to_string)));
                 }
                 None => {
                     let endpoint = cluster.cache_nodes().first().and_then(|n| n.endpoint());
-                    items.extend(item(
+                    let listed = item(
                         cluster.cache_cluster_id().unwrap_or_default(),
                         endpoint,
                         cluster.transit_encryption_enabled().unwrap_or(false),
-                    ));
+                    );
+                    if let Some(listed) = listed {
+                        servers.insert(listed.id.clone(), server_of(cluster.engine(), cluster.engine_version(), 0));
+                        items.push(listed);
+                    }
                 }
             }
         }
@@ -340,12 +374,15 @@ pub async fn redis_connections(profile_name: &str, page: &SignInPage) -> Result<
         let page = client.describe_replication_groups().set_marker(marker.take()).send().await.map_err(describe)?;
         for group in page.replication_groups() {
             let id = group.replication_group_id().unwrap_or_default();
-            // a group in cluster mode can't be connected to, so it isn't listed
-            if !groups.contains(id) || group.cluster_enabled() == Some(true) || group.configuration_endpoint().is_some() {
-                continue;
+            let Some((engine, version)) = groups.get(id) else { continue };
+            // a group in cluster mode is reached through its configuration endpoint
+            let cluster = group.configuration_endpoint().is_some();
+            let endpoint = group.configuration_endpoint().or_else(|| group.node_groups().first().and_then(|n| n.primary_endpoint()));
+            if let Some(listed) = item(id, endpoint, group.transit_encryption_enabled().unwrap_or(false)) {
+                let primaries = if cluster { group.node_groups().len() as u32 } else { 0 };
+                servers.insert(listed.id.clone(), server_of(engine.as_deref(), version.as_deref(), primaries));
+                items.push(listed);
             }
-            let endpoint = group.node_groups().first().and_then(|n| n.primary_endpoint());
-            items.extend(item(id, endpoint, group.transit_encryption_enabled().unwrap_or(false)));
         }
         marker = page.marker().map(str::to_string);
         if marker.is_none() {
@@ -354,7 +391,7 @@ pub async fn redis_connections(profile_name: &str, page: &SignInPage) -> Result<
     }
 
     items.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(Listing { account, region, items })
+    Ok(Listing { account, region, items, servers })
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@
 use crate::app::App;
 use crate::host_key_dialog::Answered;
 use crate::t;
+use cachemire_core::connection::kube_tunnel;
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
@@ -20,6 +21,8 @@ use cachemire_core::secret_vault::{LeftOut, SecretsPolicy, staged};
 use cachemire_core::settings::ConnectionProfile;
 
 mod connect;
+pub(crate) mod kube_lists;
+pub(crate) mod picker;
 pub mod profiles;
 pub mod transfer;
 
@@ -95,6 +98,37 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
     window.global::<ConnectionState>().set_cloud_connections(ModelRc::new(VecModel::from(cloud_rows)));
 }
 
+/// Connects to the connection picked in the list; a pinned cloud one that isn't listed is
+/// reached through its AWS profile first.
+fn select(app: &App, window: &MainWindow, id: &str) {
+    if let Some(cluster) = id.strip_prefix(picker::EKS_ROW) {
+        crate::cluster_browser::open_cloud_cluster(app, window, cluster);
+        return;
+    }
+    if app.state.connections.lock().get(id).is_none() {
+        let pin = app.state.settings.lock().pinned_cloud().iter().find(|p| p.id == id).cloned();
+        if let Some(pin) = pin {
+            crate::cloud::open_pinned(app, window, &pin);
+            return;
+        }
+    }
+    connect_to(window, app.state.clone(), &app.rt, id.to_string(), true);
+}
+
+/// Fills the form's Kubernetes choice lists: contexts, AWS profiles, EKS clusters, namespaces.
+pub(crate) fn fill_kube_lists(app: &App, editor: &ConnectionEditor) {
+    kube_lists::fill(app, editor);
+}
+
+/// Deletes the Kubernetes relay pods started for connections, waiting at most 3 s: for when
+/// the app quits (left behind, they'd stop by themselves two minutes later).
+pub(crate) fn delete_temporary_relays(app: &App) {
+    let deleted = async { tokio::time::timeout(std::time::Duration::from_secs(3), kube_tunnel::delete_temporary_relays()).await };
+    if app.rt.block_on(deleted).is_err() {
+        tracing::warn!("the temporary relay pods weren't all deleted in time");
+    }
+}
+
 /// Drops the connection in use and returns to "No connection": it stops being
 /// the active one, its pool closes and its tabs are dropped, with the last session.
 pub(crate) fn disconnect(app: &App, window: &MainWindow) {
@@ -128,21 +162,38 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
 
     let connection = window.global::<ConnectionState>();
     connection.on_copy_connection_string(|| crate::app::with(copy_connection_string));
-    connection.on_selected(|id| crate::app::with(|app, window| connect_to(window, app.state.clone(), &app.rt, id.to_string(), true)));
+    // the title bar's "Reconnect": the connection shown, in use or lost
+    connection.on_reconnect_requested(|| {
+        crate::app::with(|app, window| {
+            let id = app.picked.borrow().clone();
+            if !id.is_empty() {
+                connect_to(window, app.state.clone(), &app.rt, id, true);
+            }
+        });
+    });
+    picker::init(window);
+    connection.on_selected(|id| crate::app::with(|app, window| select(app, window, &id)));
     connection.on_established(|| {
         crate::app::with(|app, window| {
             refresh(app, window);
             crate::keyspace::reload(app);
         });
     });
-    // the × in the title bar's pill: drops the connection in use and returns to
+    // "Disconnect" in the title bar's menu: drops the connection in use and returns to
     // "No connection"; its tabs are dropped
     connection.on_disconnect_requested(|| crate::app::with(|app, window| disconnect(app, window)));
 
     let editor = window.global::<ConnectionEditor>();
+    // the default relay image, without its digest
+    let image = kube_tunnel::DEFAULT_RELAY_IMAGE.split('@').next().unwrap_or_default();
+    editor.set_kube_default_relay_image(image.into());
     editor.on_deleted(|id| crate::app::with(|app, window| delete(app, window, &id)));
     editor.on_test_requested(|form| crate::app::with(|app, window| test_form(app, window, &form)));
     editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form)));
+    editor.on_kube_contexts_requested(|| crate::app::with(|_, window| kube_lists::fill_contexts(&window.global::<ConnectionEditor>())));
+    editor.on_aws_profiles_requested(|| crate::app::with(|app, _| kube_lists::fill_aws_profiles(app)));
+    editor.on_kube_picked(|field, name| kube_lists::picked(&field, &name));
+    editor.on_kube_lists_requested(|| crate::app::with(|app, window| kube_lists::follow(app, &window.global::<ConnectionEditor>())));
     // "Browse…" beside the SSH private key
     editor.on_browse_key(|| {
         crate::app::with(|app, window| {
@@ -151,10 +202,11 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     });
 }
 
-/// The title bar pill's copy button: the connected instance's connection string
+/// "Copy connection string" in the title bar's menu: the string of the connection shown
 /// (credentials included, see ConnectionStore::connection_string).
 fn copy_connection_string(app: &Rc<App>, window: &MainWindow) {
-    let id = window.connection_id().to_string();
+    let in_use = window.connection_id().to_string();
+    let id = if in_use.is_empty() { app.picked.borrow().clone() } else { in_use };
     if id.is_empty() {
         return;
     }
@@ -272,6 +324,19 @@ fn test_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
 
 /// "Save" in the form: creates the connection, or updates the one it edits.
 fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
+    if form.kube_enabled {
+        tracing::info!(
+            new = form.id.is_empty(),
+            context = %form.kube_context,
+            aws_profile = %form.kube_aws_profile,
+            eks_cluster = %form.kube_eks_cluster,
+            namespace = %form.kube_namespace,
+            temporary_relay = form.kube_temporary_relay,
+            relay_pod = %form.kube_relay_pod,
+            password_secret = %form.kube_password_secret,
+            "saving a Kubernetes connection"
+        );
+    }
     let payload = match payload_from_form(form) {
         Ok(payload) => payload,
         Err(e) => {
@@ -353,6 +418,16 @@ fn payload_from_form(form: &ConnectionForm) -> Result<ConnectionPayloadInput, Er
         ssh_password: keep_if_blank(&form.ssh_password),
         ssh_private_key: Some(form.ssh_key.to_string()),
         ssh_passphrase: keep_if_blank(&form.ssh_passphrase),
+        kube_enabled: Some(form.kube_enabled),
+        kube_context: Some(form.kube_context.trim().to_string()),
+        kube_namespace: Some(form.kube_namespace.trim().to_string()),
+        kube_relay_pod: Some(form.kube_relay_pod.trim().to_string()),
+        kube_temporary_relay: Some(form.kube_temporary_relay),
+        kube_relay_image: Some(form.kube_relay_image.trim().to_string()),
+        kube_eks_cluster: Some(form.kube_eks_cluster.trim().to_string()),
+        kube_aws_profile: Some(form.kube_aws_profile.trim().to_string()),
+        kube_password_secret: Some(form.kube_password_secret.trim().to_string()),
+        kube_password_key: Some(form.kube_password_key.trim().to_string()),
         profile_id: Some(form.profile_id.to_string()),
         read_only: Some(form.read_only),
     })

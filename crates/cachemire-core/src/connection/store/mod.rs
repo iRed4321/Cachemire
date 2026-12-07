@@ -5,12 +5,13 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::connection::{CloudKey, ConnectionItem, ConnectionPayloadInput, ConnectionsState, SshSettings};
+use crate::connection::{CloudKey, ConnectionItem, ConnectionPayloadInput, ConnectionsState, KubeSettings, ServerKind, SshSettings};
 use crate::error::{Error, Invalid, NotFound};
 use crate::now_ms;
 use crate::persist;
 use crate::secret::Secret;
 use crate::secret_vault::{KeyringError, LeftOut, OsVault, Secrets, SecretsCleanup, SecretsPolicy, Vault, VaultBacked, Vaulting, place};
+use rustc_hash::FxHashMap;
 
 fn default_ssh_port() -> u16 {
     22
@@ -48,12 +49,40 @@ struct StoredConnection {
     ssh_private_key: String,
     #[serde(default)]
     ssh_passphrase: Secret,
+    // reached inside a Kubernetes cluster (then the SSH fields are unused): its kubeconfig
+    // context, namespace and relay pod, "" for the defaults; or a relay pod started for the
+    // connection, with its image ("" for the default one)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    kube_enabled: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_context: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_namespace: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_relay_pod: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    kube_temporary_relay: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_relay_image: String,
+    // an EKS cluster signed in to with an AWS profile instead of the context, and the Secret
+    // and key holding the Redis password ("" for none)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_eks_cluster: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_aws_profile: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_password_secret: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    kube_password_key: String,
     // the connection profile it uses ("" for none)
     #[serde(default)]
     profile_id: String,
     // no write to Redis is made through this connection
     #[serde(default)]
     read_only: bool,
+    // what the server was when last connected to
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    server: Option<ServerKind>,
     // the passwords and passphrase are in the credential store, not in this file
     #[serde(default)]
     in_vault: bool,
@@ -96,8 +125,19 @@ impl Default for StoredConnection {
             ssh_password: Secret::default(),
             ssh_private_key: String::new(),
             ssh_passphrase: Secret::default(),
+            kube_enabled: false,
+            kube_context: String::new(),
+            kube_namespace: String::new(),
+            kube_relay_pod: String::new(),
+            kube_temporary_relay: false,
+            kube_relay_image: String::new(),
+            kube_eks_cluster: String::new(),
+            kube_aws_profile: String::new(),
+            kube_password_secret: String::new(),
+            kube_password_key: String::new(),
             profile_id: String::new(),
             read_only: false,
+            server: None,
             in_vault: false,
             left_out: LeftOut::default(),
             extra: Default::default(),
@@ -137,6 +177,9 @@ pub struct ConnectionStore {
     cloud_active: Option<String>,
     /// the account and region `cloud` was listed from
     cloud_where: (String, String),
+    /// what the cloud connections' servers are, and when each was last connected to (this run)
+    cloud_servers: FxHashMap<String, ServerKind>,
+    cloud_used: FxHashMap<String, i64>,
 }
 
 impl VaultBacked for ConnectionStore {
@@ -198,7 +241,12 @@ fn apply_payload(conn: &mut StoredConnection, payload: ConnectionPayloadInput) {
         conn.name = trimmed(name);
     }
     if let Some(url) = payload.connection_url {
-        conn.connection_url = trimmed(url);
+        let url = trimmed(url);
+        // another address may be another server
+        if url != conn.connection_url {
+            conn.server = None;
+        }
+        conn.connection_url = url;
     }
     if let Some(username) = payload.username {
         conn.username = trimmed(username);
@@ -230,6 +278,36 @@ fn apply_payload(conn: &mut StoredConnection, payload: ConnectionPayloadInput) {
         conn.ssh_passphrase = passphrase;
         conn.left_out.ssh_passphrase = false;
     }
+    if let Some(enabled) = payload.kube_enabled {
+        conn.kube_enabled = enabled;
+    }
+    if let Some(context) = payload.kube_context {
+        conn.kube_context = trimmed(context);
+    }
+    if let Some(namespace) = payload.kube_namespace {
+        conn.kube_namespace = trimmed(namespace);
+    }
+    if let Some(pod) = payload.kube_relay_pod {
+        conn.kube_relay_pod = trimmed(pod);
+    }
+    if let Some(temporary) = payload.kube_temporary_relay {
+        conn.kube_temporary_relay = temporary;
+    }
+    if let Some(image) = payload.kube_relay_image {
+        conn.kube_relay_image = trimmed(image);
+    }
+    if let Some(cluster) = payload.kube_eks_cluster {
+        conn.kube_eks_cluster = trimmed(cluster);
+    }
+    if let Some(profile) = payload.kube_aws_profile {
+        conn.kube_aws_profile = trimmed(profile);
+    }
+    if let Some(secret) = payload.kube_password_secret {
+        conn.kube_password_secret = trimmed(secret);
+    }
+    if let Some(key) = payload.kube_password_key {
+        conn.kube_password_key = trimmed(key);
+    }
     if let Some(profile_id) = payload.profile_id {
         conn.profile_id = profile_id;
     }
@@ -260,6 +338,13 @@ fn finish(conn: &mut StoredConnection, secrets_loaded: bool) -> Result<(), Error
     {
         conn.password = parts.password;
         conn.connection_url = stripped;
+    }
+    // one way in: through Kubernetes, the SSH tunnel is off
+    if conn.kube_enabled {
+        conn.ssh_enabled = false;
+        if !conn.kube_password_secret.is_empty() && conn.kube_password_key.is_empty() {
+            return Err(Invalid::SecretKey.into());
+        }
     }
     if conn.ssh_enabled {
         if conn.ssh_host.is_empty() {
@@ -334,6 +419,17 @@ fn to_item(stored: &StoredConnection) -> ConnectionItem {
             private_key: stored.ssh_private_key.clone(),
             passphrase: stored.ssh_passphrase.clone(),
         }),
+        kubernetes: stored.kube_enabled.then(|| KubeSettings {
+            context: stored.kube_context.clone(),
+            namespace: stored.kube_namespace.clone(),
+            relay_pod: stored.kube_relay_pod.clone(),
+            temporary_relay: stored.kube_temporary_relay,
+            relay_image: stored.kube_relay_image.clone(),
+            eks_cluster: stored.kube_eks_cluster.clone(),
+            aws_profile: stored.kube_aws_profile.clone(),
+            password_secret: stored.kube_password_secret.clone(),
+            password_key: stored.kube_password_key.clone(),
+        }),
         profile_id: stored.profile_id.clone(),
         read_only: stored.read_only,
     }
@@ -373,6 +469,8 @@ impl ConnectionStore {
             dry_run: !writable,
             cloud: Vec::new(),
             cloud_active: None,
+            cloud_servers: FxHashMap::default(),
+            cloud_used: FxHashMap::default(),
             cloud_where: Default::default(),
         };
         if first_write {
@@ -494,6 +592,39 @@ impl ConnectionStore {
         self.get(self.active_connection_id()).ok_or_else(|| NotFound::ActiveConnection.into())
     }
 
+    /// When connection `id` was last connected to (Unix ms); a cloud one, during this run only.
+    pub fn last_connected_at(&self, id: &str) -> Option<i64> {
+        match self.state.connections.iter().find(|c| c.id == id) {
+            Some(stored) => stored.last_connected_at,
+            None => self.cloud_used.get(id).copied(),
+        }
+    }
+
+    /// What connection `id`'s server was when last connected to, or as its cloud listing says.
+    pub fn server_kind(&self, id: &str) -> Option<ServerKind> {
+        match self.state.connections.iter().find(|c| c.id == id) {
+            Some(stored) => stored.server.clone(),
+            None => self.cloud_servers.get(id).cloned(),
+        }
+    }
+
+    /// Remembers what connection `id`'s server is; saved for a saved connection, when it changed.
+    pub fn remember_server(&mut self, id: &str, kind: ServerKind) -> Result<(), Error> {
+        if self.cloud.iter().any(|c| c.id == id) {
+            self.cloud_servers.insert(id.to_string(), kind);
+            return Ok(());
+        }
+        let Some(stored) = self.state.connections.iter().find(|c| c.id == id) else { return Ok(()) };
+        if stored.server.as_ref() == Some(&kind) {
+            return Ok(());
+        }
+        let mut next = self.state.clone();
+        if let Some(conn) = next.connections.iter_mut().find(|c| c.id == id) {
+            conn.server = Some(kind);
+        }
+        self.commit(next, false)
+    }
+
     pub fn cloud_connections(&self) -> &[ConnectionItem] {
         &self.cloud
     }
@@ -517,6 +648,12 @@ impl ConnectionStore {
             self.cloud_active = None;
         }
         self.cloud = connections;
+        self.cloud_servers.retain(|id, _| self.cloud.iter().any(|c| &c.id == id));
+    }
+
+    /// What the cloud listing says of its connections' servers, by connection id.
+    pub fn set_cloud_servers(&mut self, servers: FxHashMap<String, ServerKind>) {
+        self.cloud_servers.extend(servers);
     }
 
     #[cfg(test)]
@@ -603,6 +740,7 @@ impl ConnectionStore {
     pub fn set_active(&mut self, id: &str) -> Result<(), Error> {
         if self.cloud.iter().any(|c| c.id == id) {
             self.cloud_active = Some(id.to_string());
+            self.cloud_used.insert(id.to_string(), now_ms());
             return Ok(());
         }
         let mut next = self.state.clone();

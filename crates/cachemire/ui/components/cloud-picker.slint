@@ -1,46 +1,10 @@
 import { Theme } from "theme.slint";
-import { VScrollBar, IconButton } from "widgets.slint";
+import { VScrollBar, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { SearchField } from "key-detail-widgets.slint";
-import { TintDot } from "connection-picker.slint";
+import { TintDot, ProfileChip } from "connection-picker.slint";
 import { IconCheck, IconDot, IconRefresh, IconSettings, IconStar } from "icons.slint";
 import { AwsAccount } from "../globals.slint";
 import { AwsChip, AwsProfileRow } from "types.slint";
-
-// A connection profile chip over the list: picked, it keeps the profiles using that one.
-component ProfileChip inherits Rectangle {
-    in property <AwsChip> data;
-    in property <bool> on;
-    callback clicked <=> area.clicked;
-
-    height: Theme.px(22px);
-    border-radius: self.height / 2;
-    border-width: 1px;
-    border-color: on ? Theme.accent-blue-dim : Theme.border-soft;
-    background: on ? Theme.bg-selected-soft : (area.has-hover ? Theme.bg-hover-elevated : transparent);
-
-    area := TouchArea { mouse-cursor: pointer; }
-    HorizontalLayout {
-        padding-left: Theme.px(9px);
-        padding-right: Theme.px(9px);
-        spacing: Theme.px(5px);
-        if data.has-tint: VerticalLayout {
-            alignment: center;
-            TintDot { tint: data.tint; size: Theme.px(6px); }
-        }
-        Text {
-            text: data.label;
-            font-size: Theme.pt(11px);
-            color: on || area.has-hover ? Theme.text-primary : Theme.text-secondary;
-            vertical-alignment: center;
-        }
-        Text {
-            text: data.count;
-            font-size: Theme.pt(11px);
-            color: Theme.text-tertiary;
-            vertical-alignment: center;
-        }
-    }
-}
 
 // Floating list under the title bar's AWS pill: a filter, chips keeping one connection profile,
 // the pinned profiles two per line, then the recent ones and the others, each with its account's
@@ -68,7 +32,7 @@ export component AwsProfileDropdown inherits Rectangle {
     drop-shadow-color: Theme.shadow-color;
     drop-shadow-blur: Theme.shadow-blur;
     drop-shadow-offset-y: Theme.shadow-offset-y;
-    property <length> row-height: Theme.px(44px);
+    property <length> row-height: Theme.px(34px);
     property <length> section-height: Theme.px(24px);
     property <length> list-max-height: Theme.px(400px);
     property <length> filter-height: Theme.px(40px);
@@ -221,8 +185,15 @@ export component AwsProfileDropdown inherits Rectangle {
                 background: p.name == root.selected ? Theme.bg-selected-soft
                     : (tile-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
                 tile-area := TouchArea {
+                    accessible-role: list-item;
+                    accessible-label: p.name;
+                    accessible-action-default => { tile-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.picked(p.name); }
+                    tile-area-keys := KeyActivation {
+                        activated => { tile-area.clicked(); }
+                    }
+                    FocusRing { shown: tile-area-keys.has-focus; }
                 }
                 HorizontalLayout {
                     padding-left: Theme.px(8px);
@@ -293,6 +264,9 @@ export component AwsProfileDropdown inherits Rectangle {
                                 background: p.name == root.selected ? Theme.bg-selected-soft
                                     : (i == AwsAccount.highlighted || row-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated);
                                 row-area := TouchArea {
+                                    accessible-role: list-item;
+                                    accessible-label: p.name;
+                                    accessible-action-default => { row-area.clicked(); }
                                     mouse-cursor: pointer;
                                     clicked => { root.picked(p.name); }
                                 }
@@ -309,49 +283,44 @@ export component AwsProfileDropdown inherits Rectangle {
                                             tint: Theme.accent-blue;
                                         }
                                     }
-                                    VerticalLayout {
+                                    // one line: the name, its connection profile and SSH tunnel, when it was last used
+                                    HorizontalLayout {
                                         horizontal-stretch: 1;
-                                        alignment: center;
-                                        spacing: Theme.px(3px);
-                                        HorizontalLayout {
-                                            spacing: Theme.px(8px);
-                                            Text {
-                                                text: p.name;
-                                                font-size: Theme.pt(12.5px);
-                                                font-weight: p.name == root.selected ? 700 : 500;
-                                                color: Theme.text-primary;
-                                                overflow: elide;
-                                                horizontal-stretch: 1;
-                                                min-width: 0px;
-                                            }
-                                            Text {
-                                                text: p.when;
-                                                font-size: Theme.pt(11px);
-                                                color: Theme.text-tertiary;
-                                            }
+                                        spacing: Theme.px(6px);
+                                        Text {
+                                            text: p.name;
+                                            font-size: Theme.pt(12.5px);
+                                            font-weight: p.name == root.selected ? 700 : 500;
+                                            color: Theme.text-primary;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                            min-width: 0px;
+                                            vertical-alignment: center;
                                         }
-                                        HorizontalLayout {
-                                            spacing: Theme.px(6px);
-                                            if p.has-tint: TintDot { tint: p.tint; size: Theme.px(7px); y: (parent.height - self.height) / 2; }
-                                            if !p.has-tint: IconDot { size: Theme.px(7px); tint: Theme.text-tertiary; y: (parent.height - self.height) / 2; }
-                                            Text {
-                                                text: p.profile-label;
-                                                font-size: Theme.pt(11px);
-                                                color: p.known ? Theme.text-secondary : Theme.text-tertiary;
-                                                overflow: elide;
-                                                horizontal-stretch: p.ssh-label == "" ? 1 : 0;
-                                                min-width: 0px;
-                                            }
-                                            // drawn separator: a "·" glyph may be missing from the UI font
-                                            if p.ssh-label != "": IconDot { size: Theme.px(3px); tint: Theme.text-tertiary; y: (parent.height - self.height) / 2; }
-                                            if p.ssh-label != "": Text {
-                                                text: p.ssh-label;
-                                                font-size: Theme.pt(11px);
-                                                color: Theme.text-secondary;
-                                                overflow: elide;
-                                                horizontal-stretch: 1;
-                                                min-width: 0px;
-                                            }
+                                        if p.has-tint: TintDot { tint: p.tint; size: Theme.px(7px); y: (parent.height - self.height) / 2; }
+                                        if !p.known: IconDot { size: Theme.px(7px); tint: Theme.text-tertiary; y: (parent.height - self.height) / 2; }
+                                        if p.profile-label != "": Text {
+                                            text: p.profile-label;
+                                            font-size: Theme.pt(11px);
+                                            color: p.known ? Theme.text-secondary : Theme.text-tertiary;
+                                            overflow: elide;
+                                            max-width: Theme.px(130px);
+                                            vertical-alignment: center;
+                                        }
+                                        // drawn separator: a "·" glyph may be missing from the UI font
+                                        if p.profile-label != "" && p.ssh-label != "": IconDot { size: Theme.px(3px); tint: Theme.text-tertiary; y: (parent.height - self.height) / 2; }
+                                        if p.ssh-label != "": Text {
+                                            text: p.ssh-label;
+                                            font-size: Theme.pt(11px);
+                                            color: Theme.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                        Rectangle { width: Theme.px(4px); }
+                                        Text {
+                                            text: p.when;
+                                            font-size: Theme.pt(11px);
+                                            color: Theme.text-tertiary;
+                                            vertical-alignment: center;
                                         }
                                     }
                                     // the star shows on the row under the pointer or the keyboard
@@ -360,7 +329,7 @@ export component AwsProfileDropdown inherits Rectangle {
                                         IconButton {
                                             box-size: Theme.px(26px);
                                             hint: @tr("Pin to the top");
-                                            opacity: row-area.has-hover || self.hovered || i == AwsAccount.highlighted ? 1 : 0;
+                                            opacity: row-area.has-hover || self.hovered || self.focused || i == AwsAccount.highlighted ? 1 : 0;
                                             clicked => { AwsAccount.pin-toggled(p.name); }
                                             IconStar { size: Theme.icon-sm; tint: Theme.text-secondary; }
                                         }
@@ -403,8 +372,15 @@ export component AwsProfileDropdown inherits Rectangle {
                 border-radius: Theme.radius-sm;
                 background: sign-out-area.has-hover ? Theme.bg-hover-elevated : transparent;
                 sign-out-area := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Sign out of AWS");
+                    accessible-action-default => { sign-out-area.clicked(); }
                     mouse-cursor: pointer;
                     clicked => { root.sign-out-clicked(); }
+                    sign-out-area-keys := KeyActivation {
+                        activated => { sign-out-area.clicked(); }
+                    }
+                    FocusRing { shown: sign-out-area-keys.has-focus; }
                 }
                 sign-out-label := Text {
                     x: Theme.px(8px);

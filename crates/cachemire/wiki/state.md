@@ -200,12 +200,13 @@ Transitions, from `connect.rs`:
 
 - A **picked** connection id is stored in `App::picked`. A retry ([`connect_active`](crate::connections::connect_active))
   reconnects to it; with none, the view becomes `none` with the text "No saved connection".
-- **Connecting** sets the flag and keeps the other fields. The attempt gets a number from
+- **Connecting** sets the flag and shows the connection being connected to; the one in use keeps
+  its id until the switch. The attempt gets a number from
   [`connect_attempt`](cachemire_core::state::AppState::connect_attempt).
-- **Success** sets the store's active connection and shows `Connected` with address, name and the
-  SSH server label; the `established` callback then refreshes the list and reloads the keyspace.
-- **Failure** shows `Disconnected`. The failure is logged with its [`ErrorKind`](cachemire_core::error::ErrorKind);
-  the SSH badge turns red when the kind is `Tunnel`.
+- **Success** sets the store's active connection, remembers what its server is, and shows
+  `Connected` with name, address, SSH server, profile and server; the `established` callback then refreshes the list and reloads the keyspace.
+- **Failure** shows `Disconnected`, with the connection's name and the reason. The failure is logged
+  with its [`ErrorKind`](cachemire_core::error::ErrorKind).
 - **Host key unknown**: the failed outcome carries the server; the user decides in a dialog. Trusting
   records the key and retries the same attempt.
 - **Disconnect** (the cross in the pill): clears `picked`, discards the connection's tabs and the saved
@@ -240,8 +241,8 @@ stateDiagram-v2
 | `Invalidated` | disconnect, delete, profile change, a stale pool found by connect |
 
 - **Opening** opens the SSH tunnel (if any), then the first connection alone (so bad credentials fail
-  once and fast), refuses a cluster-mode server ([`Error::ClusterMode`](cachemire_core::error::Error::ClusterMode)),
-  then opens the other two in parallel. The whole open is bounded by 30 seconds.
+  once and fast), then the other two in parallel; on a cluster-mode server it opens three cluster
+  connections instead (see the core's connection chapter). The whole open is bounded by 30 seconds.
 - **Stale detection**: [`connect_connection`](cachemire_core::connection::connect_connection) pings every
   connection of an already open pool (3 seconds); if one does not answer, the pool is invalidated and
   reopened. A pool whose SSH tunnel died is replaced at the next `pool()` call.

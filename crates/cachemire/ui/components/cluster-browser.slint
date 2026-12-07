@@ -1,0 +1,192 @@
+import { Theme } from "theme.slint";
+import { ModalButton, VScrollBar, KeyActivation, FocusRing } from "widgets.slint";
+import { DialogBackdrop } from "secrets-dialogs.slint";
+import { ConnectionModalField } from "connection-picker.slint";
+
+// a Service of the cluster that looks like a Redis server (see src/cluster_browser.rs)
+export struct ClusterFound {
+    service: string,
+    namespace: string,
+    port: string,
+    // why it looks like one ("port 6379"), how Cachemire reaches it, where its password is
+    reason: string,
+    way: string,
+    password: string,
+    // what stands in the way ("Sentinel only: not supported"), and whether it can be picked
+    note: string,
+    pickable: bool,
+}
+
+// Looks through a Kubernetes cluster for its Redis servers: picking one fills the connection form.
+export global ClusterBrowser {
+    in-out property <bool> open: false;
+    // the cluster ("EKS · prod"), and how it is signed in to ("AWS profile prod · eu-west-1")
+    in-out property <string> title;
+    in-out property <string> subtitle;
+    // the namespace to look in, "" for all
+    in-out property <string> namespace;
+    in-out property <bool> busy: false;
+    in-out property <string> error;
+    // what was found where ("3 found in every namespace"), and what may be missing
+    in-out property <string> status;
+    in-out property <[ClusterFound]> found: [];
+    callback look-requested(namespace: string);
+    callback picked(index: int);
+    // a server it didn't find: the form opens with the cluster filled in
+    callback other-requested();
+    callback closed();
+}
+
+export component ClusterBrowserModal inherits DialogBackdrop {
+    card-width: Theme.px(560px);
+    escaped => { ClusterBrowser.closed(); }
+
+    property <length> row-height: Theme.px(50px);
+
+    VerticalLayout {
+        spacing: Theme.px(2px);
+        Text {
+            text: @tr("Find Redis in {}", ClusterBrowser.title);
+            font-size: Theme.pt(14px);
+            font-weight: 700;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+        if ClusterBrowser.subtitle != "": Text {
+            text: ClusterBrowser.subtitle;
+            font-size: Theme.pt(11px);
+            color: Theme.text-tertiary;
+            overflow: elide;
+        }
+    }
+    Text {
+        text: @tr("These Services look like Redis or Valkey servers, by their port, their name or the image of their pods. Pick one to fill in a connection.");
+        font-size: Theme.pt(11.5px);
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.px(8px);
+        alignment: stretch;
+        namespace-field := ConnectionModalField {
+            horizontal-stretch: 1;
+            label: @tr("Namespace");
+            placeholder: @tr("every namespace");
+            text <=> ClusterBrowser.namespace;
+            accepted => { ClusterBrowser.look-requested(ClusterBrowser.namespace); }
+        }
+        VerticalLayout {
+            alignment: end;
+            ModalButton {
+                text: ClusterBrowser.busy ? @tr("Looking…") : @tr("Look");
+                enabled: !ClusterBrowser.busy;
+                clicked => { ClusterBrowser.look-requested(ClusterBrowser.namespace); }
+            }
+        }
+    }
+
+    if ClusterBrowser.error != "": Text {
+        text: ClusterBrowser.error;
+        accessible-live-region: assertive;
+        color: Theme.accent-red;
+        font-size: Theme.pt(11px);
+        wrap: word-wrap;
+    }
+    if ClusterBrowser.error == "" && ClusterBrowser.status != "": Text {
+        text: ClusterBrowser.busy ? @tr("Looking through the cluster…") : ClusterBrowser.status;
+        accessible-live-region: polite;
+        color: Theme.text-tertiary;
+        font-size: Theme.pt(11px);
+        wrap: word-wrap;
+    }
+
+    if ClusterBrowser.found.length > 0: Rectangle {
+        height: min(ClusterBrowser.found.length * root.row-height, root.row-height * 6.5) + Theme.px(2px);
+        background: Theme.bg-sunken;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-soft;
+
+        HorizontalLayout {
+            padding: Theme.px(1px);
+            found-flick := Flickable {
+                horizontal-stretch: 1;
+                interactive: true;
+                found-list := VerticalLayout {
+                    width: found-flick.width;
+                    alignment: start;
+                    for f[i] in ClusterBrowser.found: Rectangle {
+                        height: root.row-height;
+                        background: f.pickable && found-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-sunken;
+                        found-area := TouchArea {
+                            accessible-role: list-item;
+                            accessible-label: f.service + ", " + f.namespace;
+                            accessible-description: f.note != "" ? f.note : f.reason + " · " + f.way;
+                            accessible-enabled: f.pickable;
+                            accessible-action-default => { if f.pickable { ClusterBrowser.picked(i); } }
+                            mouse-cursor: f.pickable ? pointer : default;
+                            clicked => {
+                                if f.pickable { ClusterBrowser.picked(i); }
+                            }
+                            found-area-keys := KeyActivation {
+                                activated => { if f.pickable { ClusterBrowser.picked(i); } }
+                            }
+                            FocusRing { shown: found-area-keys.has-focus; }
+                        }
+                        VerticalLayout {
+                            padding-left: Theme.px(10px);
+                            padding-right: Theme.px(10px);
+                            alignment: center;
+                            spacing: Theme.px(2px);
+                            HorizontalLayout {
+                                spacing: Theme.px(6px);
+                                Text {
+                                    text: f.service;
+                                    font-size: Theme.pt(12px);
+                                    font-weight: 600;
+                                    color: f.pickable ? Theme.text-primary : Theme.text-tertiary;
+                                    overflow: elide;
+                                    max-width: Theme.px(240px);
+                                }
+                                Text {
+                                    text: f.namespace + " : " + f.port;
+                                    font-size: Theme.pt(10.5px);
+                                    font-family: Theme.font-mono;
+                                    color: Theme.text-tertiary;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: f.note != "" ? f.note
+                                    : (f.password != "" ? f.reason + " · " + f.way + " · " + f.password : f.reason + " · " + f.way);
+                                font-size: Theme.pt(10.5px);
+                                color: f.note != "" ? Theme.accent-red : Theme.text-secondary;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+            if found-flick.content-height > found-flick.height: VScrollBar {
+                content-height: found-flick.content-height;
+                content-y <=> found-flick.content-y;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.px(8px);
+        ModalButton {
+            text: @tr("Other address…");
+            clicked => { ClusterBrowser.other-requested(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        ModalButton {
+            text: @tr("Close");
+            clicked => { ClusterBrowser.closed(); }
+        }
+    }
+}

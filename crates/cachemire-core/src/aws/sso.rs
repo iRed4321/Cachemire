@@ -22,6 +22,7 @@ use crate::error::Error;
 use crate::secret::Secret;
 
 /// What the browser tab shows once the sign-in is over, in the interface language.
+#[derive(Clone)]
 pub struct SignInPage {
     pub title: String,
     pub signed_in: String,
@@ -32,7 +33,7 @@ pub struct SignInPage {
 const DEFAULT_SCOPE: &str = "sso:account:access";
 const CALLBACK_PATH: &str = "/oauth/callback";
 /// How long the browser has to send its answer, as for `aws sso login`.
-const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(600);
+pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(600);
 /// A token this close to its end is taken as gone.
 const EXPIRY_MARGIN: i64 = 60;
 

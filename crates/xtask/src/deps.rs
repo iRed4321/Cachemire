@@ -20,6 +20,21 @@ fn packages(lock: &str) -> BTreeMap<String, BTreeSet<String>> {
     packages
 }
 
+/// The packages locked at a single version in both locks, higher in `ours` than in `merged`:
+/// `(name, merged's version, ours)`.
+pub fn raised(ours: &str, merged: &str) -> Vec<(String, String, String)> {
+    let single = |versions: &BTreeSet<String>| (versions.len() == 1).then(|| versions.first().cloned()).flatten();
+    let merged = packages(merged);
+    packages(ours)
+        .into_iter()
+        .filter_map(|(name, versions)| {
+            let (ours, theirs) = (single(&versions)?, single(merged.get(&name)?)?);
+            let higher = semver::Version::parse(&ours).ok()? > semver::Version::parse(&theirs).ok()?;
+            higher.then_some((name, theirs, ours))
+        })
+        .collect()
+}
+
 /// The advisories `cargo audit` reports for the lock file at `path`, by id, each with its package.
 fn advisories(root: &Path, path: &Path, fetch: bool) -> Result<BTreeMap<String, String>> {
     let output = cargo()

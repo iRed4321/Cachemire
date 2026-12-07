@@ -211,6 +211,8 @@ _version: 2
   fr: "L'hôte SSH est obligatoire."
 "Provide an SSH password or a private key.":
   fr: "Indiquez un mot de passe SSH ou une clé privée."
+"Say which key of the Secret holds the password.":
+  fr: "Indiquez quelle clé du Secret contient le mot de passe."
 "Couldn't read the saved passwords from the system keyring: %{error}":
   fr: "Impossible de lire les mots de passe enregistrés dans le trousseau du système : %{error}"
 "the saved secrets can't be read: %{error}":
@@ -281,6 +283,98 @@ _version: 2
   fr: "impossible d'établir une connexion sécurisée avec %{host} via le tunnel SSH : %{error}"
 "couldn't open a local port for the SSH tunnel: %{error}":
   fr: "impossible d'ouvrir un port local pour le tunnel SSH : %{error}"
+
+# Kubernetes tunnels
+"couldn't read the Kubernetes configuration: %{error}":
+  fr: "impossible de lire la configuration Kubernetes : %{error}"
+"couldn't reach the Kubernetes cluster: %{error}":
+  fr: "impossible de joindre le cluster Kubernetes : %{error}"
+"Kubernetes refused: %{message}":
+  fr: "Kubernetes a refusé : %{message}"
+"the Service %{service} has no pods behind it (no selector): use a relay pod in the connection":
+  fr: "le Service %{service} n'a aucun pod derrière lui (pas de sélecteur) : passez par un pod relais dans la connexion"
+"no pod behind the Service %{service} is ready":
+  fr: "aucun pod derrière le Service %{service} n'est prêt"
+"no pod in the namespace %{namespace} answers to %{host}: use a relay pod in the connection":
+  fr: "aucun pod de l'espace de noms %{namespace} ne répond à %{host} : passez par un pod relais dans la connexion"
+"the relay pod %{pod} couldn't reach %{host}:%{port}: %{message}":
+  fr: "le pod relais %{pod} n'a pas pu joindre %{host}:%{port} : %{message}"
+"couldn't start a relay pod in the namespace %{namespace}: %{message}":
+  fr: "impossible de démarrer un pod relais dans l'espace de noms %{namespace} : %{message}"
+"the relay pod %{pod} wasn't running after %{seconds} s: %{status}":
+  fr: "le pod relais %{pod} ne tournait toujours pas après %{seconds} s : %{status}"
+"couldn't make a secure connection to %{host} through the Kubernetes tunnel: %{error}":
+  fr: "impossible d'établir une connexion sécurisée avec %{host} via le tunnel Kubernetes : %{error}"
+"couldn't open a local port for the Kubernetes tunnel: %{error}":
+  fr: "impossible d'ouvrir un port local pour le tunnel Kubernetes : %{error}"
+"the Kubernetes cluster didn't accept the sign-in: %{message}":
+  fr: "le cluster Kubernetes n'a pas accepté la connexion : %{message}"
+"couldn't sign in to AWS for the EKS cluster: %{error}":
+  fr: "impossible de se connecter à AWS pour le cluster EKS : %{error}"
+"your AWS identity":
+  fr: "votre identité AWS"
+"the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry":
+  fr: "le cluster EKS %{cluster} ne laisse pas entrer %{who} : demandez à ses administrateurs une entrée d'accès (access entry)"
+"the EKS cluster %{cluster} doesn't let %{who} in: ask its admins to map it in the aws-auth ConfigMap":
+  fr: "le cluster EKS %{cluster} ne laisse pas entrer %{who} : demandez à ses administrateurs de l'ajouter dans la ConfigMap aws-auth"
+"the EKS cluster %{cluster} doesn't let %{who} in: ask its admins for an access entry or a mapping in the aws-auth ConfigMap":
+  fr: "le cluster EKS %{cluster} ne laisse pas entrer %{who} : demandez à ses administrateurs une entrée d'accès (access entry) ou un ajout dans la ConfigMap aws-auth"
+"couldn't reach the EKS cluster %{cluster}: its API server only answers inside its VPC (private endpoint)":
+  fr: "impossible de joindre le cluster EKS %{cluster} : son serveur d'API ne répond qu'à l'intérieur de son VPC (point de terminaison privé)"
+"couldn't reach the EKS cluster %{cluster}: its API server only answers to %{ranges}":
+  fr: "impossible de joindre le cluster EKS %{cluster} : son serveur d'API ne répond qu'à %{ranges}"
+"couldn't read the password from the Secret %{secret} of the namespace %{namespace}: %{message}":
+  fr: "impossible de lire le mot de passe dans le Secret %{secret} de l'espace de noms %{namespace} : %{message}"
+"the Secret %{secret} has no key %{key}":
+  fr: "le Secret %{secret} n'a pas de clé %{key}"
+
+# the "Find Redis" dialog, which looks through a Kubernetes cluster, and EKS clusters in the list
+"Name the EKS cluster first.":
+  fr: "Indiquez d'abord le nom du cluster EKS."
+"AWS profile %{profile} · %{region}":
+  fr: "profil AWS %{profile} · %{region}"
+"AWS profile %{profile}":
+  fr: "profil AWS %{profile}"
+"the current context":
+  fr: "le contexte actuel"
+"Looking through the cluster…":
+  fr: "Recherche dans le cluster…"
+"every namespace":
+  fr: "tous les espaces de noms"
+"Nothing in %{place} looks like a Redis server: enter its address with “Other address…”.":
+  fr: "Rien dans %{place} ne ressemble à un serveur Redis : saisissez son adresse avec « Autre adresse… »."
+"1 Service found in %{place}.":
+  fr: "1 Service trouvé dans %{place}."
+"%{n} Services found in %{place}.":
+  fr: "%{n} Services trouvés dans %{place}."
+"Listing every namespace was refused: only %{namespace} was looked in.":
+  fr: "La liste de tous les espaces de noms a été refusée : seul %{namespace} a été parcouru."
+"The pods couldn't all be read: a Service may be missing.":
+  fr: "Les pods n'ont pas tous pu être lus : un Service peut manquer."
+"port %{port}":
+  fr: "port %{port}"
+"port named %{name}":
+  fr: "port nommé %{name}"
+"runs %{image}":
+  fr: "exécute %{image}"
+"stands for %{host}":
+  fr: "renvoie vers %{host}"
+"by its name":
+  fr: "d'après son nom"
+"port-forward":
+  fr: "redirection de port"
+"temporary relay pod":
+  fr: "pod relais temporaire"
+"password in the Secret %{secret}":
+  fr: "mot de passe dans le Secret %{secret}"
+"Sentinel only: not supported":
+  fr: "Sentinel seulement : non pris en charge"
+"needs a relay pod, which you may not start in this namespace":
+  fr: "demande un pod relais, que vous ne pouvez pas démarrer dans cet espace de noms"
+"EKS cluster":
+  fr: "cluster EKS"
+"The ElastiCache endpoints couldn't be listed: %{error}":
+  fr: "Les points de terminaison ElastiCache n'ont pas pu être listés : %{error}"
 
 # search tabs
 "Search":
@@ -379,6 +473,8 @@ _version: 2
   fr: "La connexion dans le navigateur a pris trop de temps."
 "The sign-in was refused in the browser: %{error}":
   fr: "La connexion a été refusée dans le navigateur : %{error}"
+"Couldn't make the EKS sign-in token: %{error}":
+  fr: "Impossible de créer le jeton de connexion EKS : %{error}"
 "Couldn't wait for the browser's answer: %{error}":
   fr: "Impossible d'attendre la réponse du navigateur : %{error}"
 "You're signed in to AWS. You can close this tab and go back to Cachemire.":
@@ -401,8 +497,8 @@ _version: 2
   fr: "Réponse incomplète d'AWS."
 "Connection timed out after %{seconds} seconds.":
   fr: "La connexion a expiré après %{seconds} secondes."
-"This server runs in cluster mode, which Cachemire doesn't support yet. Connect to a server or endpoint with cluster mode disabled.":
-  fr: "Ce serveur fonctionne en mode cluster, que Cachemire ne prend pas encore en charge. Connectez-vous à un serveur ou un point de terminaison sans mode cluster."
+"The new name puts the key in another slot of the cluster: moving it there takes the DUMP and RESTORE commands, which the server refused.":
+  fr: "Le nouveau nom place la clé dans un autre slot du cluster : l'y déplacer demande les commandes DUMP et RESTORE, que le serveur a refusées."
 "This connection is read-only.":
   fr: "Cette connexion est en lecture seule."
 "This data isn't UTF-8 text: it is read-only.":
@@ -480,6 +576,8 @@ _version: 2
   fr: "Connectez-vous à AWS avec un profil qui liste %{server} pour ouvrir ce lien."
 "%{server} is no longer among the account's endpoints.":
   fr: "%{server} ne fait plus partie des endpoints du compte."
+"The AWS profile %{profile} isn't in the AWS configuration any more.":
+  fr: "Le profil AWS %{profile} ne figure plus dans la configuration AWS."
 # the lines of the settings' Key bindings page
 "Window":
   fr: "Fenêtre"
@@ -497,6 +595,10 @@ _version: 2
   fr: "Chercher dans la clé ouverte, ou ouvrir un onglet de recherche"
 "Close the tab":
   fr: "Fermer l'onglet"
+"Open the connection list":
+  fr: "Ouvrir la liste des connexions"
+"Cachemire is still open":
+  fr: "Cachemire est encore ouvert"
 "Run the statement at the caret":
   fr: "Exécuter l'instruction au curseur"
 "Run the whole script":
@@ -572,12 +674,6 @@ _version: 2
   fr: "%{shown} sur %{total}"
 "Account not known yet":
   fr: "Compte pas encore connu"
-"No connection profile":
-  fr: "Aucun profil de connexion"
-"SSH %{host}":
-  fr: "SSH %{host}"
-"No SSH tunnel":
-  fr: "Aucun tunnel SSH"
 # the AWS profile list's chips, over the profiles using no connection profile or an unknown account
 "No profile":
   fr: "Sans profil"
@@ -586,3 +682,29 @@ _version: 2
 # the AWS profile list's pinned profiles: their header
 "Pinned":
   fr: "Épinglés"
+# the title bar's connection list: when a connection was last used, its counts and sections
+"in use":
+  fr: "utilisée"
+"open":
+  fr: "ouverte"
+"1 connection":
+  fr: "1 connexion"
+"%{n} connections":
+  fr: "%{n} connexions"
+"Saved connections":
+  fr: "Connexions enregistrées"
+"AWS · %{profile}":
+  fr: "AWS · %{profile}"
+"%{place} · temporary relay pod":
+  fr: "%{place} · pod relais temporaire"
+"current context":
+  fr: "contexte courant"
+"current: %{name}":
+  fr: "courant : %{name}"
+# what a connection's server is, in the list and in the title bar's details
+"Cluster":
+  fr: "Cluster"
+"%{server} · cluster of 1 primary":
+  fr: "%{server} · cluster à 1 primaire"
+"%{server} · cluster of %{n} primaries":
+  fr: "%{server} · cluster à %{n} primaires"

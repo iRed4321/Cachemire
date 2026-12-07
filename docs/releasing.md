@@ -238,7 +238,7 @@ If Renovate's pull request fails its checks (an update breaks the build or a tes
 - after a stable release, `next` is part of `main`'s history: it's **fast-forwarded** to it, or, if you committed on `next` since, merged with it without any conflict;
 - after a fix, `main` is **merged** into `next` (a `Merge main into next` commit). `next` isn't rebased: its commits are already released as betas, and rewriting them would take its beta tags off the branch;
 - a conflict in **`CHANGELOG.md`** (both sides wrote under `## Unreleased`) is resolved by itself: `next`'s `## Unreleased`, with the lines `main` added to it, then every released section as `main` has it, newest first;
-- a conflict in **`Cargo.lock`** too: `main`'s, completed by `cargo update --workspace` with what `next`'s manifests need on top;
+- a conflict in **`Cargo.lock`** too: `main`'s, completed by `cargo update --workspace` with what `next`'s manifests need on top, then each package `next` had locked at a higher version (a security update, say) is put back to it where the manifests allow;
 - a conflict anywhere else stops it, with the merge under way: resolve it, `git add` the files and `git commit`, then run the command again.
 
 The merge needs a clean working tree: commit or stash your changes first. `cargo ship sync` alone does the same, pushes `next`, and deletes the local `fix/*` branches whose pull request is merged.
@@ -293,7 +293,7 @@ To see what a request would release without pushing anything: `cargo xtask next-
 
 ### CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml): on every pull request, and every push to `main` and `next`. Each OS runs two jobs side by side. `Lint (…)`: formatting and `cargo deny check` on Ubuntu (the advisories, licenses and sources of the dependencies, per `deny.toml`; an advisory accepted for good is recorded there as an `ignore` entry with its reason), and Clippy. `Test (…)`: the tests (the end-to-end ones against a Redis server in Docker, or in WSL on Windows, run beside the others) with their coverage. Then a summary. The four `Lint` and `Test` jobs are the checks `main`'s rules require: after changing them, run `cargo ship setup` again.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml): on every pull request, and every push to `main` and `next`. Each OS runs two jobs side by side. `Lint (…)`: formatting and `cargo deny check` on Ubuntu (the advisories, licenses and sources of the dependencies, per `deny.toml`; an advisory accepted for good is recorded there as an `ignore` entry with its reason), and Clippy. `Test (…)`: the tests (the end-to-end ones against a Redis server in Docker, or a native Windows build of Redis on Windows, run beside the others) with their coverage. Then a summary. The four `Lint` and `Test` jobs are the checks `main`'s rules require: after changing them, run `cargo ship setup` again.
 
 ### Dependencies
 
@@ -329,7 +329,7 @@ A pull request closed without being merged, or without the label, releases nothi
 | Remove the release request | Ubuntu | for a beta: deletes the `release/*` branch, whatever happened, so the same request can be pushed again |
 | Summary | Ubuntu | a report of what was built and how long it took, on the run's page |
 
-On Windows, the jobs build on a Dev Drive (`CARGO_HOME`, `RUSTUP_HOME` and `target`), faster for the many files of a build; tools (nextest, WiX, cargo-deb, WSL) install in background steps while other steps run.
+On Windows, the jobs build on a Dev Drive (`CARGO_HOME`, `RUSTUP_HOME` and `target`), faster for the many files of a build; tools (nextest, WiX, cargo-deb, Redis) install in background steps while other steps run. Not WSL for the end-to-end tests' Redis: it can lock a Windows runner up, past every time limit.
 
 Only one release runs at a time; try builds run beside them, one per branch at a time. The tag is created only once everything passed, so a failed run leaves no tag and no release behind.
 
@@ -390,7 +390,9 @@ The same builds the workflow runs, for trying a package before releasing it. Eac
 | `cargo xtask build-windows` | exe, MSI, portable zip | `target/windows/` | Windows, the WiX CLI (installed as a .NET tool if missing, needs the .NET SDK) |
 | `cargo xtask build-linux` | .deb and AppImage, from one build | `target/debian/`, `target/appimage/` | Linux, `cargo-deb` (installed if missing) |
 | `cargo xtask build-deb` | .deb only | `target/debian/` | Linux, `cargo-deb` |
-| `cargo xtask build-appimage` | AppImage only | `target/appimage/` | Linux; `appimagetool` (a pinned release, its SHA-256 checked) is downloaded into `target/tools/` if missing |
+| `cargo xtask build-appimage` | AppImage only | `target/appimage/` | Linux; `appimagetool` (a pinned release, its SHA-256 checked) is downloaded into `target/tools/` if missing; every library the app opens installed (the AppImage carries them) |
+
+The AppImage carries the build machine's glibc, its loader and every library the app links or opens at run time (found with `ldd`, `ldconfig` and the sonames written in the binary); its `AppRun` starts the app through that loader, so it runs on distributions with an older glibc than the build's. Build it on an old, plain distribution (the workflow's Ubuntu 24.04): one built on a distribution with CPU-tuned packages (x86-64-v3, as on GitHub's Ubuntu 26.04 runners) may only run on such CPUs.
 
 **What gets built**, by default: the latest release tag, checked out for the build, then HEAD is put back. If HEAD is on a release tag, that one. The working tree must be clean.
 
@@ -425,7 +427,12 @@ The real MSI around a stand-in app that builds in seconds, to try installing, up
 $ cargo xtask build-installer-test --version 1.2.0
 ```
 
-It lands in `target/installer-test/`. Build two versions (say `1.2.0` then `1.3.0-beta.2`) to try an update. On GitHub: **Actions** → **Installer test** → **Run workflow** with a version, then download the artifact.
+It lands in `target/installer-test/`. Build two versions (say `1.2.0` then `1.3.0-beta.2`) to try an update. Worth checking after a change of `resources/cachemire.wxs`:
+
+- a first install asks for the Start menu entry and the desktop shortcut on its first page; an update asks nothing and keeps those choices (an unticked Start menu stays without the entry);
+- `cachemire` in Win+R starts it; Settings → Apps → Default apps lists Cachemire; Apps & features shows its links and "Open file location";
+- an update from inside the app shows only a progress bar, then reopens the app;
+- uninstalling removes the shortcuts, and through Modify, the data too when ticked. On GitHub: **Actions** → **Installer test** → **Run workflow** with a version, then download the artifact.
 
 ## Troubleshooting
 

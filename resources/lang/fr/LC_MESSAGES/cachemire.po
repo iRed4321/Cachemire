@@ -12,77 +12,78 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: crates/cachemire/ui/main.slint:295 crates/cachemire/ui/main.slint:295
+#: crates/cachemire/ui/main.slint:319 crates/cachemire/ui/main.slint:319
 msgid "Show sidebar"
 msgstr "Afficher le panneau latéral"
 
-#: crates/cachemire/ui/main.slint:314
+#: crates/cachemire/ui/main.slint:338
 msgid "Couldn't use the AWS account"
 msgstr "Impossible d'utiliser le compte AWS"
 
-#: crates/cachemire/ui/main.slint:315
+#: crates/cachemire/ui/main.slint:339
 msgid "Select a key to open it"
 msgstr "Sélectionnez une clé pour l'ouvrir"
 
-#: crates/cachemire/ui/main.slint:316
+#: crates/cachemire/ui/main.slint:340
 msgid "Couldn't connect"
 msgstr "Connexion impossible"
 
-#: crates/cachemire/ui/main.slint:317
+#: crates/cachemire/ui/main.slint:341
 msgid "Pick a connection to get started"
 msgstr "Choisissez une connexion pour commencer"
 
-#: crates/cachemire/ui/main.slint:325
+#: crates/cachemire/ui/main.slint:349
 msgid "Browse the keyspace on the left and click a key."
 msgstr "Parcourez l'espace de clés à gauche et cliquez sur une clé."
 
-#: crates/cachemire/ui/main.slint:326
-msgid ""
-"Hover the connection status in the top bar to see why, or pick another "
-"connection."
+#: crates/cachemire/ui/main.slint:350
+msgid "The top bar says why: reconnect from there, or pick another connection."
 msgstr ""
-"Survolez l'indicateur d'état dans la barre du haut pour en connaître la "
-"raison, ou choisissez une autre connexion."
+"La barre du haut indique pourquoi : reconnectez-vous depuis celle-ci, ou "
+"choisissez une autre connexion."
 
-#: crates/cachemire/ui/main.slint:327
+#: crates/cachemire/ui/main.slint:351
 msgid "Use the connection selector in the top bar."
 msgstr "Utilisez le sélecteur de connexion dans la barre du haut."
 
-#: crates/cachemire/ui/main.slint:372
+#: crates/cachemire/ui/main.slint:397
 msgid "Write a Redisql query above (FROM/JOIN/WHERE/SELECT/LIMIT), then Run."
 msgstr ""
 "Écrivez une requête Redisql ci-dessus (FROM/JOIN/WHERE/SELECT/LIMIT), puis "
 "Exécuter."
 
-#: crates/cachemire/ui/components/cloud-picker.slint:123
+#: crates/cachemire/ui/components/cloud-picker.slint:86
 msgid "Filter profiles..."
 msgstr "Filtrer les profils..."
 
-#: crates/cachemire/ui/components/cloud-picker.slint:163
+#: crates/cachemire/ui/components/cloud-picker.slint:126
 msgid "Reload the profiles from the AWS config"
 msgstr "Recharger les profils de la configuration AWS"
 
-#: crates/cachemire/ui/components/cloud-picker.slint:251
+#: crates/cachemire/ui/components/cloud-picker.slint:221
+#: crates/cachemire/ui/components/cloud-picker.slint:221
 msgid "Unpin"
 msgstr "Désépingler"
 
-#: crates/cachemire/ui/components/cloud-picker.slint:262
+#: crates/cachemire/ui/components/cloud-picker.slint:232
 msgid "No profile matches"
 msgstr "Aucun profil ne correspond"
 
-#: crates/cachemire/ui/components/cloud-picker.slint:363
+#: crates/cachemire/ui/components/cloud-picker.slint:331
+#: crates/cachemire/ui/components/cloud-picker.slint:331
 msgid "Pin to the top"
 msgstr "Épingler en haut"
 
-#: crates/cachemire/ui/components/cloud-picker.slint:375
+#: crates/cachemire/ui/components/cloud-picker.slint:343
 msgid "Account settings"
 msgstr "Paramètres du compte"
 
-#: crates/cachemire/ui/components/cloud-picker.slint:412
+#: crates/cachemire/ui/components/cloud-picker.slint:376
+#: crates/cachemire/ui/components/cloud-picker.slint:376
 msgid "Sign out of AWS"
 msgstr "Se déconnecter d'AWS"
 
-#: crates/cachemire/ui/components/cloud-picker.slint:424
+#: crates/cachemire/ui/components/cloud-picker.slint:399
 msgid "Click a profile's star to pin it at the top"
 msgstr "Cliquez l'étoile d'un profil pour l'épingler"
 
@@ -125,97 +126,180 @@ msgstr ""
 "Aucun profil de connexion pour l'instant : créez-en un dans les Paramètres."
 
 #: crates/cachemire/ui/components/cloud-settings.slint:134
+#: crates/cachemire/ui/components/cloud-settings.slint:134
 msgid "SSH tunnel"
 msgstr "Tunnel SSH"
 
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
-#: crates/cachemire/ui/components/cloud-settings.slint:180
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:181
 msgid "Cancel"
 msgstr "Annuler"
 
-#: crates/cachemire/ui/components/cloud-settings.slint:181
-#: crates/cachemire/ui/components/cloud-settings.slint:181
-#: crates/cachemire/ui/components/cloud-settings.slint:181
-#: crates/cachemire/ui/components/cloud-settings.slint:181
-#: crates/cachemire/ui/components/cloud-settings.slint:181
-#: crates/cachemire/ui/components/cloud-settings.slint:181
-#: crates/cachemire/ui/components/cloud-settings.slint:181
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
+#: crates/cachemire/ui/components/cloud-settings.slint:182
 msgid "Save"
 msgstr "Enregistrer"
 
-#: crates/cachemire/ui/components/connection-picker.slint:125
-#: crates/cachemire/ui/components/connection-picker.slint:125
-msgid "Edit connection"
-msgstr "Modifier la connexion"
+#: crates/cachemire/ui/components/cluster-browser.slint:49
+msgid "Find Redis in {}"
+msgstr "Trouver Redis dans {}"
 
-#: crates/cachemire/ui/components/connection-picker.slint:193
-msgid "New connection..."
-msgstr "Nouvelle connexion..."
+#: crates/cachemire/ui/components/cluster-browser.slint:63
+msgid ""
+"These Services look like Redis or Valkey servers, by their port, their name "
+"or the image of their pods. Pick one to fill in a connection."
+msgstr ""
+"Ces Services ressemblent à des serveurs Redis ou Valkey, d'après leur "
+"port, leur nom ou l'image de leurs pods. Choisissez-en un pour remplir une "
+"connexion."
 
-#: crates/cachemire/ui/components/connection-picker.slint:210
-msgid "Import / Export"
-msgstr "Importer / Exporter"
+#: crates/cachemire/ui/components/cluster-browser.slint:73
+#: crates/cachemire/ui/components/cluster-browser.slint:73
+msgid "Namespace"
+msgstr "Espace de noms"
 
-#: crates/cachemire/ui/components/connection-picker.slint:221
+#: crates/cachemire/ui/components/cluster-browser.slint:74
+msgid "every namespace"
+msgstr "tous les espaces de noms"
+
+#: crates/cachemire/ui/components/cluster-browser.slint:81
+msgid "Looking…"
+msgstr "Recherche…"
+
+#: crates/cachemire/ui/components/cluster-browser.slint:81
+msgid "Look"
+msgstr "Chercher"
+
+#: crates/cachemire/ui/components/cluster-browser.slint:96
+msgid "Looking through the cluster…"
+msgstr "Recherche dans le cluster…"
+
+#: crates/cachemire/ui/components/cluster-browser.slint:183
+msgid "Other address…"
+msgstr "Autre adresse…"
+
+#: crates/cachemire/ui/components/cluster-browser.slint:188
+#: crates/cachemire/ui/components/cluster-browser.slint:188
+#: crates/cachemire/ui/components/cluster-browser.slint:188
+#: crates/cachemire/ui/components/cluster-browser.slint:188
+msgid "Close"
+msgstr "Fermer"
+
+#: crates/cachemire/ui/components/connection-picker.slint:98
+#: crates/cachemire/ui/components/connection-picker.slint:98
+msgctxt "connection source"
+msgid "Saved"
+msgstr "Enregistrées"
+
+#: crates/cachemire/ui/components/connection-picker.slint:220
+msgid "Search a name, host or profile..."
+msgstr "Chercher un nom, un hôte ou un profil..."
+
+#: crates/cachemire/ui/components/connection-picker.slint:331
+msgid "PINNED"
+msgstr "ÉPINGLÉES"
+
+#: crates/cachemire/ui/components/connection-picker.slint:406
 msgid "No saved connections yet"
 msgstr "Aucune connexion enregistrée"
 
-#: crates/cachemire/ui/components/connection-picker.slint:262
-msgid "Cloud connections"
-msgstr "Connexions cloud"
+#: crates/cachemire/ui/components/connection-picker.slint:406
+msgid "No connection matches"
+msgstr "Aucune connexion ne correspond"
 
-#: crates/cachemire/ui/components/connection-picker.slint:507
+#: crates/cachemire/ui/components/connection-picker.slint:520
+#: crates/cachemire/ui/components/connection-picker.slint:520
+msgid "read-only"
+msgstr "lecture seule"
+
+#: crates/cachemire/ui/components/connection-picker.slint:553
+msgid "Connection settings"
+msgstr "Paramètres de la connexion"
+
+#: crates/cachemire/ui/components/connection-picker.slint:553
+#: crates/cachemire/ui/components/connection-picker.slint:553
+msgid "Edit connection"
+msgstr "Modifier la connexion"
+
+#: crates/cachemire/ui/components/connection-picker.slint:590
+#: crates/cachemire/ui/components/connection-picker.slint:590
+#: crates/cachemire/ui/components/connection-picker.slint:590
+msgid "New connection"
+msgstr "Nouvelle connexion"
+
+#: crates/cachemire/ui/components/connection-picker.slint:623
+#: crates/cachemire/ui/components/connection-picker.slint:623
+msgid "Import / Export"
+msgstr "Importer / Exporter"
+
+#: crates/cachemire/ui/components/connection-picker.slint:641
+msgid "↑↓ to move, Enter to connect"
+msgstr "↑↓ pour se déplacer, Entrée pour se connecter"
+
+#: crates/cachemire/ui/components/connection-picker.slint:773
+msgid "Show the list"
+msgstr "Afficher la liste"
+
+#: crates/cachemire/ui/components/connection-picker.slint:970
 msgid "SSH host"
 msgstr "Hôte SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:514
+#: crates/cachemire/ui/components/connection-picker.slint:977
 msgid "SSH port"
 msgstr "Port SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:524
-#: crates/cachemire/ui/components/connection-picker.slint:524
+#: crates/cachemire/ui/components/connection-picker.slint:987
+#: crates/cachemire/ui/components/connection-picker.slint:987
 msgid "SSH username"
 msgstr "Utilisateur SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:525
+#: crates/cachemire/ui/components/connection-picker.slint:988
 msgid "Active SSH profile"
 msgstr "Profil SSH actif"
 
-#: crates/cachemire/ui/components/connection-picker.slint:530
-#: crates/cachemire/ui/components/connection-picker.slint:530
-#: crates/cachemire/ui/components/connection-picker.slint:530
+#: crates/cachemire/ui/components/connection-picker.slint:993
+#: crates/cachemire/ui/components/connection-picker.slint:993
+#: crates/cachemire/ui/components/connection-picker.slint:993
 msgid "SSH password"
 msgstr "Mot de passe SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:531
-#: crates/cachemire/ui/components/connection-picker.slint:531
-#: crates/cachemire/ui/components/connection-picker.slint:531
-#: crates/cachemire/ui/components/connection-picker.slint:531
+#: crates/cachemire/ui/components/connection-picker.slint:994
+#: crates/cachemire/ui/components/connection-picker.slint:994
+#: crates/cachemire/ui/components/connection-picker.slint:994
+#: crates/cachemire/ui/components/connection-picker.slint:994
 msgid "Leave blank to keep current"
 msgstr "Laisser vide pour conserver l'actuel"
 
-#: crates/cachemire/ui/components/connection-picker.slint:540
+#: crates/cachemire/ui/components/connection-picker.slint:1003
 msgid "Private key file (optional)"
 msgstr "Fichier de clé privée (facultatif)"
 
-#: crates/cachemire/ui/components/connection-picker.slint:556
+#: crates/cachemire/ui/components/connection-picker.slint:1019
+#: crates/cachemire/ui/components/connection-picker.slint:1019
 msgid "Browse…"
 msgstr "Parcourir…"
 
-#: crates/cachemire/ui/components/connection-picker.slint:569
+#: crates/cachemire/ui/components/connection-picker.slint:1041
 msgid "Key passphrase (if the key has one)"
 msgstr "Phrase secrète de la clé (si elle en a une)"
 
-#: crates/cachemire/ui/components/connection-picker.slint:575
+#: crates/cachemire/ui/components/connection-picker.slint:1047
 msgid ""
 "Log in with a password, a private key, or both (the key is tried first). "
 "Leave the username empty to log in with the active SSH profile from Settings."
@@ -224,161 +308,234 @@ msgstr ""
 "essayée en premier). Laissez l'utilisateur vide pour utiliser le profil SSH "
 "actif des Paramètres."
 
-#: crates/cachemire/ui/components/connection-picker.slint:659
-msgid "New connection"
-msgstr "Nouvelle connexion"
-
-#: crates/cachemire/ui/components/connection-picker.slint:668
-#: crates/cachemire/ui/components/connection-picker.slint:668
-#: crates/cachemire/ui/components/connection-picker.slint:668
+#: crates/cachemire/ui/components/connection-picker.slint:1157
+#: crates/cachemire/ui/components/connection-picker.slint:1157
+#: crates/cachemire/ui/components/connection-picker.slint:1157
 msgid "Name"
 msgstr "Nom"
 
-#: crates/cachemire/ui/components/connection-picker.slint:671
+#: crates/cachemire/ui/components/connection-picker.slint:1160
 msgid "Connection URL"
 msgstr "URL de connexion"
 
-#: crates/cachemire/ui/components/connection-picker.slint:678
+#: crates/cachemire/ui/components/connection-picker.slint:1167
 msgid "Username (optional)"
 msgstr "Nom d'utilisateur (facultatif)"
 
-#: crates/cachemire/ui/components/connection-picker.slint:681
-#: crates/cachemire/ui/components/connection-picker.slint:681
+#: crates/cachemire/ui/components/connection-picker.slint:1170
+#: crates/cachemire/ui/components/connection-picker.slint:1170
 msgid "Password"
 msgstr "Mot de passe"
 
-#: crates/cachemire/ui/components/connection-picker.slint:690
+#: crates/cachemire/ui/components/connection-picker.slint:1179
 msgid "Enable SSH Tunnel"
 msgstr "Activer le tunnel SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:709
+#: crates/cachemire/ui/components/connection-picker.slint:1201
+msgid "Inside a Kubernetes cluster"
+msgstr "Dans un cluster Kubernetes"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1216
+msgid "EKS cluster, signed in with an AWS profile"
+msgstr "Cluster EKS, connecté avec un profil AWS"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1225
+msgid "Context"
+msgstr "Contexte"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1235
+msgid "AWS profile"
+msgstr "Profil AWS"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1243
+msgid "EKS cluster"
+msgstr "Cluster EKS"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1255
+msgid "the context's namespace"
+msgstr "l'espace de noms du contexte"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1263
+msgid "Find Redis…"
+msgstr "Trouver Redis…"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1270
+msgid "Start a temporary relay pod"
+msgstr "Démarrer un pod relais temporaire"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1276
+msgid "Relay image"
+msgstr "Image du relais"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1282
+msgid "Relay pod"
+msgstr "Pod relais"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1283
+#: crates/cachemire/ui/components/connection-picker.slint:1283
+msgid "none"
+msgstr "aucun"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1290
+msgid "Password from the Secret"
+msgstr "Mot de passe du Secret"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1296
+msgid "Its key"
+msgstr "Sa clé"
+
+#: crates/cachemire/ui/components/connection-picker.slint:1303
+msgid ""
+"Cachemire starts a small pod in the namespace while connected and deletes it "
+"once disconnected. Your account needs to create, delete and exec into pods "
+"there. Another image needs sh with socat, nc or bash."
+msgstr ""
+"Cachemire démarre un petit pod dans l'espace de noms pendant la connexion "
+"et le supprime une fois déconnecté. Votre compte doit pouvoir y créer et "
+"supprimer des pods, et y exécuter des commandes. Une autre image doit avoir "
+"sh avec socat, nc ou bash."
+
+#: crates/cachemire/ui/components/connection-picker.slint:1304
+msgid ""
+"For a Service with no pods behind it, or a server outside the cluster: a pod "
+"with socat, nc or bash connects for Cachemire."
+msgstr ""
+"Pour un Service sans pod derrière lui, ou un serveur hors du cluster : un "
+"pod disposant de socat, nc ou bash se connecte pour Cachemire."
+
+#: crates/cachemire/ui/components/connection-picker.slint:1313
 msgid "Add a connection profile"
 msgstr "Ajouter un profil de connexion"
 
-#: crates/cachemire/ui/components/connection-picker.slint:734
-#: crates/cachemire/ui/components/connection-picker.slint:734
-#: crates/cachemire/ui/components/connection-picker.slint:734
+#: crates/cachemire/ui/components/connection-picker.slint:1338
+#: crates/cachemire/ui/components/connection-picker.slint:1338
+#: crates/cachemire/ui/components/connection-picker.slint:1338
 msgid "Read-only"
 msgstr "Lecture seule"
 
-#: crates/cachemire/ui/components/connection-picker.slint:741
+#: crates/cachemire/ui/components/connection-picker.slint:1345
 msgid "Its profile is read-only."
 msgstr "Son profil est en lecture seule."
 
-#: crates/cachemire/ui/components/connection-picker.slint:741
+#: crates/cachemire/ui/components/connection-picker.slint:1345
 msgid "No key or value can be changed through this connection."
 msgstr "Aucune clé ni valeur ne peut être modifiée via cette connexion."
 
-#: crates/cachemire/ui/components/connection-picker.slint:772
-#: crates/cachemire/ui/components/connection-picker.slint:772
-#: crates/cachemire/ui/components/connection-picker.slint:772
-#: crates/cachemire/ui/components/connection-picker.slint:772
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
 msgid "Click again to delete"
 msgstr "Cliquez à nouveau pour supprimer"
 
-#: crates/cachemire/ui/components/connection-picker.slint:772
-#: crates/cachemire/ui/components/connection-picker.slint:772
-#: crates/cachemire/ui/components/connection-picker.slint:772
-#: crates/cachemire/ui/components/connection-picker.slint:772
-#: crates/cachemire/ui/components/connection-picker.slint:772
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
+#: crates/cachemire/ui/components/connection-picker.slint:1378
 msgid "Delete"
 msgstr "Supprimer"
 
-#: crates/cachemire/ui/components/connection-picker.slint:785
+#: crates/cachemire/ui/components/connection-picker.slint:1391
 msgid "Testing…"
 msgstr "Test en cours…"
 
-#: crates/cachemire/ui/components/connection-picker.slint:785
+#: crates/cachemire/ui/components/connection-picker.slint:1391
 msgid "Test connection"
 msgstr "Tester la connexion"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:160
+#: crates/cachemire/ui/components/connection-transfer.slint:170
 msgid "Import / Export connections"
 msgstr "Importer / Exporter des connexions"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:168
+#: crates/cachemire/ui/components/connection-transfer.slint:178
 msgid "Import"
 msgstr "Importer"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:168
-#: crates/cachemire/ui/components/connection-transfer.slint:168
+#: crates/cachemire/ui/components/connection-transfer.slint:178
+#: crates/cachemire/ui/components/connection-transfer.slint:178
 msgid "Export"
 msgstr "Exporter"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:190
+#: crates/cachemire/ui/components/connection-transfer.slint:200
 msgid "Choose a file…"
 msgstr "Choisir un fichier…"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:192
+#: crates/cachemire/ui/components/connection-transfer.slint:202
 msgid "A file exported by Cachemire"
 msgstr "Un fichier exporté par Cachemire"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:214
+#: crates/cachemire/ui/components/connection-transfer.slint:224
 msgid "Include the passwords"
 msgstr "Inclure les mots de passe"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:219
+#: crates/cachemire/ui/components/connection-transfer.slint:229
 msgid "The passwords are written in clear text in the file."
 msgstr "Les mots de passe sont écrits en clair dans le fichier."
 
-#: crates/cachemire/ui/components/connection-transfer.slint:240
-#: crates/cachemire/ui/components/connection-transfer.slint:240
-#: crates/cachemire/ui/components/connection-transfer.slint:240
+#: crates/cachemire/ui/components/connection-transfer.slint:251
+#: crates/cachemire/ui/components/connection-transfer.slint:251
+#: crates/cachemire/ui/components/connection-transfer.slint:251
 msgid "Select all"
 msgstr "Tout sélectionner"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:241
+#: crates/cachemire/ui/components/connection-transfer.slint:252
 msgid "Unselect all"
 msgstr "Tout désélectionner"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:243
-#: crates/cachemire/ui/components/connection-transfer.slint:243
-msgid "Close"
-msgstr "Fermer"
-
-#: crates/cachemire/ui/components/connection-transfer.slint:245
+#: crates/cachemire/ui/components/connection-transfer.slint:256
 msgid "Import ({})"
 msgstr "Importer ({})"
 
-#: crates/cachemire/ui/components/connection-transfer.slint:250
+#: crates/cachemire/ui/components/connection-transfer.slint:261
 msgid "Export ({})"
 msgstr "Exporter ({})"
 
-#: crates/cachemire/ui/components/content-header.slint:402
-#: crates/cachemire/ui/components/content-header.slint:402
-#: crates/cachemire/ui/components/content-header.slint:402
-#: crates/cachemire/ui/components/content-header.slint:402
-#: crates/cachemire/ui/components/content-header.slint:402
-#: crates/cachemire/ui/components/content-header.slint:402
+#: crates/cachemire/ui/components/content-header.slint:182
+msgid "Close tab"
+msgstr "Fermer l'onglet"
+
+#: crates/cachemire/ui/components/content-header.slint:432
+#: crates/cachemire/ui/components/content-header.slint:432
+#: crates/cachemire/ui/components/content-header.slint:432
+#: crates/cachemire/ui/components/content-header.slint:432
+#: crates/cachemire/ui/components/content-header.slint:432
+#: crates/cachemire/ui/components/content-header.slint:432
 msgid "Copy"
 msgstr "Copier"
 
-#: crates/cachemire/ui/components/content-header.slint:430
+#: crates/cachemire/ui/components/content-header.slint:433
+msgid "Open row in fields view"
+msgstr "Ouvrir la ligne dans la vue Champs"
+
+#: crates/cachemire/ui/components/content-header.slint:461
 msgid "Close other tabs"
 msgstr "Fermer les autres onglets"
 
-#: crates/cachemire/ui/components/content-header.slint:431
+#: crates/cachemire/ui/components/content-header.slint:462
 msgid "Close all tabs"
 msgstr "Fermer tous les onglets"
 
-#: crates/cachemire/ui/components/content-header.slint:470
-#: crates/cachemire/ui/components/content-header.slint:470
+#: crates/cachemire/ui/components/content-header.slint:501
+#: crates/cachemire/ui/components/content-header.slint:501
+#: crates/cachemire/ui/components/content-header.slint:501
 msgid "Export…"
 msgstr "Exporter…"
 
-#: crates/cachemire/ui/components/content-header.slint:471
+#: crates/cachemire/ui/components/content-header.slint:502
 msgid "Select for export"
 msgstr "Sélectionner pour l'export"
 
-#: crates/cachemire/ui/components/content-header.slint:472
+#: crates/cachemire/ui/components/content-header.slint:503
 msgid "Export {} selected…"
 msgstr "Exporter {} sélectionné(s)…"
 
-#: crates/cachemire/ui/components/content-header.slint:473
+#: crates/cachemire/ui/components/content-header.slint:504
 msgid "Add key…"
 msgstr "Ajouter une clé…"
 
-#: crates/cachemire/ui/components/content-header.slint:474
+#: crates/cachemire/ui/components/content-header.slint:505
 msgid "Rename…"
 msgstr "Renommer…"
 
@@ -404,7 +561,7 @@ msgstr "Supprimer 1 clé sous {} ?"
 msgid "Delete {} keys under {}?"
 msgstr "Supprimer {} clés sous {} ?"
 
-#: crates/cachemire/ui/components/folder-delete-dialog.slint:102
+#: crates/cachemire/ui/components/folder-delete-dialog.slint:103
 msgid "Deleting..."
 msgstr "Suppression..."
 
@@ -424,142 +581,170 @@ msgstr ""
 msgid "Trust and connect"
 msgstr "Approuver et se connecter"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:71
-#: crates/cachemire/ui/components/key-detail-row.slint:71
-#: crates/cachemire/ui/components/key-detail-row.slint:71
+#: crates/cachemire/ui/components/key-detail-row.slint:59
+#: crates/cachemire/ui/components/key-detail-row.slint:59
+#: crates/cachemire/ui/components/key-detail-row.slint:59
+#: crates/cachemire/ui/components/key-detail-row.slint:59
 msgid "Click to copy"
 msgstr "Cliquer pour copier"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:93
+#: crates/cachemire/ui/components/key-detail-row.slint:105
 msgid "Find in value..."
 msgstr "Rechercher dans la valeur..."
 
-#: crates/cachemire/ui/components/key-detail-row.slint:109
+#: crates/cachemire/ui/components/key-detail-row.slint:121
 msgid "Previous match"
 msgstr "Résultat précédent"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:115
+#: crates/cachemire/ui/components/key-detail-row.slint:127
 msgid "Next match"
 msgstr "Résultat suivant"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:122
+#: crates/cachemire/ui/components/key-detail-row.slint:134
 msgid "Binary data: read-only"
 msgstr "Données binaires : lecture seule"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:129
+#: crates/cachemire/ui/components/key-detail-row.slint:141
+#: crates/cachemire/ui/components/key-detail-row.slint:141
 msgid "Edit"
 msgstr "Modifier"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:136
+#: crates/cachemire/ui/components/key-detail-row.slint:148
 msgid "Copy a link to this field"
 msgstr "Copier un lien vers ce champ"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:145
+#: crates/cachemire/ui/components/key-detail-row.slint:157
 msgid "More actions"
 msgstr "Plus d'actions"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:642
+#: crates/cachemire/ui/components/key-detail-row.slint:659
 msgid "Value too long ({})"
 msgstr "Valeur trop longue ({})"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:652
-#: crates/cachemire/ui/components/key-detail-row.slint:652
-#: crates/cachemire/ui/components/key-detail-row.slint:652
+#: crates/cachemire/ui/components/key-detail-row.slint:669
+#: crates/cachemire/ui/components/key-detail-row.slint:669
+#: crates/cachemire/ui/components/key-detail-row.slint:669
 msgid "Open in a text editor"
 msgstr "Ouvrir dans un éditeur de texte"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:658
-#: crates/cachemire/ui/components/key-detail-row.slint:658
-#: crates/cachemire/ui/components/key-detail-row.slint:658
+#: crates/cachemire/ui/components/key-detail-row.slint:675
+#: crates/cachemire/ui/components/key-detail-row.slint:675
+#: crates/cachemire/ui/components/key-detail-row.slint:675
 msgid "Download"
 msgstr "Télécharger"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:679
+#: crates/cachemire/ui/components/key-detail-row.slint:693
+#: crates/cachemire/ui/components/key-detail-row.slint:693
 msgid "Try to load"
 msgstr "Essayer de charger"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:732
+#: crates/cachemire/ui/components/key-detail-row.slint:756
 msgid "Formatting..."
 msgstr "Mise en forme..."
 
 #. Redisql query's row number, say)
-#: crates/cachemire/ui/components/key-detail-table.slint:261
-#: crates/cachemire/ui/components/key-detail-table.slint:261
-#: crates/cachemire/ui/components/key-detail-table.slint:261
-#: crates/cachemire/ui/components/key-detail-table.slint:261
+#: crates/cachemire/ui/components/key-detail-table.slint:268
+#: crates/cachemire/ui/components/key-detail-table.slint:268
+#: crates/cachemire/ui/components/key-detail-table.slint:268
+#: crates/cachemire/ui/components/key-detail-table.slint:268
 msgid "Field"
 msgstr "Champ"
 
-#: crates/cachemire/ui/components/key-detail-values.slint:305
-#: crates/cachemire/ui/components/key-detail-values.slint:305
-#: crates/cachemire/ui/components/key-detail-values.slint:305
-#: crates/cachemire/ui/components/key-detail-values.slint:305
+#: crates/cachemire/ui/components/key-detail-table.slint:656
+msgid "Clear selection"
+msgstr "Effacer la sélection"
+
+#: crates/cachemire/ui/components/key-detail-table.slint:694
+msgid "Sort by {}"
+msgstr "Trier par {}"
+
+#: crates/cachemire/ui/components/key-detail-values.slint:298
+msgid "Sort"
+msgstr "Trier"
+
+#: crates/cachemire/ui/components/key-detail-values.slint:317
+#: crates/cachemire/ui/components/key-detail-values.slint:317
+#: crates/cachemire/ui/components/key-detail-values.slint:317
+#: crates/cachemire/ui/components/key-detail-values.slint:317
+#: crates/cachemire/ui/components/key-detail-values.slint:317
 msgid "Value"
 msgstr "Valeur"
 
 #: crates/cachemire/ui/components/key-detail-widgets.slint:42
+#: crates/cachemire/ui/components/key-detail-widgets.slint:42
 msgid "Back to the top"
 msgstr "Revenir en haut"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:69
-#: crates/cachemire/ui/components/key-detail-widgets.slint:69
+#: crates/cachemire/ui/components/key-detail-widgets.slint:76
+#: crates/cachemire/ui/components/key-detail-widgets.slint:76
 msgid "Fields"
 msgstr "Champs"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:74
+#: crates/cachemire/ui/components/key-detail-widgets.slint:81
 msgid "All"
 msgstr "Tout"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:654
+#: crates/cachemire/ui/components/key-detail-widgets.slint:236
+#: crates/cachemire/ui/components/key-detail-widgets.slint:236
+#: crates/cachemire/ui/components/key-detail-widgets.slint:236
+msgid "Clear"
+msgstr "Effacer"
+
+#: crates/cachemire/ui/components/key-detail-widgets.slint:342
+#: crates/cachemire/ui/components/key-detail-widgets.slint:342
+msgid "Remove"
+msgstr "Retirer"
+
+#: crates/cachemire/ui/components/key-detail-widgets.slint:707
 msgid "Match case"
 msgstr "Respecter la casse"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
 msgid "JSON"
 msgstr "JSON"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
 msgid "JSON (escaped)"
 msgstr "JSON (échappé)"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
 msgid "YAML"
 msgstr "YAML"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
 msgid "XML"
 msgstr "XML"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
-#: crates/cachemire/ui/components/key-detail-widgets.slint:703
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
 msgid "Raw text"
 msgstr "Texte brut"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:710
-#: crates/cachemire/ui/components/key-detail-widgets.slint:710
+#: crates/cachemire/ui/components/key-detail-widgets.slint:774
+#: crates/cachemire/ui/components/key-detail-widgets.slint:774
 msgid "Show as"
 msgstr "Afficher en"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:879
+#: crates/cachemire/ui/components/key-detail-widgets.slint:950
 msgid "Export the {} selected rows as"
 msgstr "Exporter les {} lignes cochées en"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:879
+#: crates/cachemire/ui/components/key-detail-widgets.slint:950
 msgid "Export every field as"
 msgstr "Exporter tous les champs en"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:920
+#: crates/cachemire/ui/components/key-detail-widgets.slint:991
 msgid "Export the table as CSV"
 msgstr "Exporter le tableau en CSV"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:983
+#: crates/cachemire/ui/components/key-detail-widgets.slint:1054
 msgid "Filter"
 msgstr "Filtre"
 
@@ -567,44 +752,44 @@ msgstr "Filtre"
 msgid "Table"
 msgstr "Tableau"
 
-#: crates/cachemire/ui/components/key-detail.slint:203
+#: crates/cachemire/ui/components/key-detail.slint:204
 msgid "Show active tab's key"
 msgstr "Afficher la clé de l'onglet actif"
 
-#: crates/cachemire/ui/components/key-detail.slint:246
+#: crates/cachemire/ui/components/key-detail.slint:247
 msgid "Select a key"
 msgstr "Sélectionnez une clé"
 
-#: crates/cachemire/ui/components/key-detail.slint:277
+#: crates/cachemire/ui/components/key-detail.slint:278
 msgid "Refresh value"
 msgstr "Actualiser la valeur"
 
-#: crates/cachemire/ui/components/key-detail.slint:283
+#: crates/cachemire/ui/components/key-detail.slint:284
 msgid "Copy a link to this key"
 msgstr "Copier un lien vers cette clé"
 
-#: crates/cachemire/ui/components/key-detail.slint:297
+#: crates/cachemire/ui/components/key-detail.slint:298
 msgid "Search fields and values, or filter with $.path"
 msgstr "Chercher dans les champs et les valeurs, ou filtrer avec $.chemin"
 
-#: crates/cachemire/ui/components/key-detail.slint:345
+#: crates/cachemire/ui/components/key-detail.slint:346
 msgid "to refine"
 msgstr "pour affiner"
 
-#: crates/cachemire/ui/components/key-detail.slint:384
+#: crates/cachemire/ui/components/key-detail.slint:385
 msgid "Add a field"
 msgstr "Ajouter un champ"
 
-#: crates/cachemire/ui/components/key-detail.slint:390
-#: crates/cachemire/ui/components/key-detail.slint:390
+#: crates/cachemire/ui/components/key-detail.slint:391
+#: crates/cachemire/ui/components/key-detail.slint:391
 msgid "{} selected"
 msgstr "{} sélectionné(s)"
 
-#: crates/cachemire/ui/components/key-detail.slint:449
+#: crates/cachemire/ui/components/key-detail.slint:457
 msgid "No field matches this filter"
 msgstr "Aucun champ ne correspond à ce filtre"
 
-#: crates/cachemire/ui/components/key-detail.slint:449
+#: crates/cachemire/ui/components/key-detail.slint:457
 msgid "Nothing to show as a table: no rows, or the rows share no top-level keys"
 msgstr ""
 "Rien à afficher en tableau : aucune ligne, ou les lignes n'ont aucune clé "
@@ -642,101 +827,106 @@ msgstr ""
 msgid "Every key in the folder is renamed, its subfolders' too."
 msgstr "Chaque clé du dossier est renommée, celles de ses sous-dossiers aussi."
 
-#: crates/cachemire/ui/components/key-name-dialog.slint:118
-#: crates/cachemire/ui/components/key-name-dialog.slint:118
-#: crates/cachemire/ui/components/key-name-dialog.slint:118
+#: crates/cachemire/ui/components/key-name-dialog.slint:119
+#: crates/cachemire/ui/components/key-name-dialog.slint:119
+#: crates/cachemire/ui/components/key-name-dialog.slint:119
 msgid "Saving..."
 msgstr "Enregistrement..."
 
-#: crates/cachemire/ui/components/key-name-dialog.slint:119
+#: crates/cachemire/ui/components/key-name-dialog.slint:120
 msgid "Create"
 msgstr "Créer"
 
-#: crates/cachemire/ui/components/key-name-dialog.slint:119
+#: crates/cachemire/ui/components/key-name-dialog.slint:120
 msgid "Rename"
 msgstr "Renommer"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:205
-msgid "Clear"
-msgstr "Effacer"
-
-#: crates/cachemire/ui/components/keyspace-panel.slint:216
+#: crates/cachemire/ui/components/keyspace-panel.slint:253
+#: crates/cachemire/ui/components/keyspace-panel.slint:253
 msgid "Group by folder"
 msgstr "Grouper par dossier"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:505
+#: crates/cachemire/ui/components/keyspace-panel.slint:637
 msgid "Keyspace"
 msgstr "Espace de clés"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:510
+#: crates/cachemire/ui/components/keyspace-panel.slint:642
+#: crates/cachemire/ui/components/keyspace-panel.slint:642
 msgid "Query"
 msgstr "Requête"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:547
+#: crates/cachemire/ui/components/keyspace-panel.slint:679
+#: crates/cachemire/ui/components/keyspace-panel.slint:679
 msgid "Search everything: keys, fields and values (Ctrl+F)"
 msgstr "Tout rechercher : clés, champs et valeurs (Ctrl+F)"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:565
+#: crates/cachemire/ui/components/keyspace-panel.slint:704
 msgid "Hide sidebar"
 msgstr "Masquer le panneau latéral"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:605
+#: crates/cachemire/ui/components/keyspace-panel.slint:744
+#: crates/cachemire/ui/components/keyspace-panel.slint:744
 msgid "Search keys, e.g. user:*"
 msgstr "Rechercher, p. ex. user:*"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:658
+#: crates/cachemire/ui/components/keyspace-panel.slint:798
 msgid "Clear search"
 msgstr "Effacer la recherche"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:670
+#: crates/cachemire/ui/components/keyspace-panel.slint:810
 msgid "Export keys"
 msgstr "Exporter des clés"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:676
+#: crates/cachemire/ui/components/keyspace-panel.slint:816
 msgid "Refresh"
 msgstr "Actualiser"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:779
+#: crates/cachemire/ui/components/keyspace-panel.slint:948
 msgid "{} used"
 msgstr "{} utilisés"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:805
+#: crates/cachemire/ui/components/keyspace-panel.slint:967
+#: crates/cachemire/ui/components/keyspace-panel.slint:967
 msgid "New query"
 msgstr "Nouvelle requête"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:836
+#: crates/cachemire/ui/components/keyspace-panel.slint:1012
+#: crates/cachemire/ui/components/keyspace-panel.slint:1012
 msgid "Filter saved queries"
 msgstr "Filtrer les requêtes enregistrées"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:889
+#: crates/cachemire/ui/components/keyspace-panel.slint:1066
 msgid "Clear filter"
 msgstr "Effacer le filtre"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:931
+#: crates/cachemire/ui/components/keyspace-panel.slint:1108
 msgid "Saved queries"
 msgstr "Requêtes enregistrées"
 
-#: crates/cachemire/ui/components/keyspace-panel.slint:949
+#: crates/cachemire/ui/components/keyspace-panel.slint:1126
 msgid "Global queries"
 msgstr "Requêtes globales"
 
 #: crates/cachemire/ui/components/query-panel.slint:45
+#: crates/cachemire/ui/components/query-panel.slint:45
 msgid "Save query as..."
 msgstr "Enregistrer la requête sous..."
 
-#: crates/cachemire/ui/components/query-panel.slint:93
+#: crates/cachemire/ui/components/query-panel.slint:84
+#: crates/cachemire/ui/components/query-panel.slint:84
 msgid "Global (all connections)"
 msgstr "Globale (toutes les connexions)"
 
-#: crates/cachemire/ui/components/query-panel.slint:154
+#: crates/cachemire/ui/components/query-panel.slint:172
 msgid "Nothing run on this connection yet"
 msgstr "Rien d'exécuté sur cette connexion pour l'instant"
 
-#: crates/cachemire/ui/components/query-panel.slint:225
+#: crates/cachemire/ui/components/query-panel.slint:239
+#: crates/cachemire/ui/components/query-panel.slint:239
 msgid "Clear history"
 msgstr "Effacer l'historique"
 
-#: crates/cachemire/ui/components/query-panel.slint:345
+#: crates/cachemire/ui/components/query-panel.slint:370
 msgid ""
 "FROM KEY 'my:key' AS x\nSELECT *\nLIMIT 100\n\n(Ctrl+Enter runs the "
 "statement, Ctrl+Shift+Enter the whole script)"
@@ -744,50 +934,54 @@ msgstr ""
 "FROM KEY 'ma:cle' AS x\nSELECT *\nLIMIT 100\n\n(Ctrl+Entrée exécute "
 "l'instruction, Ctrl+Maj+Entrée tout le script)"
 
-#: crates/cachemire/ui/components/query-panel.slint:606
+#: crates/cachemire/ui/components/query-panel.slint:632
 msgid "Undo (Ctrl+Z)"
 msgstr "Annuler (Ctrl+Z)"
 
-#: crates/cachemire/ui/components/query-panel.slint:612
+#: crates/cachemire/ui/components/query-panel.slint:638
 msgid "Redo (Ctrl+Y)"
 msgstr "Rétablir (Ctrl+Y)"
 
-#: crates/cachemire/ui/components/query-panel.slint:618
+#: crates/cachemire/ui/components/query-panel.slint:644
 msgid "History"
 msgstr "Historique"
 
-#: crates/cachemire/ui/components/query-panel.slint:680
+#: crates/cachemire/ui/components/query-panel.slint:709
+#: crates/cachemire/ui/components/query-panel.slint:709
 msgid "Run all"
 msgstr "Tout exécuter"
 
-#: crates/cachemire/ui/components/query-panel.slint:723
-#: crates/cachemire/ui/components/query-panel.slint:723
+#: crates/cachemire/ui/components/query-panel.slint:738
+#: crates/cachemire/ui/components/query-panel.slint:738
+#: crates/cachemire/ui/components/query-panel.slint:738
 msgid "Run"
 msgstr "Exécuter"
 
-#: crates/cachemire/ui/components/search-panel.slint:135
+#: crates/cachemire/ui/components/search-panel.slint:156
 msgid "Search the whole instance: keys, fields and values"
 msgstr "Rechercher dans toute l'instance : clés, champs et valeurs"
 
-#: crates/cachemire/ui/components/search-panel.slint:177
+#: crates/cachemire/ui/components/search-panel.slint:198
 msgid "Type a word and press Enter to search every key of the instance."
 msgstr ""
 "Tapez un mot et appuyez sur Entrée pour chercher dans toutes les clés de "
 "l'instance."
 
-#: crates/cachemire/ui/components/search-panel.slint:195
+#: crates/cachemire/ui/components/search-panel.slint:216
 msgid "Paused: {}"
 msgstr "En pause : {}"
 
-#: crates/cachemire/ui/components/search-panel.slint:222
+#: crates/cachemire/ui/components/search-panel.slint:233
+#: crates/cachemire/ui/components/search-panel.slint:233
 msgid "Resume"
 msgstr "Reprendre"
 
-#: crates/cachemire/ui/components/search-panel.slint:222
+#: crates/cachemire/ui/components/search-panel.slint:233
+#: crates/cachemire/ui/components/search-panel.slint:233
 msgid "Pause"
 msgstr "Pause"
 
-#: crates/cachemire/ui/components/search-panel.slint:238
+#: crates/cachemire/ui/components/search-panel.slint:266
 msgid "Key"
 msgstr "Clé"
 
@@ -839,24 +1033,61 @@ msgstr ""
 msgid "Connect"
 msgstr "Se connecter"
 
-#: crates/cachemire/ui/components/settings.slint:99
+#: crates/cachemire/ui/components/settings.slint:113
 msgid "Active"
 msgstr "Actif"
 
-#: crates/cachemire/ui/components/settings.slint:187
-#: crates/cachemire/ui/components/settings.slint:187
+#: crates/cachemire/ui/components/settings.slint:224
+#: crates/cachemire/ui/components/settings.slint:224
 msgid "Light theming"
 msgstr "Teinte légère"
 
-#: crates/cachemire/ui/components/settings.slint:378
+#: crates/cachemire/ui/components/settings.slint:249
+msgid "Red"
+msgstr "Rouge"
+
+#: crates/cachemire/ui/components/settings.slint:250
+msgid "Orange"
+msgstr "Orange"
+
+#: crates/cachemire/ui/components/settings.slint:251
+msgid "Yellow"
+msgstr "Jaune"
+
+#: crates/cachemire/ui/components/settings.slint:252
+msgid "Green"
+msgstr "Vert"
+
+#: crates/cachemire/ui/components/settings.slint:253
+msgid "Cyan"
+msgstr "Cyan"
+
+#: crates/cachemire/ui/components/settings.slint:254
+msgid "Blue"
+msgstr "Bleu"
+
+#: crates/cachemire/ui/components/settings.slint:255
+msgid "Purple"
+msgstr "Violet"
+
+#: crates/cachemire/ui/components/settings.slint:256
+msgid "Pink"
+msgstr "Rose"
+
+#: crates/cachemire/ui/components/settings.slint:458
 msgid "Press the new keys..."
 msgstr "Appuyez sur les nouvelles touches..."
 
-#: crates/cachemire/ui/components/settings.slint:446
+#: crates/cachemire/ui/components/settings.slint:483
+msgid "Reset to default"
+msgstr "Rétablir la valeur par défaut"
+
+#: crates/cachemire/ui/components/settings.slint:535
+#: crates/cachemire/ui/components/settings.slint:535
 msgid "Search settings"
 msgstr "Chercher un paramètre"
 
-#: crates/cachemire/ui/components/settings.slint:531
+#: crates/cachemire/ui/components/settings.slint:622
 msgid ""
 "The zoom the app starts at, and Ctrl+0 returns to. Ctrl with + or -, or the "
 "mouse wheel, still zooms for the session."
@@ -864,7 +1095,7 @@ msgstr ""
 "Le zoom auquel l'application démarre et que Ctrl+0 rétablit. Ctrl avec + "
 "ou -, ou la molette de la souris, zoome toujours pour la session."
 
-#: crates/cachemire/ui/components/settings.slint:532
+#: crates/cachemire/ui/components/settings.slint:623
 msgid ""
 "Each theme is four colors: background, text, accent and highlight. Every "
 "other color of the app is worked out from them, except those of the "
@@ -874,7 +1105,7 @@ msgstr ""
 "Toutes les autres couleurs de l'application en sont déduites, sauf celles "
 "des profils de connexion."
 
-#: crates/cachemire/ui/components/settings.slint:533
+#: crates/cachemire/ui/components/settings.slint:624
 msgid ""
 "The fonts installed on this computer; values and queries take monospaced "
 "ones only. A character a font lacks is drawn in another one."
@@ -883,7 +1114,7 @@ msgstr ""
 "prennent que des polices à chasse fixe. Un caractère absent d'une police "
 "est dessiné dans une autre."
 
-#: crates/cachemire/ui/components/settings.slint:534
+#: crates/cachemire/ui/components/settings.slint:625
 msgid ""
 "The colors of JSON, YAML, XML and Redisql text. One that would be hard to "
 "read on the theme's background is brought closer to its text color."
@@ -891,7 +1122,7 @@ msgstr ""
 "Les couleurs du texte JSON, YAML, XML et Redisql. Une couleur difficile à "
 "lire sur le fond du thème est rapprochée de la couleur de son texte."
 
-#: crates/cachemire/ui/components/settings.slint:535
+#: crates/cachemire/ui/components/settings.slint:626
 msgid ""
 "How many entries of each key (hash fields, list items, set members...) the "
 "global search reads. Fewer is faster, but a match deeper inside a big key is "
@@ -901,7 +1132,7 @@ msgstr ""
 "membres d'un set...) la recherche globale lit. Moins, c'est plus rapide, "
 "mais une correspondance plus profonde dans une grosse clé est manquée."
 
-#: crates/cachemire/ui/components/settings.slint:536
+#: crates/cachemire/ui/components/settings.slint:627
 msgid ""
 "The view a key shows when its tab opens. A query's result always opens as a "
 "table, and a search hit or a link to a field in the fields view."
@@ -910,7 +1141,17 @@ msgstr ""
 "s'ouvre toujours en tableau, et un résultat de recherche ou un lien vers "
 "un champ dans la vue des champs."
 
-#: crates/cachemire/ui/components/settings.slint:537
+#: crates/cachemire/ui/components/settings.slint:628
+msgid ""
+"Windows then waits before shutting down or restarting, and names Cachemire "
+"as still open: Shut down anyway closes it. Off, Cachemire saves its tabs and "
+"closes along with Windows."
+msgstr ""
+"Windows attend alors avant de s'arrêter ou de redémarrer, et indique que "
+"Cachemire est encore ouvert : Arrêter quand même le ferme. Désactivé, "
+"Cachemire enregistre ses onglets et se ferme avec Windows."
+
+#: crates/cachemire/ui/components/settings.slint:629
 msgid ""
 "Cachemire reconnects to the connection it was closed on, with its tabs and "
 "open folders. An AWS connection signs in again first, in the browser if its "
@@ -920,7 +1161,7 @@ msgstr ""
 "ses onglets et ses dossiers ouverts. Pour une connexion AWS, il se "
 "reconnecte d'abord au compte, dans le navigateur si la session a expiré."
 
-#: crates/cachemire/ui/components/settings.slint:538
+#: crates/cachemire/ui/components/settings.slint:630
 msgid ""
 "Each time Cachemire starts, it looks for a newer version on the channel "
 "picked above, and opens it when there is one."
@@ -928,7 +1169,7 @@ msgstr ""
 "À chaque démarrage, Cachemire cherche une version plus récente sur le "
 "canal choisi ci-dessus, et l’ouvre s’il y en a une."
 
-#: crates/cachemire/ui/components/settings.slint:539
+#: crates/cachemire/ui/components/settings.slint:631
 msgid ""
 "The global search lets Redis filter the data itself, so far less of it "
 "travels. It uses the server's CPU while it runs, needs permission to run "
@@ -939,7 +1180,7 @@ msgstr ""
 "exécution, demande l'autorisation d'exécuter des scripts, et revient à la "
 "recherche normale si le serveur refuse."
 
-#: crates/cachemire/ui/components/settings.slint:540
+#: crates/cachemire/ui/components/settings.slint:632
 msgid ""
 "The active profile logs in to the SSH tunnels that have no username of their "
 "own. A connection that fills in its own username and password uses those "
@@ -949,7 +1190,7 @@ msgstr ""
 "d'utilisateur propre. Une connexion qui renseigne son propre utilisateur et "
 "mot de passe utilise ceux-ci à la place."
 
-#: crates/cachemire/ui/components/settings.slint:541
+#: crates/cachemire/ui/components/settings.slint:633
 msgid ""
 "An SSH server whose host key isn't in the app's list or in ~/.ssh/"
 "known_hosts is normally shown with its fingerprint for you to trust. Turn "
@@ -961,7 +1202,7 @@ msgstr ""
 "empreinte pour que vous l'approuviez. Activez cette option pour l'approuver "
 "et le mémoriser sans demander ; une clé qui change est toujours refusée."
 
-#: crates/cachemire/ui/components/settings.slint:542
+#: crates/cachemire/ui/components/settings.slint:634
 msgid ""
 "A connection that has one of these profiles tints the app's background while "
 "you are connected to it, to tell environments apart."
@@ -970,111 +1211,121 @@ msgstr ""
 "l'application tant que vous y êtes connecté, pour distinguer les "
 "environnements."
 
-#: crates/cachemire/ui/components/settings.slint:771
-#: crates/cachemire/ui/components/settings.slint:771
+#: crates/cachemire/ui/components/settings.slint:879
+#: crates/cachemire/ui/components/settings.slint:879
 msgid "{} (default)"
 msgstr "{} (par défaut)"
 
-#: crates/cachemire/ui/components/settings.slint:812
+#: crates/cachemire/ui/components/settings.slint:920
 msgid "Search installed fonts"
 msgstr "Chercher parmi les polices installées"
 
-#: crates/cachemire/ui/components/settings.slint:826
+#: crates/cachemire/ui/components/settings.slint:934
 msgid "Reading the installed fonts..."
 msgstr "Lecture des polices installées..."
 
-#: crates/cachemire/ui/components/settings.slint:833
+#: crates/cachemire/ui/components/settings.slint:941
 msgid "No font matches"
 msgstr "Aucune police ne correspond"
 
 #. each setting is found by its page's name and its own texts
-#: crates/cachemire/ui/components/settings.slint:971
-#: crates/cachemire/ui/components/settings.slint:971
+#: crates/cachemire/ui/components/settings.slint:1088
+#: crates/cachemire/ui/components/settings.slint:1088
 msgid "Language"
 msgstr "Langue"
 
 #. each setting is found by its page's name and its own texts
-#: crates/cachemire/ui/components/settings.slint:977
-#: crates/cachemire/ui/components/settings.slint:977
+#: crates/cachemire/ui/components/settings.slint:1094
+#: crates/cachemire/ui/components/settings.slint:1094
 msgid "Automatic"
 msgstr "Automatique"
 
-#: crates/cachemire/ui/components/settings.slint:984
-#: crates/cachemire/ui/components/settings.slint:984
+#: crates/cachemire/ui/components/settings.slint:1101
+#: crates/cachemire/ui/components/settings.slint:1101
 msgid "Zoom"
 msgstr "Zoom"
 
-#: crates/cachemire/ui/components/settings.slint:994
-#: crates/cachemire/ui/components/settings.slint:994
+#: crates/cachemire/ui/components/settings.slint:1111
+#: crates/cachemire/ui/components/settings.slint:1111
 msgid "Fonts"
 msgstr "Polices"
 
-#: crates/cachemire/ui/components/settings.slint:1000
-#: crates/cachemire/ui/components/settings.slint:1000
+#: crates/cachemire/ui/components/settings.slint:1117
+#: crates/cachemire/ui/components/settings.slint:1117
 msgid "Interface font"
 msgstr "Police de l'interface"
 
-#: crates/cachemire/ui/components/settings.slint:1007
-#: crates/cachemire/ui/components/settings.slint:1007
+#: crates/cachemire/ui/components/settings.slint:1124
+#: crates/cachemire/ui/components/settings.slint:1124
 msgid "Font of values and queries"
 msgstr "Police des valeurs et des requêtes"
 
-#: crates/cachemire/ui/components/settings.slint:1016
-#: crates/cachemire/ui/components/settings.slint:1016
+#: crates/cachemire/ui/components/settings.slint:1133
+#: crates/cachemire/ui/components/settings.slint:1133
 msgid "Theme"
 msgstr "Thème"
 
-#: crates/cachemire/ui/components/settings.slint:1026
-#: crates/cachemire/ui/components/settings.slint:1026
+#: crates/cachemire/ui/components/settings.slint:1143
+#: crates/cachemire/ui/components/settings.slint:1143
 msgid "Syntax highlighting"
 msgstr "Coloration syntaxique"
 
-#: crates/cachemire/ui/components/settings.slint:1046
-#: crates/cachemire/ui/components/settings.slint:1046
+#: crates/cachemire/ui/components/settings.slint:1164
+#: crates/cachemire/ui/components/settings.slint:1164
 msgid "Export format"
 msgstr "Format d'export"
 
-#: crates/cachemire/ui/components/settings.slint:1052
-#: crates/cachemire/ui/components/settings.slint:1052
+#: crates/cachemire/ui/components/settings.slint:1170
+#: crates/cachemire/ui/components/settings.slint:1170
 msgid "Escaped JSON"
 msgstr "JSON échappé"
 
-#: crates/cachemire/ui/components/settings.slint:1058
-#: crates/cachemire/ui/components/settings.slint:1058
+#: crates/cachemire/ui/components/settings.slint:1176
+#: crates/cachemire/ui/components/settings.slint:1176
 msgid "New tabs open in"
 msgstr "Les nouveaux onglets s'ouvrent en"
 
-#: crates/cachemire/ui/components/settings.slint:1062
-#: crates/cachemire/ui/components/settings.slint:1062
+#: crates/cachemire/ui/components/settings.slint:1180
+#: crates/cachemire/ui/components/settings.slint:1180
 msgid "Fields view"
 msgstr "Vue des champs"
 
-#: crates/cachemire/ui/components/settings.slint:1063
-#: crates/cachemire/ui/components/settings.slint:1063
+#: crates/cachemire/ui/components/settings.slint:1181
+#: crates/cachemire/ui/components/settings.slint:1181
 msgid "Table view"
 msgstr "Vue tableau"
 
-#: crates/cachemire/ui/components/settings.slint:1064
-#: crates/cachemire/ui/components/settings.slint:1064
+#: crates/cachemire/ui/components/settings.slint:1182
+#: crates/cachemire/ui/components/settings.slint:1182
 msgid "Last view picked"
 msgstr "Dernière vue choisie"
 
-#: crates/cachemire/ui/components/settings.slint:1071
-#: crates/cachemire/ui/components/settings.slint:1071
+#: crates/cachemire/ui/components/settings.slint:1189
+#: crates/cachemire/ui/components/settings.slint:1189
 msgid "Search depth"
 msgstr "Profondeur de recherche"
 
-#: crates/cachemire/ui/components/settings.slint:1084
-#: crates/cachemire/ui/components/settings.slint:1084
+#: crates/cachemire/ui/components/settings.slint:1202
+#: crates/cachemire/ui/components/settings.slint:1202
 msgid "Startup"
 msgstr "Démarrage"
 
-#: crates/cachemire/ui/components/settings.slint:1086
-#: crates/cachemire/ui/components/settings.slint:1086
+#: crates/cachemire/ui/components/settings.slint:1204
+#: crates/cachemire/ui/components/settings.slint:1204
 msgid "Restore the last connection"
 msgstr "Restaurer la dernière connexion"
 
-#: crates/cachemire/ui/components/settings.slint:1099
+#: crates/cachemire/ui/components/settings.slint:1213
+#: crates/cachemire/ui/components/settings.slint:1213
+msgid "Windows shutdown"
+msgstr "Arrêt de Windows"
+
+#: crates/cachemire/ui/components/settings.slint:1215
+#: crates/cachemire/ui/components/settings.slint:1215
+msgid "Hold the shutdown while Cachemire is open"
+msgstr "Retenir l'arrêt tant que Cachemire est ouvert"
+
+#: crates/cachemire/ui/components/settings.slint:1228
 msgid ""
 "Click a shortcut, then press the keys to use instead: Ctrl with a key, or a "
 "function key alone. Esc cancels."
@@ -1082,171 +1333,175 @@ msgstr ""
 "Cliquez sur un raccourci, puis appuyez sur les touches à utiliser à la "
 "place : Ctrl avec une touche, ou une touche de fonction seule. Échap annule."
 
-#: crates/cachemire/ui/components/settings.slint:1140
-#: crates/cachemire/ui/components/settings.slint:1140
+#: crates/cachemire/ui/components/settings.slint:1269
+#: crates/cachemire/ui/components/settings.slint:1269
 msgid "Standard keys"
 msgstr "Touches standard"
 
-#: crates/cachemire/ui/components/settings.slint:1142
+#: crates/cachemire/ui/components/settings.slint:1271
 msgid "They work as in other apps, and can't be changed."
 msgstr ""
 "Elles fonctionnent comme dans les autres applications et ne peuvent pas être "
 "changées."
 
-#: crates/cachemire/ui/components/settings.slint:1156
-#: crates/cachemire/ui/components/settings.slint:1156
+#: crates/cachemire/ui/components/settings.slint:1285
+#: crates/cachemire/ui/components/settings.slint:1285
 msgid "Search on the server (Lua script)"
 msgstr "Recherche sur le serveur (script Lua)"
 
-#: crates/cachemire/ui/components/settings.slint:1197
-#: crates/cachemire/ui/components/settings.slint:1197
+#: crates/cachemire/ui/components/settings.slint:1326
+#: crates/cachemire/ui/components/settings.slint:1326
+#: crates/cachemire/ui/components/settings.slint:1326
 msgid "GitHub repository"
 msgstr "Dépôt GitHub"
 
-#: crates/cachemire/ui/components/settings.slint:1211
-#: crates/cachemire/ui/components/settings.slint:1211
+#: crates/cachemire/ui/components/settings.slint:1347
+#: crates/cachemire/ui/components/settings.slint:1347
 msgid "Updates"
 msgstr "Mises à jour"
 
-#: crates/cachemire/ui/components/settings.slint:1215
-#: crates/cachemire/ui/components/settings.slint:1215
+#: crates/cachemire/ui/components/settings.slint:1351
+#: crates/cachemire/ui/components/settings.slint:1351
 msgid "Stable"
 msgstr "Stable"
 
-#: crates/cachemire/ui/components/settings.slint:1215
-#: crates/cachemire/ui/components/settings.slint:1215
+#: crates/cachemire/ui/components/settings.slint:1351
+#: crates/cachemire/ui/components/settings.slint:1351
 msgid "Beta"
 msgstr "Bêta"
 
-#: crates/cachemire/ui/components/settings.slint:1225
+#: crates/cachemire/ui/components/settings.slint:1361
 msgid "Checking..."
 msgstr "Vérification..."
 
-#: crates/cachemire/ui/components/settings.slint:1225
-#: crates/cachemire/ui/components/settings.slint:1225
+#: crates/cachemire/ui/components/settings.slint:1361
+#: crates/cachemire/ui/components/settings.slint:1361
 msgid "Check for updates"
 msgstr "Rechercher des mises à jour"
 
-#: crates/cachemire/ui/components/settings.slint:1237
-#: crates/cachemire/ui/components/settings.slint:1237
+#: crates/cachemire/ui/components/settings.slint:1373
+#: crates/cachemire/ui/components/settings.slint:1373
 msgid "Check for Updates at startup"
 msgstr "Rechercher des mises à jour au démarrage"
 
-#: crates/cachemire/ui/components/settings.slint:1268
-#: crates/cachemire/ui/components/settings.slint:1268
+#: crates/cachemire/ui/components/settings.slint:1404
+#: crates/cachemire/ui/components/settings.slint:1404
 msgid "Accept new SSH host keys automatically"
 msgstr "Accepter automatiquement les nouvelles clés d'hôte SSH"
 
-#: crates/cachemire/ui/components/settings.slint:1286
+#: crates/cachemire/ui/components/settings.slint:1422
 msgid "No SSH profiles yet"
 msgstr "Aucun profil SSH pour l'instant"
 
-#: crates/cachemire/ui/components/settings.slint:1351
+#: crates/cachemire/ui/components/settings.slint:1487
 msgid "No connection profiles yet"
 msgstr "Aucun profil de connexion pour l'instant"
 
 #. each setting is found by its page's name and its own texts
-#: crates/cachemire/ui/components/settings.slint:1439
-#: crates/cachemire/ui/components/settings.slint:1439
-#: crates/cachemire/ui/components/settings.slint:1439
-#: crates/cachemire/ui/components/settings.slint:1439
-#: crates/cachemire/ui/components/settings.slint:1439
-#: crates/cachemire/ui/components/settings.slint:1439
-#: crates/cachemire/ui/components/settings.slint:1439
-#: crates/cachemire/ui/components/settings.slint:1439
+#: crates/cachemire/ui/components/settings.slint:1575
+#: crates/cachemire/ui/components/settings.slint:1575
+#: crates/cachemire/ui/components/settings.slint:1575
+#: crates/cachemire/ui/components/settings.slint:1575
+#: crates/cachemire/ui/components/settings.slint:1575
+#: crates/cachemire/ui/components/settings.slint:1575
+#: crates/cachemire/ui/components/settings.slint:1575
+#: crates/cachemire/ui/components/settings.slint:1575
 msgid "Display"
 msgstr "Affichage"
 
-#: crates/cachemire/ui/components/settings.slint:1447
-#: crates/cachemire/ui/components/settings.slint:1447
-#: crates/cachemire/ui/components/settings.slint:1447
-#: crates/cachemire/ui/components/settings.slint:1447
-#: crates/cachemire/ui/components/settings.slint:1447
-#: crates/cachemire/ui/components/settings.slint:1447
-#: crates/cachemire/ui/components/settings.slint:1447
+#: crates/cachemire/ui/components/settings.slint:1583
+#: crates/cachemire/ui/components/settings.slint:1583
+#: crates/cachemire/ui/components/settings.slint:1583
+#: crates/cachemire/ui/components/settings.slint:1583
+#: crates/cachemire/ui/components/settings.slint:1583
+#: crates/cachemire/ui/components/settings.slint:1583
+#: crates/cachemire/ui/components/settings.slint:1583
+#: crates/cachemire/ui/components/settings.slint:1583
 msgid "General"
 msgstr "Général"
 
-#: crates/cachemire/ui/components/settings.slint:1451
-#: crates/cachemire/ui/components/settings.slint:1451
-#: crates/cachemire/ui/components/settings.slint:1451
-#: crates/cachemire/ui/components/settings.slint:1451
+#: crates/cachemire/ui/components/settings.slint:1589
+#: crates/cachemire/ui/components/settings.slint:1589
+#: crates/cachemire/ui/components/settings.slint:1589
+#: crates/cachemire/ui/components/settings.slint:1589
 msgid "Experimental"
 msgstr "Expérimental"
 
-#: crates/cachemire/ui/components/settings.slint:1452
-#: crates/cachemire/ui/components/settings.slint:1452
-#: crates/cachemire/ui/components/settings.slint:1452
-#: crates/cachemire/ui/components/settings.slint:1452
-#: crates/cachemire/ui/components/settings.slint:1452
+#: crates/cachemire/ui/components/settings.slint:1590
+#: crates/cachemire/ui/components/settings.slint:1590
+#: crates/cachemire/ui/components/settings.slint:1590
+#: crates/cachemire/ui/components/settings.slint:1590
+#: crates/cachemire/ui/components/settings.slint:1590
+#: crates/cachemire/ui/components/settings.slint:1590
 msgid "About"
 msgstr "À propos"
 
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
 msgid "SSH profiles"
 msgstr "Profils SSH"
 
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
-#: crates/cachemire/ui/components/settings.slint:1454
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
+#: crates/cachemire/ui/components/settings.slint:1592
 msgid "Add profile"
 msgstr "Ajouter un profil"
 
-#: crates/cachemire/ui/components/settings.slint:1455
-#: crates/cachemire/ui/components/settings.slint:1455
-#: crates/cachemire/ui/components/settings.slint:1455
-#: crates/cachemire/ui/components/settings.slint:1455
+#: crates/cachemire/ui/components/settings.slint:1593
+#: crates/cachemire/ui/components/settings.slint:1593
+#: crates/cachemire/ui/components/settings.slint:1593
+#: crates/cachemire/ui/components/settings.slint:1593
 msgid "Connection profiles"
 msgstr "Profils de connexion"
 
-#: crates/cachemire/ui/components/settings.slint:1472
-#: crates/cachemire/ui/components/settings.slint:1472
-#: crates/cachemire/ui/components/settings.slint:1472
-#: crates/cachemire/ui/components/settings.slint:1472
+#: crates/cachemire/ui/components/settings.slint:1610
+#: crates/cachemire/ui/components/settings.slint:1610
+#: crates/cachemire/ui/components/settings.slint:1610
+#: crates/cachemire/ui/components/settings.slint:1610
 msgid "Key bindings"
 msgstr "Raccourcis clavier"
 
-#: crates/cachemire/ui/components/settings.slint:1568
-#: crates/cachemire/ui/components/settings.slint:1568
+#: crates/cachemire/ui/components/settings.slint:1706
+#: crates/cachemire/ui/components/settings.slint:1706
+#: crates/cachemire/ui/components/settings.slint:1706
 msgid "Settings"
 msgstr "Paramètres"
 
-#: crates/cachemire/ui/components/settings.slint:1586
-#: crates/cachemire/ui/components/settings.slint:1586
+#: crates/cachemire/ui/components/settings.slint:1724
+#: crates/cachemire/ui/components/settings.slint:1724
 msgid "Settings found"
 msgstr "Paramètres trouvés"
 
-#: crates/cachemire/ui/components/settings.slint:1650
+#: crates/cachemire/ui/components/settings.slint:1788
 msgid "New connection profile"
 msgstr "Nouveau profil de connexion"
 
-#: crates/cachemire/ui/components/settings.slint:1650
+#: crates/cachemire/ui/components/settings.slint:1788
 msgid "Edit connection profile"
 msgstr "Modifier le profil de connexion"
 
-#: crates/cachemire/ui/components/settings.slint:1651
+#: crates/cachemire/ui/components/settings.slint:1789
 msgid "New SSH profile"
 msgstr "Nouveau profil SSH"
 
-#: crates/cachemire/ui/components/settings.slint:1651
+#: crates/cachemire/ui/components/settings.slint:1789
 msgid "Edit SSH profile"
 msgstr "Modifier le profil SSH"
 
-#: crates/cachemire/ui/components/settings.slint:1771
+#: crates/cachemire/ui/components/settings.slint:1910
 msgid "Work bastion"
 msgstr "Bastion de travail"
 
-#: crates/cachemire/ui/components/settings.slint:1793
+#: crates/cachemire/ui/components/settings.slint:1932
 msgid "Color"
 msgstr "Couleur"
 
-#: crates/cachemire/ui/components/settings.slint:1807
+#: crates/cachemire/ui/components/settings.slint:1946
 msgid ""
 "Only the connection bar at the top takes the color, not the whole window: "
 "easier on the eye for a profile like dev."
@@ -1254,40 +1509,93 @@ msgstr ""
 "Seule la barre de connexion en haut prend la couleur, pas toute la fenêtre : "
 "plus reposant pour un profil comme dev."
 
-#: crates/cachemire/ui/components/settings.slint:1819
+#: crates/cachemire/ui/components/settings.slint:1958
 msgid ""
 "No key or value can be changed through a connection that has this profile."
 msgstr ""
 "Aucune clé ni valeur ne peut être modifiée via une connexion ayant ce "
 "profil."
 
-#: crates/cachemire/ui/components/settings.slint:1827
+#: crates/cachemire/ui/components/settings.slint:1966
 msgid "No setting matches “{}”"
 msgstr "Aucun paramètre ne correspond à « {} »"
 
-#: crates/cachemire/ui/components/title-bar.slint:216
-msgid "Connected through an SSH tunnel via {}"
-msgstr "Connecté par un tunnel SSH via {}"
-
-#: crates/cachemire/ui/components/title-bar.slint:271
-msgid "Copy connection string"
-msgstr "Copier la chaîne de connexion"
-
-#: crates/cachemire/ui/components/title-bar.slint:371
+#: crates/cachemire/ui/components/title-bar.slint:256
+#: crates/cachemire/ui/components/title-bar.slint:256
 msgid "Sign in to AWS"
 msgstr "Se connecter à AWS"
 
-#: crates/cachemire/ui/components/title-bar.slint:371
+#: crates/cachemire/ui/components/title-bar.slint:256
+#: crates/cachemire/ui/components/title-bar.slint:256
 msgid "Select Profile"
 msgstr "Choisir un profil"
 
-#: crates/cachemire/ui/components/title-bar.slint:443
-msgid "Connecting..."
-msgstr "Connexion..."
-
-#: crates/cachemire/ui/components/title-bar.slint:443
+#: crates/cachemire/ui/components/title-bar.slint:322
+#: crates/cachemire/ui/components/title-bar.slint:322
 msgid "No connection"
 msgstr "Aucune connexion"
+
+#: crates/cachemire/ui/components/title-bar.slint:359
+msgid "connecting through {}…"
+msgstr "connexion via {}…"
+
+#: crates/cachemire/ui/components/title-bar.slint:359
+msgid "connecting…"
+msgstr "connexion…"
+
+#: crates/cachemire/ui/components/title-bar.slint:383
+#: crates/cachemire/ui/components/title-bar.slint:383
+#: crates/cachemire/ui/components/title-bar.slint:383
+msgid "Reconnect"
+msgstr "Reconnecter"
+
+#: crates/cachemire/ui/components/title-bar.slint:412
+msgid "More"
+msgstr "Plus"
+
+#: crates/cachemire/ui/components/title-bar.slint:448
+msgid "Minimize"
+msgstr "Réduire"
+
+#: crates/cachemire/ui/components/title-bar.slint:453
+msgid "Restore"
+msgstr "Restaurer"
+
+#: crates/cachemire/ui/components/title-bar.slint:453
+msgid "Maximize"
+msgstr "Agrandir"
+
+#: crates/cachemire/ui/components/title-bar.slint:547
+msgid "Server"
+msgstr "Serveur"
+
+#: crates/cachemire/ui/components/title-bar.slint:548
+msgid "Address"
+msgstr "Adresse"
+
+#: crates/cachemire/ui/components/title-bar.slint:549
+msgid "Kubernetes"
+msgstr "Kubernetes"
+
+#: crates/cachemire/ui/components/title-bar.slint:551
+msgid "Access"
+msgstr "Accès"
+
+#: crates/cachemire/ui/components/title-bar.slint:552
+msgid "read and write"
+msgstr "lecture et écriture"
+
+#: crates/cachemire/ui/components/title-bar.slint:615
+msgid "Copy connection string"
+msgstr "Copier la chaîne de connexion"
+
+#: crates/cachemire/ui/components/title-bar.slint:625
+msgid "Edit connection…"
+msgstr "Modifier la connexion…"
+
+#: crates/cachemire/ui/components/title-bar.slint:637
+msgid "Disconnect"
+msgstr "Déconnecter"
 
 #: crates/cachemire/ui/components/value-editor.slint:140
 msgid "New field"
@@ -1305,31 +1613,32 @@ msgstr "Modifier en"
 msgid "This value is too long to edit here."
 msgstr "Cette valeur est trop longue pour être modifiée ici."
 
-#: crates/cachemire/ui/components/value-editor.slint:384
+#: crates/cachemire/ui/components/value-editor.slint:385
 msgid "Reload"
 msgstr "Recharger"
 
-#: crates/cachemire/ui/components/value-editor.slint:388
+#: crates/cachemire/ui/components/value-editor.slint:389
 msgid "Overwrite"
 msgstr "Écraser"
 
-#: crates/cachemire/ui/components/value-editor.slint:411
+#: crates/cachemire/ui/components/value-editor.slint:412
 msgid "Format JSON"
 msgstr "Formater le JSON"
 
-#: crates/cachemire/ui/components/value-editor.slint:411
+#: crates/cachemire/ui/components/value-editor.slint:412
 msgid "Format YAML"
 msgstr "Formater le YAML"
 
-#: crates/cachemire/ui/components/value-editor.slint:411
+#: crates/cachemire/ui/components/value-editor.slint:412
 msgid "Format XML"
 msgstr "Formater le XML"
 
-#: crates/cachemire/ui/components/widgets.slint:178
-#: crates/cachemire/ui/components/widgets.slint:178
+#: crates/cachemire/ui/components/widgets.slint:205
+#: crates/cachemire/ui/components/widgets.slint:205
+#: crates/cachemire/ui/components/widgets.slint:205
 msgid "Paste"
 msgstr "Coller"
 
-#: crates/cachemire/ui/components/widgets.slint:233
+#: crates/cachemire/ui/components/widgets.slint:275
 msgid "Cut"
 msgstr "Couper"

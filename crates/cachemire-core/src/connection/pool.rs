@@ -5,12 +5,15 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use redis::aio::ConnectionManager;
+use redis::cluster_async::ClusterConnection;
 use tokio::sync::OnceCell;
 use tokio::task::JoinSet;
 
 use crate::connection::ConnectionItem;
-use crate::connection::client::{create_connection, target_of, tls_name_of};
-use crate::connection::ssh_tunnel::{HostKeys, SshTunnel};
+use crate::connection::client::{build_cluster_client, create_cluster_connection, create_connection, target_of, tls_name_of};
+use crate::connection::kube_tunnel;
+use crate::connection::ssh_tunnel::{self, HostKeys};
+use crate::connection::tunnel::Tunnel;
 use crate::error::{Error, Timeout};
 use crate::session::{Session, cluster_enabled, ping};
 
@@ -22,65 +25,122 @@ const POOL_SIZE: usize = 3;
 /// Opening a pool (its SSH tunnel, then its connections) must finish within this.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A pooled connection: a cheap-to-clone handle that reopens its socket
-/// when it drops (see `create_connection`).
-pub type RedisConnection = ConnectionManager;
+/// A pooled connection: a cheap-to-clone handle on one server, or on every node of a
+/// cluster, which reopens its sockets when they drop (see `connection::client`).
+#[derive(Clone)]
+pub enum RedisConnection {
+    Server(ConnectionManager),
+    Cluster(ClusterConnection),
+}
+
+impl redis::aio::ConnectionLike for RedisConnection {
+    fn req_packed_command<'a>(&'a mut self, cmd: &'a redis::Cmd) -> redis::RedisFuture<'a, redis::Value> {
+        match self {
+            RedisConnection::Server(con) => con.req_packed_command(cmd),
+            RedisConnection::Cluster(con) => con.req_packed_command(cmd),
+        }
+    }
+
+    fn req_packed_commands<'a>(
+        &'a mut self,
+        pipeline: &'a redis::Pipeline,
+        offset: usize,
+        count: usize,
+    ) -> redis::RedisFuture<'a, Vec<redis::Value>> {
+        match self {
+            RedisConnection::Server(con) => con.req_packed_commands(pipeline, offset, count),
+            RedisConnection::Cluster(con) => con.req_packed_commands(pipeline, offset, count),
+        }
+    }
+
+    fn get_db(&self) -> i64 {
+        match self {
+            RedisConnection::Server(con) => con.get_db(),
+            RedisConnection::Cluster(con) => con.get_db(),
+        }
+    }
+}
 
 pub struct ConnectionPool {
     connections: Vec<RedisConnection>,
     next: AtomicUsize,
+    // the connections are to a cluster's nodes, not to one server
+    cluster: bool,
     // the server takes `HSCAN ... NOVALUES` (until it is found not to)
     pub(crate) hscan_novalues: AtomicBool,
-    // the SSH tunnel the connections go through, when there is one: it lives
+    // the tunnel the connections go through, when there is one: it lives
     // exactly as long as the pool
-    _tunnel: Option<SshTunnel>,
+    _tunnel: Option<Tunnel>,
 }
 
 impl ConnectionPool {
-    /// The first connection is opened alone so bad credentials or an
-    /// unreachable host fail once, quickly; the rest then open in parallel.
+    /// The first connection is opened alone so bad credentials or an unreachable host
+    /// fail once, quickly; the rest then open in parallel. A cluster gets cluster connections.
     async fn open(connection: &ConnectionItem, host_keys: &HostKeys) -> Result<Self, Error> {
-        let tunnel = match &connection.ssh {
-            Some(ssh) => {
+        // the password a Kubernetes Secret holds wins over the saved one
+        let mut from_secret = None;
+        let tunnel = match (&connection.kubernetes, &connection.ssh) {
+            (Some(kube), _) => {
                 let (host, port) = target_of(connection)?;
-                let tunnel = SshTunnel::open(ssh, &host, port, tls_name_of(connection)?, host_keys).await?;
+                let opened = kube_tunnel::open(kube, &host, port, tls_name_of(connection)?).await?;
+                from_secret = opened.password.map(|password| ConnectionItem { password, ..connection.clone() });
+                Some(opened.tunnel)
+            }
+            (None, Some(ssh)) => {
+                let (host, port) = target_of(connection)?;
+                let tunnel = ssh_tunnel::open(ssh, &host, port, tls_name_of(connection)?, host_keys).await?;
                 tracing::info!(ssh_server = %format_args!("{}:{}", ssh.host, ssh.port), local_port = tunnel.local_port(), "SSH tunnel opened");
                 Some(tunnel)
             }
-            None => None,
+            (None, None) => None,
         };
-        let via = tunnel.as_ref().map(SshTunnel::local_port);
+        let connection = from_secret.as_ref().unwrap_or(connection);
+        let via = tunnel.as_ref().map(Tunnel::local_port);
 
-        let mut connections = Vec::with_capacity(POOL_SIZE);
         let mut first = create_connection(connection, via).await?;
-        // a cluster spreads its keys over several servers: talking to one of them would
-        // show part of the keyspace and fail on the rest, so it is refused up front
-        if cluster_enabled(&mut first).await {
-            return Err(Error::ClusterMode);
-        }
-        connections.push(first);
-
-        let mut rest = JoinSet::new();
-        for _ in 1..POOL_SIZE {
+        let cluster = cluster_enabled(&mut first).await;
+        let connections = if cluster {
+            drop(first);
+            let client = build_cluster_client(connection, tunnel.as_ref().map(Tunnel::resolver))?;
+            let first = create_cluster_connection(&client).await?;
+            tracing::info!(name = %connection.name, "connected to a cluster");
+            open_rest(RedisConnection::Cluster(first), move || {
+                let client = client.clone();
+                async move { create_cluster_connection(&client).await.map(RedisConnection::Cluster) }
+            })
+            .await?
+        } else {
             let connection = connection.clone();
-            rest.spawn(async move { create_connection(&connection, via).await });
-        }
-        while let Some(opened) = rest.join_next().await {
-            connections.push(opened??);
-        }
-        Ok(Self { connections, next: AtomicUsize::new(0), hscan_novalues: AtomicBool::new(true), _tunnel: tunnel })
+            open_rest(RedisConnection::Server(first), move || {
+                let connection = connection.clone();
+                async move { create_connection(&connection, via).await.map(RedisConnection::Server) }
+            })
+            .await?
+        };
+        Ok(Self { connections, next: AtomicUsize::new(0), cluster, hscan_novalues: AtomicBool::new(true), _tunnel: tunnel })
     }
 
-    /// False once its SSH tunnel is down: its connections can't reach the server again.
+    /// Whether the connections are to a cluster's nodes.
+    pub(crate) fn is_cluster(&self) -> bool {
+        self.cluster
+    }
+
+    /// False once its tunnel is down: its connections can't reach the server again.
     fn is_alive(&self) -> bool {
-        self._tunnel.as_ref().is_none_or(SshTunnel::is_alive)
+        self._tunnel.as_ref().is_none_or(Tunnel::is_alive)
     }
 
-    /// [`ConnectionPool::open`] within [`OPEN_TIMEOUT`].
+    /// [`ConnectionPool::open`] within [`OPEN_TIMEOUT`], plus, through Kubernetes, the time a sign-in
+    /// in the browser and a temporary relay pod's start may take.
     async fn open_in_time(connection: &ConnectionItem, host_keys: &HostKeys) -> Result<Self, Error> {
-        tokio::time::timeout(OPEN_TIMEOUT, Self::open(connection, host_keys))
-            .await
-            .map_err(|_| Timeout::Connect { seconds: OPEN_TIMEOUT.as_secs() })?
+        let mut limit = OPEN_TIMEOUT;
+        if let Some(kube) = &connection.kubernetes {
+            limit += kube_tunnel::SIGN_IN_ALLOWANCE;
+            if kube.temporary_relay {
+                limit += kube_tunnel::RELAY_START_TIMEOUT;
+            }
+        }
+        tokio::time::timeout(limit, Self::open(connection, host_keys)).await.map_err(|_| Timeout::Connect { seconds: limit.as_secs() })?
     }
 
     /// The next connection for a short read or write, in turn.
@@ -93,6 +153,24 @@ impl ConnectionPool {
     pub(crate) fn background(&self) -> RedisConnection {
         self.connections[0].clone()
     }
+}
+
+/// The pool's connections: `first`, then the others `open` makes, all at once.
+async fn open_rest<F, O>(first: RedisConnection, open: F) -> Result<Vec<RedisConnection>, Error>
+where
+    F: Fn() -> O,
+    O: Future<Output = Result<RedisConnection, Error>> + Send + 'static,
+{
+    let mut connections = Vec::with_capacity(POOL_SIZE);
+    connections.push(first);
+    let mut rest = JoinSet::new();
+    for _ in 1..POOL_SIZE {
+        rest.spawn(open());
+    }
+    while let Some(opened) = rest.join_next().await {
+        connections.push(opened??);
+    }
+    Ok(connections)
 }
 
 /// Caches a small pool of multiplexed connections per saved connection id,
