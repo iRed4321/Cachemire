@@ -9,13 +9,17 @@ inputs:
 runs:
   using: composite
   steps:
+    # the runner's image (ubuntu24, win25...): an executable built on a newer Ubuntu may not start on an older one
+    - id: image
+      shell: bash
+      run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
     # only the executable: restoring it takes a second, where a cache of xtask's whole build takes tens.
     # It holds the repository's path from its build, the same on every runner of this repository
     - id: cache
       uses: actions/cache@v6
       with:
         path: target/xtask/debug/xtask${{ runner.os == 'Windows' && '.exe' || '' }}
-        key: xtask-${{ runner.os }}-${{ hashFiles('crates/xtask/**', 'Cargo.toml', 'Cargo.lock') }}
+        key: xtask-${{ runner.os }}-${{ steps.image.outputs.os }}-${{ hashFiles('crates/xtask/**', 'Cargo.toml', 'Cargo.lock') }}
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: cargo build --quiet --locked --package xtask --target-dir target/xtask

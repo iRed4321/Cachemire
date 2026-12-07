@@ -320,11 +320,11 @@ A pull request closed without being merged, or without the label, releases nothi
 
 | Job | Runs on | Does |
 |---|---|---|
-| Version | Ubuntu | works out what's released and its version from the tags, once for all the jobs; checks a beta is on `next` |
+| Version | Ubuntu 24.04 | works out what's released and its version from the tags, once for all the jobs; checks a beta is on `next` |
 | xtask (Windows) | Windows | builds `xtask` for the Windows jobs, next to Version, which does it for the Linux ones; both upload it as an artifact (see [xtask in the workflows](#xtask-in-the-workflows)) |
 | Clippy, Tests | Ubuntu, Windows | side by side on each OS: Clippy; the tests with nextest, the end-to-end ones beside the others (both skipped by a try build: its pull request's checks run them) |
 | Windows | Windows | builds the MSI and the portable zip as that version (a beta or a try build without LTO: `--fast`, stripped) |
-| Linux | Ubuntu | takes a stable release's notes from `CHANGELOG.md` (failing early if they're missing), builds the .deb and the AppImage (a beta or a try build without LTO, like Windows) |
+| Linux | Ubuntu 24.04 | takes a stable release's notes from `CHANGELOG.md` (failing early if they're missing), builds the .deb and the AppImage (a beta or a try build without LTO, like Windows) |
 | GitHub release | Ubuntu | tags the commit, creates the release with the 4 files: a pre-release for a beta, the changelog notes for a stable release or a fix (not for a try build) |
 | Remove the release request | Ubuntu | for a beta: deletes the `release/*` branch, whatever happened, so the same request can be pushed again |
 | Summary | Ubuntu | a report of what was built and how long it took, on the run's page |
@@ -346,8 +346,8 @@ Cachemire-3.1.1-x86_64.AppImage    Linux, any distribution
 
 The workflows run `xtask <task>` (what `cargo xtask <task>` is locally), the executable built once rather than compiled by each job:
 
-- **CI, Dependencies, Installer test**: the [`xtask` action](../.github/actions/xtask/action.yml) caches the executable alone, under the hash of its sources and `Cargo.lock`, and builds it on a miss.
-- **Release**: a branch can only read its own caches and `main`'s, never those of `next`, so `release/*` would miss the CI's. Version (Linux) and xtask (Windows) build it and upload it as an artifact; the other jobs download it ([`xtask-download`](../.github/actions/xtask-download/action.yml)).
+- **CI, Dependencies, Installer test**: the [`xtask` action](../.github/actions/xtask/action.yml) caches the executable alone, under the runner's image and the hash of its sources and `Cargo.lock`, and builds it on a miss.
+- **Release**: a branch can only read its own caches and `main`'s, never those of `next`, so `release/*` would miss the CI's. Version (Linux, on the Linux job's Ubuntu or an older one, so that it starts there) and xtask (Windows) build it and upload it as an artifact; the other jobs download it ([`xtask-download`](../.github/actions/xtask-download/action.yml)).
 - **Betas and try builds** (a version with a suffix) pass `--fast` with `--as-version`: the `fast` profile, without LTO, stripped like a release. Stable releases and fixes build the full `release` profile.
 - The release build keeps no cache of the app's dependencies: only `main`'s would be readable, and it would be stale.
 
@@ -392,7 +392,7 @@ The same builds the workflow runs, for trying a package before releasing it. Eac
 | `cargo xtask build-deb` | .deb only | `target/debian/` | Linux, `cargo-deb` |
 | `cargo xtask build-appimage` | AppImage only | `target/appimage/` | Linux; `appimagetool` (a pinned release, its SHA-256 checked) is downloaded into `target/tools/` if missing; every library the app opens installed (the AppImage carries them) |
 
-The AppImage carries the build machine's glibc, its loader and every library the app links or opens at run time (found with `ldd`, `ldconfig` and the sonames written in the binary); its `AppRun` starts the app through that loader, so it runs on distributions with an older glibc than the build's. Build it on an old, plain distribution (the workflow's Ubuntu): one built on a distribution with CPU-tuned packages (x86-64-v3) may only run on such CPUs.
+The AppImage carries the build machine's glibc, its loader and every library the app links or opens at run time (found with `ldd`, `ldconfig` and the sonames written in the binary); its `AppRun` starts the app through that loader, so it runs on distributions with an older glibc than the build's. Build it on an old, plain distribution (the workflow's Ubuntu 24.04): one built on a distribution with CPU-tuned packages (x86-64-v3, as on GitHub's Ubuntu 26.04 runners) may only run on such CPUs.
 
 **What gets built**, by default: the latest release tag, checked out for the build, then HEAD is put back. If HEAD is on a release tag, that one. The working tree must be clean.
 

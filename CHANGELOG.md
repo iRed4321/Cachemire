@@ -27,6 +27,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 ### Fixes
 
 - **AppImage**: runs on older Linux distributions too, as it now carries its own glibc and libraries
+- **Linux**: the .deb package starts again on Ubuntu 24.04 and Debian 13
 - **Memory**: scrolling through a big hash keeps only the rows around the view; earlier ones load again when needed
 - **Memory**: tabs left in the background for 5 minutes shrink, and memory freed is given back to the system
 - **Security**: curve25519-dalek, used by SSH tunnels, updated past RUSTSEC-2026-0620
