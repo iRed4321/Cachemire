@@ -50,7 +50,8 @@ jobs:
       github.event_name != 'pull_request'
       || github.event.pull_request.merged && contains(github.event.pull_request.labels.*.name, 'release')
       && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    # the Linux job's Ubuntu: the xtask built here must start there
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       sha: ${{ steps.next.outputs.sha }}
@@ -176,15 +177,20 @@ jobs:
       - &fetch
         name: Fetch crates
         run: cargo fetch --locked --quiet
-      # the packages' files kept in a cache: a hit skips apt (its index and downloads) altogether.
-      # `version` names the cache: change it to start a new one (a new runner image, say)
+      # apt itself, not the CI's package cache: that one hides a failed install, and doesn't run `ldconfig`,
+      # which the AppImage's libraries are found by. The last four are opened at run time: the AppImage
+      # carries them, so they must be here
       - &linux-libraries
         name: Install Linux libraries
         if: runner.os == 'Linux'
-        uses: awalsh128/cache-apt-pkgs-action@v1
-        with:
-          packages: pkg-config libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev
-          version: 1
+        timeout-minutes: 10
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo -E apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends \
+            pkg-config libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcb1-dev libx11-xcb1 libxi6 libxcursor1 libdbus-1-3
       # the checks of the CI's lint job; --timings + `report-build`: what was built, for the summary job
       - name: Clippy
         if: matrix.task == 'lint'
@@ -293,7 +299,9 @@ jobs:
   linux:
     name: Linux (deb and AppImage)
     needs: plan
-    runs-on: ubuntu-latest
+    # not ubuntu-latest: 26.04 runners have libraries made for x86-64-v3 CPUs, which the AppImage would
+    # carry, and a newer glibc, which the .deb would need
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

@@ -4,6 +4,12 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.3.5 - 2026-12-07
+
+### Fixes
+
+- **Linux**: the .deb package and the AppImage start again on Ubuntu 24.04 and Debian 13
+
 ## 3.3.4 - 2026-12-07
 
 ### Fixes
