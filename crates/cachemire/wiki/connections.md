@@ -137,13 +137,17 @@ builds it in [`picker::list`](crate::connections::picker), on `ConnectionState.l
   another profile, a restart) is drawn from what was last seen of it (`pinned_cloud`, refreshed by
   `cloud::remember_pins` on each listing and pin), saying "AWS · profile"; picking it
   (`connections::select`) goes through `cloud::open_pinned`, which signs in, lists that profile and
-  connects (`cloud::resume`), or says the endpoint is gone if that profile is the one listed; the rows come in two sections, saved then cloud, each last used
+  connects (`cloud::resume`), or says the endpoint is gone if that profile is the one listed. With `pins_by_cloud_profile` on, only
+  the cloud pins of the AWS profile in use show (signed out, of the last one used), apart in
+  `ConnectionState.cloud_pins`; the saved ones always do;
+- the rows come in two sections, saved then cloud, each last used
   first (`last_connected_at`; for a cloud connection, during the run only), titled only when both exist;
 - each row is one line: the name and address, then only what the connection has, its profile,
   `Cluster` (nothing for a server on its own or before the first connection), `SSH` or `Kubernetes`
   and read-only, and when it was used ("in use" with a green dot, "open" with a green ring for one
-  kept in the background, both also on pinned tiles). The pencil opens the form (`picker::edit`, filling `ConnectionEditor`) or a
-  cloud connection's settings. Up, Down, Enter and Escape work from the filter.
+  kept in the background, both also on pinned tiles). The pencil, on rows and pinned tiles, opens the form (`picker::edit`, filling
+  `ConnectionEditor`) or a cloud connection's settings (a pinned one its profile doesn't list now too, by
+  what `pinned_cloud` says of it). Up, Down, Enter and Escape work from the filter.
 
 ## Dialogs that interrupt an attempt
 
@@ -341,7 +345,7 @@ local profiles, selected profile, a `generation` counter and a pending [`resume`
   `chip_picked` saves it (`set_cloud_chip`), and `list` shows the saved one while it exists, so it outlasts a
   closed list and a restart. The star calls `pin_toggled`: `set_cloud_pinned` keeps the pinned names in the
   settings, in order. Pinned profiles leave `profiles` for `AwsAccount.pins`, drawn two per line above the
-  list; Enter in the filter box picks the first of them when the list is empty.
+  list, with the same gear once their account is known; Enter in the filter box picks the first of them when the list is empty.
 - **Resume**: [`resume`](crate::cloud::resume) is how the last session reaches a cloud
   connection: it signs in if needed, lists the profile, then calls `connect_to`, unless the user made another
   attempt in between (the stored `attempt` no longer equals the counter).

@@ -626,6 +626,7 @@ global SettingTexts {
     out property <string> depth-hint: @tr("How many entries of each key (hash fields, list items, set members...) the global search reads. Fewer is faster, but a match deeper inside a big key is missed.");
     out property <string> opening-view-hint: @tr("The view a key shows when its tab opens. A query's result always opens as a table, and a search hit or a link to a field in the fields view.");
     out property <string> shutdown-hint: @tr("Windows then waits before shutting down or restarting, and names Cachemire as still open: Shut down anyway closes it. Off, Cachemire saves its tabs and closes along with Windows.");
+    out property <string> pins-hint: @tr("Switch to another AWS profile to see its pinned connections; signed out, those of the last one used show. The other pinned connections always show.");
     out property <string> restore-hint: @tr("Cachemire reconnects to the connection it was closed on, with its tabs and open folders. An AWS connection signs in again first, in the browser if its session has expired.");
     out property <string> updates-hint: @tr("Each time Cachemire starts, it looks for a newer version on the channel picked above, and opens it when there is one.");
     out property <string> server-search-hint: @tr("The global search lets Redis filter the data itself, so far less of it travels. It uses the server's CPU while it runs, needs permission to run scripts, and goes back to the normal search if the server refuses.");
@@ -1155,6 +1156,7 @@ component GeneralSettings inherits VerticalLayout {
     in property <bool> show-export: true;
     in property <bool> show-opening-view: true;
     in property <bool> show-depth: true;
+    in property <bool> show-pins: true;
     in property <bool> show-restore: true;
     in property <bool> show-shutdown: true;
 
@@ -1195,6 +1197,17 @@ component GeneralSettings inherits VerticalLayout {
             SegmentButton { text: "1000"; selected: Preferences.search-depth == 1000; clicked => { Preferences.search-depth-selected(1000); } }
         }
         SettingHint { text: SettingTexts.depth-hint; }
+    }
+
+    if root.show-pins: VerticalLayout {
+        spacing: Theme.px(4px);
+        SettingTitle { text: @tr("Connection list"); }
+        CheckRow {
+            text: @tr("Only show the pinned AWS connections of the current AWS profile");
+            checked: Preferences.pins-by-cloud-profile;
+            toggled => { Preferences.pins-by-cloud-profile-toggled(!Preferences.pins-by-cloud-profile); }
+        }
+        SettingHint { text: SettingTexts.pins-hint; }
     }
 
     if root.show-restore: VerticalLayout {
@@ -1584,6 +1597,7 @@ export component SettingsModal inherits Rectangle {
     property <bool> found-export: root.hit(@tr("General") + " " + @tr("Export format") + " " + @tr("JSON") + " " + @tr("Escaped JSON"));
     property <bool> found-opening-view: root.hit(@tr("General") + " " + @tr("New tabs open in") + " " + @tr("Fields view") + " " + @tr("Table view") + " " + @tr("Last view picked") + " " + SettingTexts.opening-view-hint);
     property <bool> found-depth: root.hit(@tr("General") + " " + @tr("Search depth") + " 60 200 1000 " + SettingTexts.depth-hint);
+    property <bool> found-pins: root.hit(@tr("General") + " " + @tr("Connection list") + " " + @tr("Only show the pinned AWS connections of the current AWS profile") + " " + SettingTexts.pins-hint);
     property <bool> found-restore: root.hit(@tr("General") + " " + @tr("Startup") + " " + @tr("Restore the last connection") + " " + SettingTexts.restore-hint);
     property <bool> found-shutdown: Platform.os == OperatingSystemType.windows
         && root.hit(@tr("General") + " " + @tr("Windows shutdown") + " " + @tr("Hold the shutdown while Cachemire is open") + " " + SettingTexts.shutdown-hint);
@@ -1596,7 +1610,7 @@ export component SettingsModal inherits Rectangle {
         || root.found(SettingsCategory.conn-profiles) || root.found(SettingsCategory.experimental) || root.found(SettingsCategory.about);
 
     pure function found(category: SettingsCategory) -> bool {
-        return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-restore || root.found-shutdown
+        return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-pins || root.found-restore || root.found-shutdown
             : category == SettingsCategory.display ? root.found-language || root.found-zoom || root.found-theme || root.found-syntax || root.found-fonts
             : category == SettingsCategory.key-bindings ? root.query == "" || Shortcuts.rows.length > 0 || Shortcuts.standard.length > 0
             : category == SettingsCategory.ssh-profiles ? root.found-ssh
@@ -1847,6 +1861,7 @@ export component SettingsModal inherits Rectangle {
                                 show-export: root.found-export;
                                 show-opening-view: root.found-opening-view;
                                 show-depth: root.found-depth;
+                                show-pins: root.found-pins;
                                 show-restore: root.found-restore;
                                 show-shutdown: root.found-shutdown;
                             }

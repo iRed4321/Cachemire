@@ -125,6 +125,9 @@ struct StoredSettings {
     // the connections pinned at the top of the connection list, by id, in the order pinned
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pinned_connections: Vec<String>,
+    // whether the list only shows the pinned cloud connections of the AWS profile in use
+    #[serde(default)]
+    pins_by_cloud_profile: bool,
     // the source ("saved", "cloud") and profile chip picked over the connection list ("": all)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     connection_source: String,
@@ -351,6 +354,17 @@ impl SettingsStore {
     pub fn set_restore_session(&mut self, enabled: bool) -> Result<(), Error> {
         let mut next = self.state.clone();
         next.restore_session = enabled;
+        self.commit(next, false)
+    }
+
+    /// Whether the connection list leaves out the pinned cloud connections of the other AWS profiles.
+    pub fn pins_by_cloud_profile(&self) -> bool {
+        self.state.pins_by_cloud_profile
+    }
+
+    pub fn set_pins_by_cloud_profile(&mut self, enabled: bool) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.pins_by_cloud_profile = enabled;
         self.commit(next, false)
     }
 

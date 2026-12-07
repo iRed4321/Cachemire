@@ -275,11 +275,19 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
         all.push(Entry { row, chip: NO_PROFILE_CHIP.to_string(), used: None, cloud: true, search });
     }
     let has_cloud = !cloud.is_empty() || !clusters.is_empty();
+    // with the pins by AWS profile, the one whose pins show: the one in use, else the last used
+    let mut pins_profile = app.cloud.borrow().profile().to_string();
     // the pinned cloud connections another profile lists, or none listed now
-    let away: Vec<PinnedCloud> = {
+    let (by_profile, away): (bool, Vec<PinnedCloud>) = {
         let settings = app.state.settings.lock();
+        let by_profile = settings.pins_by_cloud_profile();
+        if pins_profile.is_empty() {
+            pins_profile = settings.last_cloud_profile().unwrap_or_default().to_string();
+        }
         let pinned = settings.pinned_connections();
-        settings.pinned_cloud().iter().filter(|p| pinned.contains(&p.id) && !cloud.iter().any(|c| c.id == p.id)).cloned().collect()
+        let away = |p: &&PinnedCloud| pinned.contains(&p.id) && !cloud.iter().any(|c| c.id == p.id);
+        let shown = |p: &&PinnedCloud| !by_profile || p.profile == pins_profile;
+        (by_profile, settings.pinned_cloud().iter().filter(away).filter(shown).cloned().collect())
     };
     for pin in &away {
         let (row, chip) = pinned_cloud_row(app, pin);
@@ -327,6 +335,8 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
         .filter(kept)
         .map(|e| PickerRow { pinned: true, ..e.row.clone() })
         .collect();
+    let pins_shown = pins.len();
+    let (cloud_pins, pins): (Vec<PickerRow>, Vec<PickerRow>) = pins.into_iter().partition(|row| by_profile && row.cloud);
     let mut sections: Vec<(String, Vec<&Entry>)> = Vec::new();
     let cloud_title = t!("AWS · %{profile}", profile = window.global::<AwsAccount>().get_profile().as_str()).to_uppercase();
     for (is_cloud, title) in [(false, t!("Saved connections").to_uppercase()), (true, cloud_title)] {
@@ -356,7 +366,7 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
     let count = if unfiltered {
         all_count.clone()
     } else {
-        t!("%{shown} of %{total}", shown = pins.len() + rows.len(), total = total).into_owned()
+        t!("%{shown} of %{total}", shown = pins_shown + rows.len(), total = total).into_owned()
     };
     state.set_source(source.as_str().into());
     state.set_chip(chip.as_str().into());
@@ -365,6 +375,8 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
     state.set_chip_lines(ModelRc::new(VecModel::from(lines)));
     state.set_has_pinned(!pinned.is_empty());
     state.set_pins(ModelRc::new(VecModel::from(pins)));
+    state.set_cloud_pins(ModelRc::new(VecModel::from(cloud_pins)));
+    state.set_cloud_pins_title(format!("{} · AWS {pins_profile}", t!("Pinned")).to_uppercase().into());
     state.set_rows(ModelRc::new(VecModel::from(rows)));
     state.set_highlighted(0);
     state.set_count_label(count.into());
@@ -425,7 +437,7 @@ fn open_editor(app: &App, window: &MainWindow, item: &ConnectionItem) {
 }
 
 /// Edits connection `id` ("" for the one the title bar shows): the form for a saved one, the
-/// settings of a cloud one.
+/// settings of a cloud one, listed now or only pinned.
 fn edit(app: &App, window: &MainWindow, id: &str) {
     let id = if id.is_empty() { app.picked.borrow().clone() } else { id.to_string() };
     if id.is_empty() {
@@ -435,7 +447,9 @@ fn edit(app: &App, window: &MainWindow, id: &str) {
         let store = app.state.connections.lock();
         (store.get(&id), store.cloud_key(&id).is_some())
     };
+    let pinned = || app.state.settings.lock().pinned_cloud().iter().any(|p| p.id == id);
     match item {
+        None if pinned() => window.global::<CloudSettings>().invoke_open_requested(1, id.into()),
         Some(_) if cloud => window.global::<CloudSettings>().invoke_open_requested(1, id.into()),
         Some(item) => open_editor(app, window, &item),
         None => {}

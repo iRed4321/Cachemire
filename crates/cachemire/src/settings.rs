@@ -159,6 +159,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
     window.global::<Preferences>().set_server_search(state.settings.lock().server_search());
     window.global::<Preferences>().set_check_updates_at_startup(state.settings.lock().check_updates_at_startup());
     window.global::<Preferences>().set_restore_session(state.settings.lock().restore_session());
+    window.global::<Preferences>().set_pins_by_cloud_profile(state.settings.lock().pins_by_cloud_profile());
     let hold_shutdown = state.settings.lock().hold_shutdown();
     window.global::<Preferences>().set_hold_shutdown(hold_shutdown);
     #[cfg(windows)]
@@ -274,6 +275,17 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
                 crate::last_session::forget(&state);
             }
             saved(&window, result, |window| window.global::<Preferences>().set_restore_session(enabled));
+        }
+    });
+
+    // the pinned AWS connections by profile: saved, and followed the next time the list opens
+    window.global::<Preferences>().on_pins_by_cloud_profile_toggled({
+        let weak = window.as_weak();
+        let state = state.clone();
+        move |enabled| {
+            let Some(window) = weak.upgrade() else { return };
+            let result = state.settings.lock().set_pins_by_cloud_profile(enabled);
+            saved(&window, result, |window| window.global::<Preferences>().set_pins_by_cloud_profile(enabled));
         }
     });
 

@@ -109,6 +109,12 @@ pub fn resolve_data_file() -> PathBuf {
     DATA_FILE_PATH.clone()
 }
 
+/// Whether the app has never saved anything: neither connections nor settings.
+pub fn is_first_start() -> bool {
+    let data_file = resolve_data_file();
+    !data_file.exists() && !data_file.with_file_name(SETTINGS_FILE).exists()
+}
+
 impl AppState {
     /// The state saved in the data directory: the connections, settings and history.
     pub fn load() -> Self {

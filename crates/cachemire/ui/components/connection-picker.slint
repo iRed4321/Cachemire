@@ -131,19 +131,120 @@ component FactDot inherits VerticalLayout {
     IconDot { size: Theme.px(3px); tint: Theme.text-tertiary; }
 }
 
+// Pinned connections under a title, two per line: a click connects, the pencil edits, the star
+// unpins. No height when there are none.
+component PinnedTiles inherits Rectangle {
+    in property <string> title;
+    in property <[PickerRow]> pins;
+    callback picked(id: string);
+    callback edited(id: string);
+    callback unpinned(id: string);
+
+    property <length> section-height: Theme.px(24px);
+    property <length> pin-height: Theme.px(28px);
+    property <length> pin-gap: Theme.px(4px);
+    property <int> lines: ceil(pins.length / 2);
+    height: pins.length == 0 ? 0px : section-height + lines * pin-height + (lines - 1) * pin-gap + Theme.px(6px);
+
+    if root.pins.length > 0: HorizontalLayout {
+        y: 0;
+        height: section-height;
+        padding-left: Theme.px(12px);
+        padding-right: Theme.px(12px);
+        Text {
+            text: root.title;
+            font-size: Theme.pt(10.5px);
+            font-weight: 600;
+            color: Theme.text-tertiary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    for p[i] in root.pins: Rectangle {
+        property <length> tile-width: (root.width - Theme.px(16px) - pin-gap) / 2;
+        x: Theme.px(8px) + mod(i, 2) * (tile-width + pin-gap);
+        y: section-height + floor(i / 2) * (pin-height + pin-gap);
+        width: tile-width;
+        height: pin-height;
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: p.active ? Theme.accent-blue-dim : Theme.border-soft;
+        background: p.active ? Theme.bg-selected-soft
+            : (tile-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
+        tile-area := TouchArea {
+            accessible-role: list-item;
+            accessible-label: p.name;
+            accessible-action-default => { tile-area.clicked(); }
+            mouse-cursor: pointer;
+            clicked => { root.picked(p.id); }
+            tile-area-keys := KeyActivation {
+                activated => { tile-area.clicked(); }
+            }
+            FocusRing { shown: tile-area-keys.has-focus; }
+        }
+        HorizontalLayout {
+            padding-left: Theme.px(8px);
+            padding-right: Theme.px(2px);
+            spacing: Theme.px(7px);
+            VerticalLayout {
+                alignment: center;
+                if p.has-tint: TintDot { tint: p.tint; size: Theme.px(7px); }
+                if !p.has-tint: IconDot { size: Theme.px(7px); tint: Theme.text-tertiary; }
+            }
+            Text {
+                text: p.name;
+                font-size: Theme.pt(12px);
+                font-weight: p.active ? 700 : 500;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+            if p.active || p.kept: OpenMark { active: p.active; kept: p.kept; }
+            if p.cluster: VerticalLayout {
+                alignment: center;
+                IconCluster { size: Theme.px(12px); tint: Theme.text-tertiary; }
+            }
+            if p.ssh-label != "": VerticalLayout {
+                alignment: center;
+                IconLock { size: Theme.px(11px); tint: Theme.text-tertiary; }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    IconButton {
+                        box-size: Theme.px(22px);
+                        hint: p.cloud ? @tr("Connection settings") : @tr("Edit connection");
+                        clicked => { root.edited(p.id); }
+                        IconPencil { size: Theme.px(12px); tint: Theme.text-secondary; }
+                    }
+                    IconButton {
+                        box-size: Theme.px(22px);
+                        hint: @tr("Unpin");
+                        clicked => { root.unpinned(p.id); }
+                        IconStar { size: Theme.px(12px); filled: true; tint: Theme.accent-yellow; }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Floating list under the title bar's connection pill, like the AWS profiles' one: a filter, the
 // source switch and profile chips, the pinned connections, then the saved and cloud ones (see
 // connections::picker). Positioned and dismissed by main.slint.
 export component ConnectionDropdown inherits Rectangle {
     in property <[PickerRow]> rows: ConnectionState.rows;
     in property <[PickerRow]> pins: ConnectionState.pins;
+    in property <[PickerRow]> cloud-pins: ConnectionState.cloud-pins;
     // whether the clipboard holds text, for the filter's right-click "Paste"
     callback clipboard-has-text() -> bool;
     callback new-connection-clicked();
     // the import / export window
     callback transfer-clicked();
     callback connection-clicked(id: string);
-    // the pencil of a row: its form, or a cloud connection's settings
+    // the pencil of a row or a pin: its form, or a cloud connection's settings
     callback edit-clicked(id: string);
     callback closed();
 
@@ -169,17 +270,14 @@ export component ConnectionDropdown inherits Rectangle {
     property <int> chip-lines: ConnectionState.chip-lines.length;
     // the chips' lines and the line under them
     property <length> chips-height: chip-lines == 0 ? 0px : chip-lines * chip-height + (chip-lines - 1) * chip-gap + Theme.px(8px) + 1px;
-    property <length> pin-height: Theme.px(28px);
-    property <length> pin-gap: Theme.px(4px);
-    property <int> pin-lines: ceil(pins.length / 2);
-    property <length> pins-height: pins.length == 0 ? 0px : section-height + pin-lines * pin-height + (pin-lines - 1) * pin-gap + Theme.px(6px);
-    property <length> content-height: rows.length == 0 ? (pins.length == 0 ? Theme.px(48px) : 0px)
+    property <bool> any-pin: pins.length > 0 || cloud-pins.length > 0;
+    property <length> content-height: rows.length == 0 ? (any-pin ? 0px : Theme.px(48px))
         : rows.length * row-height + rows[rows.length - 1].sections-above * section-height + Theme.px(4px);
     property <length> list-height: min(list-max-height, content-height);
     // with no filter, source or chip, an empty list means nothing is saved yet
     property <bool> unfiltered: filter-box.text == "" && ConnectionState.source == "" && ConnectionState.chip == "";
     // sized to its parts (an unset height would stretch to the window's)
-    height: filter-height + chips-height + pins-height + list-height + footer-height;
+    height: filter-height + chips-height + saved-tiles.height + cloud-tiles.height + list-height + footer-height;
 
     // the top of row `i` in the list, its section's title above it
     pure function row-top(i: int) -> length {
@@ -202,6 +300,11 @@ export component ConnectionDropdown inherits Rectangle {
     function relist() {
         ConnectionState.list-requested(filter-box.text);
         list-flick.content-y = 0;
+    }
+
+    function unpin(id: string) {
+        ConnectionState.pin-toggled(id);
+        relist();
     }
 
     // absorbs clicks on blank space so they don't close the dropdown
@@ -229,6 +332,8 @@ export component ConnectionDropdown inherits Rectangle {
                         root.connection-clicked(rows[ConnectionState.highlighted].id);
                     } else if pins.length > 0 {
                         root.connection-clicked(pins[0].id);
+                    } else if cloud-pins.length > 0 {
+                        root.connection-clicked(cloud-pins[0].id);
                     }
                 }
                 key-intercept(event) => {
@@ -320,88 +425,22 @@ export component ConnectionDropdown inherits Rectangle {
             }
         }
 
-        // the pins: two per line, a click connects, the star unpins
-        if pins.length > 0: Rectangle {
-            height: pins-height;
-            HorizontalLayout {
-                y: 0;
-                height: section-height;
-                padding-left: Theme.px(12px);
-                Text {
-                    text: @tr("PINNED");
-                    font-size: Theme.pt(10.5px);
-                    font-weight: 600;
-                    color: Theme.text-tertiary;
-                    vertical-alignment: center;
-                }
-            }
-            for p[i] in pins: Rectangle {
-                property <length> tile-width: (parent.width - Theme.px(16px) - pin-gap) / 2;
-                x: Theme.px(8px) + mod(i, 2) * (tile-width + pin-gap);
-                y: section-height + floor(i / 2) * (pin-height + pin-gap);
-                width: tile-width;
-                height: pin-height;
-                border-radius: Theme.radius-sm;
-                border-width: 1px;
-                border-color: p.active ? Theme.accent-blue-dim : Theme.border-soft;
-                background: p.active ? Theme.bg-selected-soft
-                    : (tile-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
-                tile-area := TouchArea {
-                    accessible-role: list-item;
-                    accessible-label: p.name;
-                    accessible-action-default => { tile-area.clicked(); }
-                    mouse-cursor: pointer;
-                    clicked => { root.connection-clicked(p.id); }
-                    tile-area-keys := KeyActivation {
-                        activated => { tile-area.clicked(); }
-                    }
-                    FocusRing { shown: tile-area-keys.has-focus; }
-                }
-                HorizontalLayout {
-                    padding-left: Theme.px(8px);
-                    padding-right: Theme.px(2px);
-                    spacing: Theme.px(7px);
-                    VerticalLayout {
-                        alignment: center;
-                        if p.has-tint: TintDot { tint: p.tint; size: Theme.px(7px); }
-                        if !p.has-tint: IconDot { size: Theme.px(7px); tint: Theme.text-tertiary; }
-                    }
-                    Text {
-                        text: p.name;
-                        font-size: Theme.pt(12px);
-                        font-weight: p.active ? 700 : 500;
-                        color: Theme.text-primary;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                    }
-                    if p.active || p.kept: OpenMark { active: p.active; kept: p.kept; }
-                    if p.cluster: VerticalLayout {
-                        alignment: center;
-                        IconCluster { size: Theme.px(12px); tint: Theme.text-tertiary; }
-                    }
-                    if p.ssh-label != "": VerticalLayout {
-                        alignment: center;
-                        IconLock { size: Theme.px(11px); tint: Theme.text-tertiary; }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            box-size: Theme.px(22px);
-                            hint: @tr("Unpin");
-                            clicked => {
-                                ConnectionState.pin-toggled(p.id);
-                                root.relist();
-                            }
-                            IconStar { size: Theme.px(12px); filled: true; tint: Theme.accent-yellow; }
-                        }
-                    }
-                }
-            }
+        saved-tiles := PinnedTiles {
+            title: @tr("PINNED");
+            pins: root.pins;
+            picked(id) => { root.connection-clicked(id); }
+            edited(id) => { root.edit-clicked(id); }
+            unpinned(id) => { root.unpin(id); }
+        }
+        cloud-tiles := PinnedTiles {
+            title: ConnectionState.cloud-pins-title;
+            pins: root.cloud-pins;
+            picked(id) => { root.connection-clicked(id); }
+            edited(id) => { root.edit-clicked(id); }
+            unpinned(id) => { root.unpin(id); }
         }
 
-        if rows.length == 0 && pins.length == 0: Text {
+        if rows.length == 0 && !root.any-pin: Text {
             height: list-height;
             text: root.unfiltered ? @tr("No saved connections yet") : @tr("No connection matches");
             color: Theme.text-tertiary;
@@ -1372,8 +1411,8 @@ export component ConnectionModal inherits Rectangle {
                 HorizontalLayout {
                     height: Theme.px(28px);
                     spacing: Theme.px(8px);
-                    // removing is one click to arm, a second to do it: the
-                    // button stays armed until the form is closed
+                    // removing is one click to arm, a second to do it: while armed, the button
+                    // has the row to itself with Cancel, which disarms it
                     if root.is-edit: ModalButton {
                         text: root.confirming-delete ? @tr("Click again to delete") : @tr("Delete");
                         danger: true;
@@ -1387,12 +1426,21 @@ export component ConnectionModal inherits Rectangle {
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
-                    ModalButton {
+                    if !root.confirming-delete: ModalButton {
                         text: root.testing ? @tr("Testing…") : @tr("Test connection");
                         clicked => { if !root.testing { root.test(); } }
                     }
-                    ModalButton { text: @tr("Cancel"); clicked => { root.cancel(); } }
-                    ModalButton { text: @tr("Save"); primary: true; clicked => { root.save(); } }
+                    ModalButton {
+                        text: @tr("Cancel");
+                        clicked => {
+                            if root.confirming-delete {
+                                root.confirming-delete = false;
+                            } else {
+                                root.cancel();
+                            }
+                        }
+                    }
+                    if !root.confirming-delete: ModalButton { text: @tr("Save"); primary: true; clicked => { root.save(); } }
                 }
             }
         }

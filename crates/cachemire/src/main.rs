@@ -208,7 +208,12 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // asked before the stores are loaded: a file they can't read is moved aside
+    let first_start = cachemire_core::state::is_first_start();
     let state = Arc::new(AppState::load());
+    if first_start {
+        theme::pick_for_system(&state);
+    }
     // the interface language: needs the window (Slint) and the settings
     i18n::apply(state.settings.lock().language());
     let rt = cachemire_core::runtime::spawn();

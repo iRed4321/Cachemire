@@ -4,6 +4,18 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+### Added
+
+- **Connection list**: a setting (General) only shows the pinned AWS connections of the current AWS profile; the other pinned connections always show
+- **Theme**: on its first start, Cachemire is dark or light like the system (Windows and Linux)
+
+### Fixes
+
+- **Connection form**: the buttons no longer run out of the window when confirming a deletion
+- **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
+- **Key tree**: the right-click menu's delete confirmation fits in French too
+- **Title bar**: a long address no longer runs out of the connection's details
+
 ## 3.4.0 - 2026-12-07
 
 ### Added

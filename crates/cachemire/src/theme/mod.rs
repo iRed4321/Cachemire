@@ -2,8 +2,11 @@
 //! is derived) and the syntax themes picked in the settings, set on the Slint `Theme`
 //! global and kept as a [`Paint`] for the text Rust colors itself.
 
+mod system;
+
 use std::sync::LazyLock;
 
+use cachemire_core::state::AppState;
 use parking_lot::RwLock;
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -438,6 +441,16 @@ pub fn init(window: &MainWindow) {
     let preferences = window.global::<Preferences>();
     preferences.set_themes(ModelRc::new(VecModel::from(combos)));
     preferences.set_syntax_themes(ModelRc::new(VecModel::from(syntaxes)));
+}
+
+/// Saves Cachemire Dark or Light as the theme, after the system's dark mode; nothing when the
+/// system doesn't say.
+pub fn pick_for_system(state: &AppState) {
+    let Some(dark) = system::prefers_dark() else { return };
+    let id = if dark { "cachemire-dark" } else { "cachemire-light" };
+    if let Err(e) = state.settings.lock().set_theme(id) {
+        tracing::warn!("can't save the theme picked after the system's: {e}");
+    }
 }
 
 #[cfg(test)]

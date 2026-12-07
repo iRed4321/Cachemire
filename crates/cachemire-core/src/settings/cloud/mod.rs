@@ -375,6 +375,11 @@ impl SettingsStore {
         self.state.cloud.used.get(profile).copied()
     }
 
+    /// The profile that listed its endpoints last, if any did.
+    pub fn last_cloud_profile(&self) -> Option<&str> {
+        self.state.cloud.used.iter().max_by_key(|(_, used)| **used).map(|(name, _)| name.as_str())
+    }
+
     /// The local AWS profiles pinned at the top of the list, in the order they were pinned.
     pub fn cloud_pinned(&self) -> &[String] {
         &self.state.cloud.pinned

@@ -92,7 +92,8 @@ comment):
   the pinned cloud connections as last listed ([`PinnedCloud`](crate::settings::PinnedCloud): profile,
   name, address, account, region, server), forgotten when unpinned.
 - the title bar's connection list: `pinned_connections` (ids, in the order pinned), and the source
-  and profile chip picked over it (`connection_source`, `connection_chip`).
+  and profile chip picked over it (`connection_source`, `connection_chip`), and whether only the AWS
+  profile in use shows its pinned connections (`pins_by_cloud_profile`).
 
 Reads of the preferences are plain getters (`language`, `restore_session`, ...). `search_depth` is
 validated against [`SEARCH_DEPTHS`](crate::settings::SEARCH_DEPTHS) and falls back to

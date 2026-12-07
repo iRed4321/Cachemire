@@ -83,7 +83,9 @@ fn scope_of(app: &App, window: &MainWindow, kind: i32, id: &str) -> Option<(Clou
         let account = crate::cloud::account_of(app, window, &profile).filter(|account| !account.is_empty())?;
         Some((CloudScope::Account(account.clone()), profile, account))
     } else {
-        let key = app.state.connections.lock().cloud_key(id)?;
+        let listed = app.state.connections.lock().cloud_key(id);
+        // a pinned one may not be listed now: what was last seen of it says where it lives
+        let key = listed.or_else(|| app.state.settings.lock().pinned_cloud().iter().find(|p| p.id == id).map(|p| p.key()))?;
         let (name, detail) = (key.name.clone(), key.region.clone());
         Some((CloudScope::Endpoint(key), name, detail))
     }

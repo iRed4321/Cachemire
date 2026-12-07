@@ -483,7 +483,8 @@ component DetailLine inherits HorizontalLayout {
         color: Theme.text-primary;
         font-size: Theme.pt(root.mono ? 11px : 11.5px);
         font-family: root.mono ? Theme.font-mono : Theme.font-ui;
-        wrap: word-wrap;
+        // an address has no spaces to break at: it breaks anywhere
+        wrap: root.mono ? char-wrap : word-wrap;
     }
 }
 
@@ -543,6 +544,8 @@ export component ConnectionDetails inherits Rectangle {
             color: Theme.text-primary;
             font-size: Theme.pt(11.5px);
             wrap: word-wrap;
+            // lets a word longer than the line (an address) break too
+            overflow: elide;
         }
         if root.view.server != "": DetailLine { label: @tr("Server"); value: root.view.server; }
         if root.view.address != "": DetailLine { label: @tr("Address"); value: root.view.address; mono: true; }

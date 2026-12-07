@@ -52,6 +52,9 @@ export global ConnectionState {
     // ones apart (not in `rows`); the row the keyboard is on; "6 of 9"
     in-out property <[PickerRow]> rows: [];
     in-out property <[PickerRow]> pins: [];
+    // the AWS ones apart, under their title, when only those of the AWS profile in use show
+    in-out property <[PickerRow]> cloud-pins: [];
+    in-out property <string> cloud-pins-title: "";
     in-out property <int> highlighted: 0;
     in-out property <string> count-label: "";
     // the widest forms the count can take ("9 connections", "9 of 9"): its room never changes
@@ -296,6 +299,9 @@ export global Preferences {
     // reopens the connection the app was closed on, with its tabs and open folders
     in-out property <bool> restore-session: false;
     callback restore-session-toggled(enabled: bool);
+    // the connection list leaves out the pinned AWS connections of the other AWS profiles
+    in-out property <bool> pins-by-cloud-profile: false;
+    callback pins-by-cloud-profile-toggled(enabled: bool);
     // Windows: a shutdown or restart waits for the user while the app is open
     in-out property <bool> hold-shutdown: false;
     callback hold-shutdown-toggled(enabled: bool);

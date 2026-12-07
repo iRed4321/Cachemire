@@ -131,6 +131,8 @@ to them.
   brought closer to the text color when it would not read on the background. Both are picked in the
   Display settings (`Preferences.theme`, `syntax-theme`); picking one applies it, bumps
   `Theme.paint-tick` (the query box is colored again) and shows the tab again (`tabs::repaint`).
+  On the very first start (nothing saved yet), [`theme::pick_for_system`](crate::theme::pick_for_system)
+  picks Cachemire Dark or Light after the system's dark mode (`theme/system.rs`) and saves it.
   It also refills the Display page's preview (`Preferences.sample-*`, from
   [`key_detail::display_sample`](crate::key_detail::display_sample)), colored as the rows are. The
   preview (`DisplayPreview`) shows on the Display page, and above the search's results when they hold
