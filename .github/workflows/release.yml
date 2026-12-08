@@ -361,6 +361,7 @@ jobs:
           path: |
             target/debian/*.deb
             target/appimage*/*.AppImage
+            target/appimage*/*.AppImage.zsync
 
   # the tag is made here, on the released commit: it only exists once everything passed
   publish:

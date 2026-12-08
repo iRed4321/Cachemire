@@ -118,7 +118,7 @@ Téléchargez le fichier correspondant à votre système sur la [page des versio
 | Linux (Debian, Ubuntu) | `cachemire_<version>-1_amd64.deb` | à installer avec `sudo apt install ./cachemire_<version>-1_amd64.deb` |
 | Linux (toute distribution) | `Cachemire-<version>-x86_64.AppImage` | rendez-le exécutable (`chmod +x`) puis lancez-le |
 
-**Mises à jour** : sous Windows, **Paramètres › À propos** cherche une nouvelle version, puis télécharge et lance son installeur. Sous Linux, il ouvre la page de la version, d'où vous téléchargez le nouveau fichier.
+**Mises à jour** : sous Windows, **Paramètres › À propos** cherche une nouvelle version, puis télécharge et lance son installeur. Sous Linux, il ouvre la page de la version, d'où vous téléchargez le nouveau fichier ; l'AppImage peut aussi être mise à jour par AppImageUpdate, Gear Lever et les outils du même genre.
 
 ## Compiler depuis les sources
 

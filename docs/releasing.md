@@ -336,11 +336,14 @@ Only one release runs at a time; try builds run beside them, one per branch at a
 The files of a release:
 
 ```
-Cachemire-3.1.1-x64.msi            Windows installer
-Cachemire-Portable-3.1.1-x64.zip   Windows portable exe
-cachemire_3.1.1-1_amd64.deb        Debian / Ubuntu package
-Cachemire-3.1.1-x86_64.AppImage    Linux, any distribution
+Cachemire-3.1.1-x64.msi                 Windows installer
+Cachemire-Portable-3.1.1-x64.zip        Windows portable exe
+cachemire_3.1.1-1_amd64.deb             Debian / Ubuntu package
+Cachemire-3.1.1-x86_64.AppImage         Linux, any distribution
+Cachemire-3.1.1-x86_64.AppImage.zsync   what AppImageUpdate and the like read to update the AppImage
 ```
+
+The AppImage says where its next version is (`gh-releases-zsync`): a stable one follows the latest stable release, a beta (or a try build) the latest pre-release, a dev build nothing. A beta doesn't move to the stable release that way: the app's own check offers it. Renaming the AppImage or its `.zsync` would break the updates of those already installed.
 
 ### xtask in the workflows
 

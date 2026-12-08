@@ -49,14 +49,36 @@ pub fn package(fast: bool, with_zip: bool) -> Result<PathBuf> {
     stage(&root, &app_dir, profile)?;
 
     let output = out.join(format!("Cachemire-{version}-x86_64.AppImage"));
+    let zsync = out.join(format!("Cachemire-{version}-x86_64.AppImage.zsync"));
     let _ = std::fs::remove_file(&output);
-    // extract-and-run: no FUSE needed to run appimagetool itself
-    run(Command::new(appimagetool(&root)?).env("APPIMAGE_EXTRACT_AND_RUN", "1").env("ARCH", "x86_64").arg(&app_dir).arg(&output))?;
+    let _ = std::fs::remove_file(&zsync);
+    let update = update_information(&version);
+    // extract-and-run: no FUSE needed to run appimagetool itself; it writes the .zsync in its current folder
+    let mut tool = Command::new(appimagetool(&root)?);
+    tool.current_dir(&out).env("APPIMAGE_EXTRACT_AND_RUN", "1").env("ARCH", "x86_64");
+    if let Some(update) = &update {
+        tool.args(["--updateinformation", update]);
+    }
+    run(tool.arg(&app_dir).arg(&output))?;
+    if update.is_some() && !zsync.is_file() {
+        return Err(format!("appimagetool didn't write {}: install zsyncmake (the zsync package)", zsync.display()));
+    }
     println!("\nAppImage: {}", output.display());
     if with_zip {
         zip_file(&output, &output.with_extension("AppImage.zip"), 0o755)?;
     }
     Ok(output)
+}
+
+/// Where AppImageUpdate and the like find the next version: the latest stable release, or the latest
+/// pre-release for a beta (`latest-all` would take it back to a fix of the older stable). None for a dev build.
+fn update_information(version: &str) -> Option<String> {
+    let release = match version.split_once('-') {
+        None => "latest",
+        Some((_, "dev")) => return None,
+        Some(_) => "latest-pre",
+    };
+    Some(format!("gh-releases-zsync|iRed4321|Cachemire|{release}|Cachemire-*-x86_64.AppImage.zsync"))
 }
 
 /// Starts the app through the bundled loader, with the bundled libraries only (not the host's cache).
