@@ -1,7 +1,7 @@
 //! The app's log: a file per day in `logs/` beside the saved data (the last week is
 //! kept), and stderr in debug builds. `CACHEMIRE_LOG` sets the levels, as `warn,cachemire=debug`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
@@ -9,6 +9,18 @@ use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
 const DEFAULT_FILTER: &str = "warn,cachemire=info";
+
+/// The folder of the log files.
+pub fn dir() -> PathBuf {
+    cachemire_core::state::resolve_data_file().with_file_name("logs")
+}
+
+/// Opens the log folder in the user's file explorer, made first if it isn't there.
+pub fn open_dir() -> std::io::Result<()> {
+    let dir = dir();
+    std::fs::create_dir_all(&dir)?;
+    open::that_detached(dir)
+}
 
 /// Starts logging into `dir`; the guard flushes the file when dropped, so it is kept
 /// until the app ends. Panics are logged too, then reported as before.

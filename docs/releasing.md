@@ -432,10 +432,21 @@ $ cargo xtask build-installer-test --version 1.2.0
 
 It lands in `target/installer-test/`. Build two versions (say `1.2.0` then `1.3.0-beta.2`) to try an update. Worth checking after a change of `resources/cachemire.wxs`:
 
-- a first install asks for the Start menu entry and the desktop shortcut on its first page; an update asks nothing and keeps those choices (an unticked Start menu stays without the entry);
+- a first install asks for the Start menu entry, the desktop shortcut and "every user" on its first page. Left unticked, no administrator is asked (the stand-in app is only copied to `%LOCALAPPDATA%\Programs\Cachemire`, to delete by hand): tick it for the checks below;
+- an update asks nothing and keeps those choices (an unticked Start menu stays without the entry);
 - `cachemire` in Win+R starts it; Settings → Apps → Default apps lists Cachemire; Apps & features shows its links and "Open file location";
 - an update from inside the app shows only a progress bar, then reopens the app;
+- with a user install of the app (below), the MSI refuses to install a second one and says where to switch;
 - uninstalling removes the shortcuts, and through Modify, the data too when ticked. On GitHub: **Actions** → **Installer test** → **Run workflow** with a version, then download the artifact.
+
+## Trying the user install
+
+The stand-in app can't switch: it takes the real one, from two betas. Install the first with its MSI, "every user" unticked: no administrator prompt, one entry in the list of installed apps, the shortcuts ticked. Uninstall it, install it again with the box ticked, then in Settings → About:
+
+- **Switch to user install**, declining the administrator prompt: the app reopens as it was, its shortcuts too. Accepting it: `Program Files\Cachemire` is gone, the app is in `%LOCALAPPDATA%\Programs\Cachemire` and once in the list of installed apps, with its Start menu entry, desktop shortcut and taskbar pin;
+- **Update in the background**, then ship the second beta: the next start says nothing, the one after runs it, and the list of installed apps shows its version;
+- **Switch to system install** brings everything back to Program Files;
+- uninstalling a user install from the list of installed apps removes its folder, and the data only when asked to.
 
 ## Troubleshooting
 

@@ -629,8 +629,8 @@ export component IconSidebar inherits Rectangle {
     }
 }
 
-// a flask: what's experimental
-export component IconFlask inherits Rectangle {
+// two sliders: the advanced settings
+export component IconSliders inherits Rectangle {
     in property <color> tint: Theme.text-secondary;
     in property <length> size: 14px;
     width: size;
@@ -641,7 +641,7 @@ export component IconFlask inherits Rectangle {
         height: 100%;
         viewbox-width: 24;
         viewbox-height: 24;
-        commands: "M9 3 H15 M10 3 V9 L4.6 18.5 A1.7 1.7 0 0 0 6.1 21 H17.9 A1.7 1.7 0 0 0 19.4 18.5 L14 9 V3 M7.2 15 H16.8";
+        commands: "M3 7 H12.5 M17.5 7 H21 M15 4.5 A2.5 2.5 0 1 0 15 9.5 A2.5 2.5 0 1 0 15 4.5 Z M3 17 H6.5 M11.5 17 H21 M9 14.5 A2.5 2.5 0 1 0 9 19.5 A2.5 2.5 0 1 0 9 14.5 Z";
         fill: transparent;
         stroke: tint;
         stroke-width: 1.6px;

@@ -1,6 +1,6 @@
 // What Rust reads and writes, grouped by feature: each global is one feature's
 // state and the callbacks Rust answers. `main.slint` binds the components to them.
-import { ConnectionStatus, LanguageSetting, SettingsCategory, ShortcutAction, ShortcutRow, ProfileTint, KeyView, OpeningView, SearchScope, ExportFormat, ExportTarget, ThemeChoice } from "components/types.slint";
+import { ConnectionStatus, LanguageSetting, SettingsCategory, InstallKind, ShortcutAction, ShortcutRow, ProfileTint, KeyView, OpeningView, SearchScope, ExportFormat, ExportTarget, ThemeChoice } from "components/types.slint";
 import { AwsChip, AwsProfileRow, PickerRow, ConnectionRowData, ConnProfileRowData, ConnectionForm, SshProfileRowData, SshProfileForm, ConnProfileForm, KeyspaceRowData, SavedQueryRowData, TabData, SearchRowData, HistoryRow } from "components/types.slint";
 import { AllValuesRowData, FindResult, LineSelection, ValueLine, TableRowData, SuggestionRow, CompletionEdit, BadgeData } from "components/key-detail-types.slint";
 
@@ -261,8 +261,14 @@ export global About {
     in property <int> channel: 0;
     callback channel-picked(index: int);
     callback open-repo();
+    // opens the folder of the log files in the file explorer
+    callback open-logs();
     callback check();
     callback download();
+    // how the app is installed, what the last switch to the other install gave, and the switch
+    in property <InstallKind> install: InstallKind.other;
+    in property <string> install-status: "";
+    callback switch-install();
 }
 
 // The settings window: preferences, SSH profiles (never their passwords) and
@@ -297,6 +303,9 @@ export global Preferences {
     // looks for an update on the About page's channel each time the app starts
     in-out property <bool> check-updates-at-startup: false;
     callback check-updates-at-startup-toggled(enabled: bool);
+    // Windows: the update found at startup installs itself
+    in-out property <bool> background-updates: false;
+    callback background-updates-toggled(enabled: bool);
     // trusts and remembers an SSH server's host key seen for the first time, without asking
     in-out property <bool> accept-new-ssh-host-keys: false;
     callback accept-new-ssh-host-keys-toggled(enabled: bool);

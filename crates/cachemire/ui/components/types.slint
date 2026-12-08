@@ -98,6 +98,14 @@ export enum LanguageSetting {
     french,
 }
 
+// how the app is installed: on Windows, for the user only, for every user or portable
+export enum InstallKind {
+    other,
+    user,
+    system,
+    portable,
+}
+
 // the page of the settings window shown next to its list of categories
 export enum SettingsCategory {
     general,
@@ -105,8 +113,8 @@ export enum SettingsCategory {
     key-bindings,
     ssh-profiles,
     conn-profiles,
-    experimental,
-    // the version, the repository and the updates
+    advanced,
+    // the version, the repository, the updates and the logs
     about,
 }
 

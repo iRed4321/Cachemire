@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Cachemire MSI (WiX v6 or v7, `cargo xtask build-windows`): per-machine, in-place upgrades (never change
-     the UpgradeCode), a first page where nothing happens until Install, Update or Uninstall is clicked (a first
-     install also asks there for the shortcuts), and an offer to open the app on the last (CachemireExitDlg). -->
+     the UpgradeCode), a first page where nothing happens until Install, Update or Uninstall is clicked, and an
+     offer to open the app on the last (CachemireExitDlg). A first install asks on its first page for the
+     shortcuts and who it's for: the user alone by default (JUSTME), which this package only unpacks. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Cachemire"
            Manufacturer="Léo Parent"
@@ -12,6 +13,16 @@
            Compressed="yes">
 
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Cachemire is already installed." />
+    <!-- Cachemire installed for this user only (the app's own user install, crates/cachemire-core/src/install)
+         updates itself: this package would add a second one, unless it's the app switching to this install. -->
+    <Property Id="SWITCHINGTOSYSTEM" Secure="yes" />
+    <Property Id="USERINSTALL" Secure="yes">
+      <RegistrySearch Id="UserInstallSearch" Root="HKCU" Key="Software\Cachemire" Name="Exe" Type="file">
+        <FileSearch Id="UserInstallExe" Name="cachemire.exe" />
+      </RegistrySearch>
+    </Property>
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR SWITCHINGTOSYSTEM OR NOT USERINSTALL" Message="Cachemire is already installed, for you only. To update it, or to install it for every user, open it and go to Settings, About." />
+
     <MediaTemplate EmbedCab="yes" />
     <!-- no System Restore point first: saving one holds the install up, before the administrator prompt -->
     <Property Id="MSIFASTINSTALL" Value="1" />
@@ -42,12 +53,23 @@
     <CustomAction Id="DeleteUserData" Property="DeleteUserDataCmd" ExeCommand="/c rmdir /s /q &quot;[AppDataFolder]Cachemire&quot;" Execute="deferred" Impersonate="yes" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="DeleteUserData" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND DELETEUSERDATA=1" />
-      <Custom Action="DeleteShortcuts" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="DeleteShortcuts" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND NOT KEEPSHORTCUTS" />
       <Custom Action="CreateDesktopShortcut" Before="InstallFinalize" Condition="ADDDESKTOP = 1 AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
       <Custom Action="DeleteUserStartMenuShortcut" Before="InstallFinalize" Condition="WIX_UPGRADE_DETECTED AND NOT CACHEMIREREGISTERED AND NOT REMOVE" />
     </InstallExecuteSequence>
 
     <CustomAction Id="LaunchCachemire" FileRef="CachemireExe" ExeCommand="" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
+
+    <!-- A first install for the user alone, only ever asked by the first page's Install button: nothing is installed
+         by this package, nor any administrator asked. It's unpacked in the temporary folder (an administrative
+         install, /a), then the app installs itself from there (install, in crates/cachemire-core/src/install).
+         PFiles64 is the name WiX gives ProgramFiles64Folder in an unpacked package. -->
+    <SetProperty Id="UnpackExe" Value="[System64Folder]msiexec.exe" Before="UnpackForUser" Sequence="ui" Condition="JUSTME" />
+    <CustomAction Id="UnpackForUser" Property="UnpackExe" ExeCommand="/a &quot;[OriginalDatabase]&quot; /qn TARGETDIR=&quot;[TempFolder]Cachemire-[ProductCode]&quot;" Execute="immediate" Return="check" />
+    <SetProperty Id="UnpackedExe" Value="[TempFolder]Cachemire-[ProductCode]\PFiles64\Cachemire\cachemire.exe" Before="InstallForUser" Sequence="ui" Condition="JUSTME" />
+    <CustomAction Id="InstallForUser" Property="UnpackedExe" ExeCommand="--install &quot;[ADDSTARTMENU]&quot; &quot;[ADDDESKTOP]&quot;" Execute="immediate" Return="check" />
+    <SetProperty Id="UserExe" Value="[LocalAppDataFolder]Programs\Cachemire\cachemire.exe" After="InstallForUser" Sequence="ui" Condition="JUSTME" />
+    <CustomAction Id="LaunchUserCachemire" Property="UserExe" ExeCommand="" Execute="immediate" Return="asyncNoWait" />
 
     <!-- The shortcuts picked on the first page of a first install. The Start menu one is the package's
          own, for every user; an update keeps it or its absence (StartMenuShortcut, read below). The
@@ -55,6 +77,8 @@
     <Property Id="ADDSTARTMENU" Value="1" Secure="yes" />
     <Property Id="ADDDESKTOP" Value="1" Secure="yes" />
     <Property Id="DELETEUSERDATA" Secure="yes" />
+    <!-- set by the app when it switches to its user install: the user's shortcuts now lead there -->
+    <Property Id="KEEPSHORTCUTS" Secure="yes" />
     <Property Id="STARTMENUKEPT" Secure="yes">
       <RegistrySearch Id="StartMenuKeptSearch" Root="HKLM" Key="Software\Cachemire" Name="StartMenuShortcut" Type="raw" />
     </Property>
@@ -97,6 +121,9 @@
       <Component Id="Integration" Guid="5519469e-2d2e-4f95-960f-2a0a6fe08c50">
         <RegistryKey Root="HKLM" Key="Software\Cachemire" ForceDeleteOnUninstall="yes">
           <RegistryValue Type="string" Name="Installed" Value="1" KeyPath="yes" />
+          <!-- what the app reads to know it's this install, and to remove it -->
+          <RegistryValue Type="string" Name="InstallFolder" Value="[INSTALLFOLDER]" />
+          <RegistryValue Type="string" Name="ProductCode" Value="[ProductCode]" />
           <RegistryKey Key="Capabilities">
             <RegistryValue Type="string" Name="ApplicationName" Value="Cachemire" />
             <RegistryValue Type="string" Name="ApplicationDescription" Value="Knit-pick your Redis keys!" />
@@ -160,12 +187,15 @@
         <Control Id="TextUpdate" Type="Text" X="25" Y="70" Width="320" Height="60" Transparent="yes" NoPrefix="yes" Text="An older version of Cachemire is installed. Click Update to replace it with this version. Nothing changes until you do." Hidden="yes" ShowCondition="NOT Installed AND WIX_UPGRADE_DETECTED" />
         <Control Id="TextUninstall" Type="Text" X="25" Y="70" Width="320" Height="60" Transparent="yes" NoPrefix="yes" Text="Cachemire is installed on this computer. Click Uninstall to remove it. Nothing is removed until you do." Hidden="yes" ShowCondition="Installed" />
 
-        <Control Id="StartMenuCheck" Type="CheckBox" X="25" Y="140" Width="320" Height="18" Property="ADDSTARTMENU" CheckBoxValue="1" Text="Add to the Start menu (for every user)" Hidden="yes" ShowCondition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+        <Control Id="StartMenuCheck" Type="CheckBox" X="25" Y="140" Width="320" Height="18" Property="ADDSTARTMENU" CheckBoxValue="1" Text="Add to the Start menu" Hidden="yes" ShowCondition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
         <Control Id="DesktopCheck" Type="CheckBox" X="25" Y="160" Width="320" Height="18" Property="ADDDESKTOP" CheckBoxValue="1" Text="Add a shortcut to my desktop" Hidden="yes" ShowCondition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+        <Control Id="EveryUserCheck" Type="CheckBox" X="25" Y="190" Width="320" Height="18" Property="FOREVERYUSER" CheckBoxValue="1" Text="Install for every user of this computer (asks for an administrator)" Hidden="yes" ShowCondition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+        <Control Id="EveryUserText" Type="Text" X="37" Y="207" Width="308" Height="24" Transparent="yes" NoPrefix="yes" Text="Unticked, it's installed for you only and can update itself in the background. Settings, About can switch later." Hidden="yes" ShowCondition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
         <Control Id="DeleteUserDataCheck" Type="CheckBox" X="25" Y="140" Width="320" Height="18" Property="DELETEUSERDATA" CheckBoxValue="1" Text="Also delete my connections, settings and history" Hidden="yes" ShowCondition="Installed" />
 
         <Control Id="InstallButton" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Install" Hidden="yes" ShowCondition="NOT Installed AND NOT WIX_UPGRADE_DETECTED">
-          <Publish Event="EndDialog" Value="Return" />
+          <Publish Property="JUSTME" Value="1" Order="1" Condition="NOT FOREVERYUSER" />
+          <Publish Event="EndDialog" Value="Return" Order="2" />
         </Control>
         <Control Id="UpdateButton" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Update" Hidden="yes" ShowCondition="NOT Installed AND WIX_UPGRADE_DETECTED">
           <Publish Event="EndDialog" Value="Return" />
@@ -184,8 +214,9 @@
       <Property Id="LAUNCHCACHEMIRE" Value="1" />
       <Dialog Id="CachemireExitDlg" Width="370" Height="270" Title="Cachemire $(var.FullVersion)">
         <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Finish">
-          <Publish Event="DoAction" Value="LaunchCachemire" Order="1" Condition="LAUNCHCACHEMIRE = 1 AND NOT Installed AND NOT REMOVE" />
-          <Publish Event="EndDialog" Value="Return" Order="2" />
+          <Publish Event="DoAction" Value="LaunchCachemire" Order="1" Condition="LAUNCHCACHEMIRE = 1 AND NOT Installed AND NOT REMOVE AND NOT JUSTME" />
+          <Publish Event="DoAction" Value="LaunchUserCachemire" Order="2" Condition="LAUNCHCACHEMIRE = 1 AND JUSTME" />
+          <Publish Event="EndDialog" Value="Return" Order="3" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes" Text="Cancel" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="Back" />
@@ -203,6 +234,9 @@
 
       <InstallUISequence>
         <Show Dialog="StartDlg" Before="ProgressDlg" Condition="NOT REMOVE" />
+        <Custom Action="UnpackForUser" After="ProgressDlg" Condition="JUSTME" />
+        <Custom Action="InstallForUser" After="UnpackForUser" Condition="JUSTME" />
+        <ExecuteAction Sequence="1320" Condition="NOT JUSTME" />
         <Show Dialog="CachemireExitDlg" OnExit="success" />
       </InstallUISequence>
       <AdminUISequence>

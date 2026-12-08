@@ -19,6 +19,7 @@ mod error;
 mod fonts;
 mod host_key_dialog;
 mod i18n;
+mod install;
 mod key_detail;
 mod keyring_dialogs;
 mod keyspace;
@@ -142,7 +143,12 @@ fn main() -> Result<(), slint::PlatformError> {
     unsafe {
         std::env::set_var("KUBE_RS_UNSTABLE_CREATE_NO_WINDOW", "1")
     };
-    let _log = logging::init(&cachemire_core::state::resolve_data_file().with_file_name("logs"));
+    // an update's check, a switch to the other install, the uninstaller: no window opens
+    #[cfg(windows)]
+    if install::run_task() {
+        return Ok(());
+    }
+    let _log = logging::init(&logging::dir());
     let link = links::from_args(std::env::args().skip(1));
     // held until the process ends
     let instance = cachemire_core::state::lock_instance();
@@ -217,6 +223,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // the interface language: needs the window (Slint) and the settings
     i18n::apply(state.settings.lock().language());
     let rt = cachemire_core::runtime::spawn();
+    install::init(&window, state.clone(), rt.clone());
     updates::init(&window, state.clone(), rt.clone());
     // no auto-connect here unless the settings ask for the last session
     // back (see last_session): otherwise the user picks a connection
@@ -283,5 +290,8 @@ fn main() -> Result<(), slint::PlatformError> {
     last_session::save(&app, &window);
     save_window_state();
     connections::delete_temporary_relays(&app);
+    // the updated app takes the lock in turn
+    drop(instance);
+    updates::restart_if_updated();
     outcome
 }

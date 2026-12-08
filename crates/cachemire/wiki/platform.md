@@ -179,13 +179,36 @@ setting asks and the build is not a dev build, looks for a release at startup.
   other outcomes stay silent. The last session waits for this check (10 s at most), then, when an update
   is offered, for the settings window to be closed with no download under way (`Startup` in `updates.rs`);
   an installed update restores it at the next start. A link opened at launch doesn't wait. The result is kept in the thread-local `FOUND`; changing the channel clears it.
-- Download (Windows only, `cfg(windows)` in core): to `%TEMP%\cachemire-update`, written as `.part`,
+- Download (Windows, system installs; the others: see below): to `%TEMP%\cachemire-update`, written as `.part`,
   hashed while streaming, renamed when the checksum matches (no checksum means no check), then
   [`run_installer`](cachemire_core::updates) starts a hidden PowerShell (`-EncodedCommand`, script from
   [`update_script`](cachemire_core::updates::update_script)) and the event loop quits so the installer can
   replace the files. The script runs `msiexec /i … /passive /norestart` (a progress bar and the
   administrator prompt, no page to click), waits for it, then starts the app again as the user, unless
   the Restart Manager already did. On other platforms `launch` is a stub and `on_download` opens the release page instead.
+
+## Installs on Windows
+
+[`install::kind`](cachemire_core::install::kind) tells how the running executable is installed: `System` (the MSI, Program
+Files), `User` (`%LOCALAPPDATA%\Programs\Cachemire`), `Portable`, or `Other` (development builds, other systems). The MSI only
+registers system installs; a user install is the app's own work (`cachemire_core::install`): HKCU keys that mirror the MSI's,
+its entry in the list of installed apps, its shortcuts and its uninstaller.
+
+- First install: the MSI's first page makes a user install unless "Install for every user" is ticked. It unpacks itself in
+  the temporary folder (`msiexec /a`, no administrator) and runs the app there with `--install`, its own install skipped
+  (`JUSTME`). Without that page (`/passive`, `/qn`, an update) the MSI always makes or updates a system install.
+
+- Updates: `User` and `Portable` replace their own executable. `install::update` downloads the portable zip, checked against
+  the release's `SHA256SUMS` (required), runs the new executable with `--check-version`, renames the running one to
+  `cachemire-old-….exe` and gives its name to the new one. "Update in the background" does it at startup without holding
+  the last session; the About page's button does it, then restarts the app. Every release must answer `--check-version`.
+- Switching: the app starts the user folder's executable as a helper (`--switch-to-user`, `--switch-to-system`) and closes.
+  The helper waits for it, holds the instance lock, runs `msiexec` (the administrator prompt) and reopens the app, which
+  shows how it went (`CACHEMIRE_SWITCHED`). To a user install, keys and shortcuts are written before the MSI's removal
+  (`KEEPSHORTCUTS=1`) and undone if it fails; to a system one, the user install goes only once the MSI (`SWITCHINGTOSYSTEM=1`) is in.
+- A running executable can't be deleted, only renamed: one whose folder goes is moved to `%LOCALAPPDATA%\Temp`
+  (`cachemire-removed-….exe`), deleted at a later start or by the uninstaller's last command.
+- These arguments only count in first place, where a `cachemire://` link always is: a link can't ask for them.
 
 ## Logging
 
@@ -197,6 +220,8 @@ setting asks and the build is not a dev build, looks for a release at startup.
   `windows_subsystem` attribute at the top of `main.rs`).
 - Filter: `warn,cachemire=info` by default, overridden by `CACHEMIRE_LOG` (e.g. `warn,cachemire=debug`).
 - Panics are logged with a forced backtrace, then the previous hook runs.
+
+The About page's "Open the log folder" ([`logging::open_dir`](crate::logging::open_dir)) shows it in the file explorer.
 
 If the log directory cannot be written the app prints a line to stderr and goes on without a file.
 

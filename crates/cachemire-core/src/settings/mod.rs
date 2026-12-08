@@ -75,6 +75,9 @@ struct StoredSettings {
     // whether the app looks for an update on that channel each time it starts
     #[serde(default)]
     check_updates_at_startup: bool,
+    // Windows: whether the update found at startup installs itself, for the next start
+    #[serde(default)]
+    background_updates: bool,
     // whether the app reopens the last connection with its tabs and open folders
     #[serde(default)]
     restore_session: bool,
@@ -365,6 +368,17 @@ impl SettingsStore {
     pub fn set_check_updates_at_startup(&mut self, enabled: bool) -> Result<(), Error> {
         let mut next = self.state.clone();
         next.check_updates_at_startup = enabled;
+        self.commit(next, false)
+    }
+
+    /// Whether the update found at startup installs itself instead of being offered.
+    pub fn background_updates(&self) -> bool {
+        self.state.background_updates
+    }
+
+    pub fn set_background_updates(&mut self, enabled: bool) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.background_updates = enabled;
         self.commit(next, false)
     }
 

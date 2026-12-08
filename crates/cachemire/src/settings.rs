@@ -253,6 +253,18 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
         }
     });
 
+    // updates installed in the background (Windows): saved, and followed from the next start on
+    window.global::<Preferences>().set_background_updates(state.settings.lock().background_updates());
+    window.global::<Preferences>().on_background_updates_toggled({
+        let weak = window.as_weak();
+        let state = state.clone();
+        move |enabled| {
+            let Some(window) = weak.upgrade() else { return };
+            let result = state.settings.lock().set_background_updates(enabled);
+            saved(&window, result, |window| window.global::<Preferences>().set_background_updates(enabled));
+        }
+    });
+
     window.global::<Preferences>().set_accept_new_ssh_host_keys(state.settings.lock().accept_new_ssh_host_keys());
     window.global::<Preferences>().on_accept_new_ssh_host_keys_toggled({
         let weak = window.as_weak();

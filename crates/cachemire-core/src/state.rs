@@ -72,6 +72,11 @@ fn exe_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_default()
 }
 
+/// Whether the app keeps its data beside its executable.
+pub fn is_portable() -> bool {
+    exe_dir().join(PORTABLE_MARKER).is_file()
+}
+
 /// Copies the `files` an earlier version kept in `legacy` into `dir`, but only while
 /// `dir` has no saved connections of its own yet. Whether it copied every one there was.
 fn migrate_legacy_data(legacy: &Path, dir: &Path, files: &[&str]) -> bool {
@@ -90,7 +95,7 @@ fn migrate_legacy_data(legacy: &Path, dir: &Path, files: &[&str]) -> bool {
 /// executable, in a `data` folder there instead. Older layouts are copied over once.
 pub fn resolve_data_file() -> PathBuf {
     static DATA_FILE_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
-        if exe_dir().join(PORTABLE_MARKER).is_file() {
+        if is_portable() {
             let dir = exe_dir().join("data");
             let _ = std::fs::create_dir_all(&dir);
             return dir.join(DATA_FILE);

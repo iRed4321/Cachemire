@@ -9,6 +9,7 @@ pub mod error;
 pub mod explorer;
 pub mod export_files;
 pub mod i18n;
+pub mod install;
 pub mod json_path;
 pub mod key_name;
 pub mod link;

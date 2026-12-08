@@ -111,7 +111,7 @@ Download the file for your system from the [releases page](https://github.com/iR
 
 | System | File | What it is |
 |---|---|---|
-| Windows | `Cachemire-<version>-x64.msi` | the installer: Start menu entry, `cachemire://` links, updates |
+| Windows | `Cachemire-<version>-x64.msi` | the installer, for you only or for every user: Start menu entry, `cachemire://` links, updates |
 | Windows | `Cachemire-Portable-<version>-x64.zip` | the portable exe: unzip it and run it |
 | Linux (Debian, Ubuntu) | `cachemire_<version>-1_amd64.deb` | install it with `sudo apt install ./cachemire_<version>-1_amd64.deb` |
 | Linux (any distribution) | `Cachemire-<version>-x86_64.AppImage` | make it executable (`chmod +x`) and run it |

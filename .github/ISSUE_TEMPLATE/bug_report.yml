@@ -78,6 +78,6 @@ body:
     attributes:
       label: Log
       description: |
-        The day's file in `%APPDATA%\Cachemire\logs` (Windows) or `~/.local/share/Cachemire/logs` (Linux).
+        The day's file in the folder **Settings › About › Open the log folder** shows: `%APPDATA%\Cachemire\logs` (Windows) or `~/.local/share/Cachemire/logs` (Linux).
         Check it for host names or key names you'd rather not share.
       render: text

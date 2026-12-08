@@ -1,6 +1,7 @@
 //! A stand-in for Cachemire, packed in the real MSI to try installing, updating and removing it:
 //! a message box with the app's icon and the version it was built as, and a file in the app's
 //! data folder, for the uninstaller's "delete my data" checkbox. It shows the link it was opened with.
+//! Installed for the user only, it is just copied to their folder, to delete by hand.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 const VERSION: &str = match option_env!("CACHEMIRE_VERSION") {
@@ -12,6 +13,13 @@ fn main() {
     if let Some(app_data) = std::env::var_os("APPDATA") {
         let dir = std::path::Path::new(&app_data).join("Cachemire");
         let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("installer-test.txt"), VERSION));
+    }
+    if std::env::args().nth(1).as_deref() == Some("--install") {
+        let copied = std::env::var_os("LOCALAPPDATA").map(|local| {
+            let dir = std::path::Path::new(&local).join("Programs").join("Cachemire");
+            std::fs::create_dir_all(&dir).and_then(|_| std::fs::copy(std::env::current_exe()?, dir.join("cachemire.exe")))
+        });
+        std::process::exit(i32::from(!matches!(copied, Some(Ok(_)))));
     }
     // a cachemire:// link clicked, through the scheme the installer registers
     let opened = std::env::args().nth(1).map(|link| format!("\n\nOpened with: {link}")).unwrap_or_default();

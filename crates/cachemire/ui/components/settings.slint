@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
-import { LanguageSetting, OpeningView, SettingsCategory, ProfileTint, SshProfileRowData, SshProfileForm, ConnProfileForm, ThemeChoice } from "types.slint";
-import { VScrollBar, ModalButton, CheckRow, SegmentedToggle, IconButton, PastePopup, BackdropArea, KeyActivation, FocusRing } from "widgets.slint";
-import { IconPlus, IconPencil, IconSettings, IconKey, IconPalette, IconFlask, IconInfo, IconKeyboard, IconDisplay, IconUndo, IconSearch, IconClose } from "icons.slint";
+import { LanguageSetting, OpeningView, SettingsCategory, InstallKind, ProfileTint, SshProfileRowData, SshProfileForm, ConnProfileForm, ThemeChoice } from "types.slint";
+import { VScrollBar, ModalButton, CheckRow, SegmentedToggle, IconButton, PastePopup, BackdropArea, DisabledHint, KeyActivation, FocusRing } from "widgets.slint";
+import { IconPlus, IconPencil, IconSettings, IconKey, IconPalette, IconSliders, IconInfo, IconKeyboard, IconDisplay, IconUndo, IconSearch, IconClose } from "icons.slint";
 import { ConnectionModalField, ConnProfileRowData, TintDot } from "connection-picker.slint";
 import { Preferences, About, Shortcuts } from "../globals.slint";
 import { SearchField } from "key-detail-widgets.slint";
@@ -305,7 +305,7 @@ component CategoryIcon inherits Rectangle {
     if !root.results && root.category == SettingsCategory.key-bindings: IconKeyboard { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.ssh-profiles: IconKey { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.conn-profiles: IconPalette { size: Theme.icon-md; tint: root.tint; }
-    if !root.results && root.category == SettingsCategory.experimental: IconFlask { size: Theme.icon-md; tint: root.tint; }
+    if !root.results && root.category == SettingsCategory.advanced: IconSliders { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.about: IconInfo { size: Theme.icon-md; tint: root.tint; }
 }
 
@@ -628,6 +628,10 @@ global SettingTexts {
     out property <string> shutdown-hint: @tr("Windows then waits before shutting down or restarting, and names Cachemire as still open: Shut down anyway closes it. Off, Cachemire saves its tabs and closes along with Windows.");
     out property <string> pins-hint: @tr("Switch to another AWS profile to see its pinned connections; signed out, those of the last one used show. The other pinned connections always show.");
     out property <string> restore-hint: @tr("Cachemire reconnects to the connection it was closed on, with its tabs and open folders. An AWS connection signs in again first, in the browser if its session has expired.");
+    out property <string> background-hint: @tr("A new version is downloaded without asking, and runs the next time Cachemire starts.");
+    out property <string> user-install-hint: @tr("Cachemire is installed for you only. Switching installs it for every user of this PC: it asks for an administrator, then reopens. Your connections and settings are kept.");
+    out property <string> system-install-hint: @tr("Cachemire is installed for every user of this PC. Switching installs it for you only and removes it for the others: it asks for an administrator once, then reopens. Your connections and settings are kept.");
+    out property <string> logs-hint: @tr("One file per day, kept for a week: useful to report a problem. They can hold host and key names.");
     out property <string> updates-hint: @tr("Each time Cachemire starts, it looks for a newer version on the channel picked above, and opens it when there is one.");
     out property <string> server-search-hint: @tr("The global search lets Redis filter the data itself, so far less of it travels. It uses the server's CPU while it runs, needs permission to run scripts, and goes back to the normal search if the server refuses.");
     out property <string> ssh-hint: @tr("The active profile logs in to the SSH tunnels that have no username of their own. A connection that fills in its own username and password uses those instead.");
@@ -1291,8 +1295,8 @@ component KeyBindingSettings inherits VerticalLayout {
     }
 }
 
-// the Experimental page's one setting
-component ExperimentalSettings inherits VerticalLayout {
+// the Advanced page's one setting
+component AdvancedSettings inherits VerticalLayout {
     spacing: Theme.px(4px);
     CheckRow {
         text: @tr("Search on the server (Lua script)");
@@ -1304,11 +1308,16 @@ component ExperimentalSettings inherits VerticalLayout {
     }
 }
 
-// the About page: the version and the repository, then the updates, each hidden when its
+// the About page: the version and the repository, the updates, the install, then the logs, each hidden when its
 // `show-` is false (not found by the search)
 component AboutSettings inherits VerticalLayout {
     in property <bool> show-version: true;
     in property <bool> show-updates: true;
+    in property <bool> show-install: true;
+    in property <bool> show-logs: true;
+    // updates in the background go with the check at startup, and keep the app in the user's folder
+    property <bool> background-shown: About.install != InstallKind.other && Preferences.check-updates-at-startup;
+    property <bool> switch-blocked: About.install == InstallKind.user && Preferences.check-updates-at-startup && Preferences.background-updates;
 
     spacing: Theme.px(20px);
     if root.show-version: HorizontalLayout {
@@ -1390,6 +1399,18 @@ component AboutSettings inherits VerticalLayout {
             }
         }
         SettingHint { text: SettingTexts.updates-hint; }
+        if root.background-shown: HorizontalLayout {
+            alignment: start;
+            CheckRow {
+                property <bool> available: About.install != InstallKind.system;
+                text: @tr("Update in the background");
+                enabled: self.available;
+                checked: self.available && Preferences.background-updates;
+                toggled => { Preferences.background-updates-toggled(!Preferences.background-updates); }
+                if !self.available: DisabledHint { why: @tr("Switch to user install to enable this option"); }
+            }
+        }
+        if root.background-shown: SettingHint { text: SettingTexts.background-hint; }
         if About.status != "": Text {
             // a layout can't tell how far wrapped text grows: about 60 characters a line
             height: Theme.pt(16px) * max(1, ceil(self.text.character-count / 60));
@@ -1398,6 +1419,35 @@ component AboutSettings inherits VerticalLayout {
             color: Theme.text-secondary;
             wrap: word-wrap;
         }
+    }
+
+    if root.show-install && (About.install == InstallKind.user || About.install == InstallKind.system): VerticalLayout {
+        spacing: Theme.px(8px);
+        SettingTitle { text: @tr("Installation"); }
+        HorizontalLayout {
+            alignment: start;
+            ModalButton {
+                text: About.install == InstallKind.user ? @tr("Switch to system install") : @tr("Switch to user install");
+                enabled: !root.switch-blocked && !About.busy;
+                clicked => { About.switch-install(); }
+                if root.switch-blocked: DisabledHint { why: @tr("Disable background updates to switch to system install"); }
+            }
+        }
+        SettingHint { text: About.install == InstallKind.user ? SettingTexts.user-install-hint : SettingTexts.system-install-hint; }
+        if About.install-status != "": SettingHint { text: About.install-status; }
+    }
+
+    if root.show-logs: VerticalLayout {
+        spacing: Theme.px(8px);
+        SettingTitle { text: @tr("Logs"); }
+        HorizontalLayout {
+            alignment: start;
+            ModalButton {
+                text: @tr("Open the log folder");
+                clicked => { About.open-logs(); }
+            }
+        }
+        SettingHint { text: SettingTexts.logs-hint; }
     }
 }
 
@@ -1601,13 +1651,17 @@ export component SettingsModal inherits Rectangle {
     property <bool> found-restore: root.hit(@tr("General") + " " + @tr("Startup") + " " + @tr("Restore the last connection") + " " + SettingTexts.restore-hint);
     property <bool> found-shutdown: Platform.os == OperatingSystemType.windows
         && root.hit(@tr("General") + " " + @tr("Windows shutdown") + " " + @tr("Hold the shutdown while Cachemire is open") + " " + SettingTexts.shutdown-hint);
-    property <bool> found-server-search: root.hit(@tr("Experimental") + " " + @tr("Search on the server (Lua script)") + " " + SettingTexts.server-search-hint);
+    property <bool> found-server-search: root.hit(@tr("Advanced") + " " + @tr("Search on the server (Lua script)") + " " + SettingTexts.server-search-hint);
     property <bool> found-version: root.hit(@tr("About") + " Cachemire Léo Parent " + About.version + " " + @tr("GitHub repository"));
-    property <bool> found-updates: root.hit(@tr("About") + " " + @tr("Updates") + " " + @tr("Stable") + " " + @tr("Beta") + " " + @tr("Check for updates") + " " + @tr("Check for Updates at startup") + " " + SettingTexts.updates-hint);
+    property <bool> found-updates: root.hit(@tr("About") + " " + @tr("Updates") + " " + @tr("Stable") + " " + @tr("Beta") + " " + @tr("Check for updates") + " " + @tr("Check for Updates at startup") + " " + SettingTexts.updates-hint
+        + (About.install == InstallKind.other ? "" : " " + @tr("Update in the background") + " " + SettingTexts.background-hint));
+    property <bool> found-install: (About.install == InstallKind.user || About.install == InstallKind.system)
+        && root.hit(@tr("About") + " " + @tr("Installation") + " " + @tr("Switch to system install") + " " + @tr("Switch to user install") + " " + (About.install == InstallKind.user ? SettingTexts.user-install-hint : SettingTexts.system-install-hint));
+    property <bool> found-logs: root.hit(@tr("About") + " " + @tr("Logs") + " " + @tr("Open the log folder") + " " + SettingTexts.logs-hint);
     property <bool> found-ssh: root.hit(@tr("SSH profiles") + " " + @tr("Add profile") + " " + SettingTexts.ssh-hint + " " + @tr("Accept new SSH host keys automatically") + " " + SettingTexts.host-keys-hint);
     property <bool> found-conn: root.hit(@tr("Connection profiles") + " " + @tr("Add profile") + " " + SettingTexts.conn-hint);
     property <bool> found-any: root.found(SettingsCategory.general) || root.found(SettingsCategory.display) || root.found(SettingsCategory.key-bindings) || root.found(SettingsCategory.ssh-profiles)
-        || root.found(SettingsCategory.conn-profiles) || root.found(SettingsCategory.experimental) || root.found(SettingsCategory.about);
+        || root.found(SettingsCategory.conn-profiles) || root.found(SettingsCategory.advanced) || root.found(SettingsCategory.about);
 
     pure function found(category: SettingsCategory) -> bool {
         return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-pins || root.found-restore || root.found-shutdown
@@ -1615,8 +1669,8 @@ export component SettingsModal inherits Rectangle {
             : category == SettingsCategory.key-bindings ? root.query == "" || Shortcuts.rows.length > 0 || Shortcuts.standard.length > 0
             : category == SettingsCategory.ssh-profiles ? root.found-ssh
             : category == SettingsCategory.conn-profiles ? root.found-conn
-            : category == SettingsCategory.experimental ? root.found-server-search
-            : root.found-version || root.found-updates;
+            : category == SettingsCategory.advanced ? root.found-server-search
+            : root.found-version || root.found-updates || root.found-install || root.found-logs;
     }
 
     init => { Shortcuts.filter-changed("", "", ""); }
@@ -1771,8 +1825,8 @@ export component SettingsModal inherits Rectangle {
                             clicked => { root.select(self.category); }
                         }
                         if !root.searching: CategoryItem {
-                            category: SettingsCategory.experimental;
-                            text: @tr("Experimental");
+                            category: SettingsCategory.advanced;
+                            text: @tr("Advanced");
                             selected: root.category == self.category;
                             clicked => { root.select(self.category); }
                         }
@@ -1807,7 +1861,7 @@ export component SettingsModal inherits Rectangle {
                                 : root.category == SettingsCategory.key-bindings ? @tr("Key bindings")
                                 : root.category == SettingsCategory.ssh-profiles ? @tr("SSH profiles")
                                 : root.category == SettingsCategory.conn-profiles ? @tr("Connection profiles")
-                                : root.category == SettingsCategory.experimental ? @tr("Experimental")
+                                : root.category == SettingsCategory.advanced ? @tr("Advanced")
                                 : root.category == SettingsCategory.about ? @tr("About")
                                 : @tr("General");
                             font-size: Theme.pt(14px);
@@ -1837,8 +1891,8 @@ export component SettingsModal inherits Rectangle {
                     if !root.searching && root.category == SettingsCategory.key-bindings: SettingsPage {
                         KeyBindingSettings { }
                     }
-                    if !root.searching && root.category == SettingsCategory.experimental: SettingsPage {
-                        ExperimentalSettings { }
+                    if !root.searching && root.category == SettingsCategory.advanced: SettingsPage {
+                        AdvancedSettings { }
                     }
                     if !root.searching && root.category == SettingsCategory.about: SettingsPage {
                         AboutSettings { }
@@ -1902,10 +1956,10 @@ export component SettingsModal inherits Rectangle {
                                 edit(id, name, tint, read-only, light-tint) => { root.show-conn-form(id, name, tint, read-only, light-tint); }
                             }
                         }
-                        if root.found(SettingsCategory.experimental): ResultSection {
-                            category: SettingsCategory.experimental;
-                            text: @tr("Experimental");
-                            ExperimentalSettings { }
+                        if root.found(SettingsCategory.advanced): ResultSection {
+                            category: SettingsCategory.advanced;
+                            text: @tr("Advanced");
+                            AdvancedSettings { }
                         }
                         if root.found(SettingsCategory.about): ResultSection {
                             category: SettingsCategory.about;
@@ -1913,6 +1967,8 @@ export component SettingsModal inherits Rectangle {
                             AboutSettings {
                                 show-version: root.found-version;
                                 show-updates: root.found-updates;
+                                show-install: root.found-install;
+                                show-logs: root.found-logs;
                             }
                         }
                     }

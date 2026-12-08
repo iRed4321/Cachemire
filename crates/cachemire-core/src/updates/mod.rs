@@ -19,6 +19,8 @@ pub enum UpdateError {
     Json(#[from] serde_json::Error),
     #[error("the downloaded installer doesn't match its SHA-256 checksum")]
     Checksum,
+    #[error("the release has no SHA-256 checksum for {0}")]
+    NoChecksum(String),
 }
 
 /// The GitHub repository the releases live in.
@@ -164,6 +166,24 @@ fn parse_release(item: &Value) -> Option<Release> {
     Some(Release { version, page: item["html_url"].as_str()?.to_string(), installer, installer_sha256 })
 }
 
+/// Downloads `name`, a file of the release `version`, to a temporary folder and returns its path;
+/// it must match its line of the release's `SHA256SUMS`.
+#[cfg(windows)]
+pub fn download(version: &Version, name: &str) -> Result<std::path::PathBuf, UpdateError> {
+    let url = format!("https://github.com/{REPO}/releases/download/v{version}");
+    let sums = get_text(&format!("{url}/SHA256SUMS"), "*/*")?;
+    let sha256 = checksum_of(&sums, name).ok_or_else(|| UpdateError::NoChecksum(name.to_string()))?;
+    download_installer(&format!("{url}/{name}"), Some(sha256))
+}
+
+/// The checksum `sums` (`sha256sum`'s lines) gives for the file `name`.
+#[cfg(windows)]
+fn checksum_of<'a>(sums: &'a str, name: &str) -> Option<&'a str> {
+    sums.lines()
+        .filter_map(|line| line.split_once(char::is_whitespace))
+        .find_map(|(sum, file)| (file.trim_start_matches([' ', '*']).trim_end() == name && sum.len() == 64).then_some(sum))
+}
+
 /// Downloads the installer to a temporary folder and returns its path. It's written under
 /// a `.part` name first, renamed once whole and matching `sha256` (hex) when there is one.
 #[cfg(windows)]
@@ -171,7 +191,7 @@ pub fn download_installer(url: &str, sha256: Option<&str>) -> Result<std::path::
     let dir = std::env::temp_dir().join("cachemire-update");
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(url.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("Cachemire.msi"));
-    let part = path.with_extension("msi.part");
+    let part = path.with_added_extension("part");
     let written = write_checked(url, &part, sha256);
     if written.is_err() {
         let _ = std::fs::remove_file(&part);

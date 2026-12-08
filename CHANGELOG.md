@@ -9,6 +9,10 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Connection list**: a setting (General) only shows the pinned AWS connections of the current AWS profile; the other pinned connections always show
 - **AppImage**: AppImageUpdate and similar tools can update it, from the version after this one
 - **Connection list**: drag a pinned connection or AWS profile to move it among the others
+- **Settings**: a button in About opens the log folder, and the Experimental page is now called Advanced
+- **Windows**: a first install is now for you only, with no administrator prompt; a box on its first page installs for every user
+- **Windows**: Settings, About can switch between an install for every user and one for you only, which needs no administrator to update
+- **Windows**: with an install for you only, or the portable version, updates can download and install themselves in the background
 - **Table view**: edit a cell with the pencil shown on the selected one, or F2; only that cell changes in the value
 - **Theme**: on its first start, Cachemire is dark or light like the system (Windows and Linux)
 
