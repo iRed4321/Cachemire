@@ -12,41 +12,41 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: crates/cachemire/ui/main.slint:319 crates/cachemire/ui/main.slint:319
+#: crates/cachemire/ui/main.slint:332 crates/cachemire/ui/main.slint:332
 msgid "Show sidebar"
 msgstr "Afficher le panneau latéral"
 
-#: crates/cachemire/ui/main.slint:338
+#: crates/cachemire/ui/main.slint:351
 msgid "Couldn't use the AWS account"
 msgstr "Impossible d'utiliser le compte AWS"
 
-#: crates/cachemire/ui/main.slint:339
+#: crates/cachemire/ui/main.slint:352
 msgid "Select a key to open it"
 msgstr "Sélectionnez une clé pour l'ouvrir"
 
-#: crates/cachemire/ui/main.slint:340
+#: crates/cachemire/ui/main.slint:353
 msgid "Couldn't connect"
 msgstr "Connexion impossible"
 
-#: crates/cachemire/ui/main.slint:341
+#: crates/cachemire/ui/main.slint:354
 msgid "Pick a connection to get started"
 msgstr "Choisissez une connexion pour commencer"
 
-#: crates/cachemire/ui/main.slint:349
+#: crates/cachemire/ui/main.slint:362
 msgid "Browse the keyspace on the left and click a key."
 msgstr "Parcourez l'espace de clés à gauche et cliquez sur une clé."
 
-#: crates/cachemire/ui/main.slint:350
+#: crates/cachemire/ui/main.slint:363
 msgid "The top bar says why: reconnect from there, or pick another connection."
 msgstr ""
 "La barre du haut indique pourquoi : reconnectez-vous depuis celle-ci, ou "
 "choisissez une autre connexion."
 
-#: crates/cachemire/ui/main.slint:351
+#: crates/cachemire/ui/main.slint:364
 msgid "Use the connection selector in the top bar."
 msgstr "Utilisez le sélecteur de connexion dans la barre du haut."
 
-#: crates/cachemire/ui/main.slint:397
+#: crates/cachemire/ui/main.slint:410
 msgid "Write a Redisql query above (FROM/JOIN/WHERE/SELECT/LIMIT), then Run."
 msgstr ""
 "Écrivez une requête Redisql ci-dessus (FROM/JOIN/WHERE/SELECT/LIMIT), puis "
@@ -1749,12 +1749,12 @@ msgstr "Formater le YAML"
 msgid "Format XML"
 msgstr "Formater le XML"
 
-#: crates/cachemire/ui/components/widgets.slint:226
-#: crates/cachemire/ui/components/widgets.slint:226
-#: crates/cachemire/ui/components/widgets.slint:226
+#: crates/cachemire/ui/components/widgets.slint:229
+#: crates/cachemire/ui/components/widgets.slint:229
+#: crates/cachemire/ui/components/widgets.slint:229
 msgid "Paste"
 msgstr "Coller"
 
-#: crates/cachemire/ui/components/widgets.slint:296
+#: crates/cachemire/ui/components/widgets.slint:299
 msgid "Cut"
 msgstr "Couper"

@@ -46,9 +46,12 @@ export component FocusRing inherits Rectangle {
     border-color: Theme.accent-blue;
 }
 
-// Laid over a grayed-out control: tells `why` it is, as a hint, once the pointer rests on it.
+// Laid over a control: while it's grayed out, tells `why` ("" when it isn't) as a hint, once the
+// pointer rests on it.
 export component DisabledHint inherits TouchArea {
     in property <string> why;
+    visible: root.why != "";
+    changed why => { root.hide-hint(); }
     property <bool> shown: false;
     function hide-hint() {
         if root.shown {
@@ -59,7 +62,7 @@ export component DisabledHint inherits TouchArea {
     changed has-hover => { if !self.has-hover { root.hide-hint(); } }
     Timer {
         interval: 300ms;
-        running: root.has-hover && !root.shown;
+        running: root.has-hover && root.why != "" && !root.shown;
         triggered => {
             root.shown = true;
             Hint.show-below(root.why, root.absolute-position.x, root.absolute-position.y + root.height + Theme.px(6px));

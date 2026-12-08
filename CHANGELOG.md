@@ -22,6 +22,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
 - **Key tree**: the right-click menu's delete confirmation fits in French too
 - **Title bar**: a long address no longer runs out of the connection's details
+- **Window**: tooltips and short messages raised from a dialog now show above it, not behind
 
 ## 3.4.0 - 2026-12-07
 

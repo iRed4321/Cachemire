@@ -1407,7 +1407,7 @@ component AboutSettings inherits VerticalLayout {
                 enabled: self.available;
                 checked: self.available && Preferences.background-updates;
                 toggled => { Preferences.background-updates-toggled(!Preferences.background-updates); }
-                if !self.available: DisabledHint { why: @tr("Switch to user install to enable this option"); }
+                DisabledHint { why: parent.available ? "" : @tr("Switch to user install to enable this option"); }
             }
         }
         if root.background-shown: SettingHint { text: SettingTexts.background-hint; }
@@ -1430,7 +1430,7 @@ component AboutSettings inherits VerticalLayout {
                 text: About.install == InstallKind.user ? @tr("Switch to system install") : @tr("Switch to user install");
                 enabled: !root.switch-blocked && !About.busy;
                 clicked => { About.switch-install(); }
-                if root.switch-blocked: DisabledHint { why: @tr("Disable background updates to switch to system install"); }
+                DisabledHint { why: root.switch-blocked ? @tr("Disable background updates to switch to system install") : ""; }
             }
         }
         SettingHint { text: About.install == InstallKind.user ? SettingTexts.user-install-hint : SettingTexts.system-install-hint; }

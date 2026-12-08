@@ -105,6 +105,19 @@ export component MainWindow inherits Window {
     // a gear's hint shown when the list closes would stay, with nothing left to hide it
     changed aws-profiles-open => { if !aws-profiles-open { Hint.hide(); } }
     changed connections-open => { if !connections-open { Hint.hide(); } }
+    // so would one shown when a dialog opens over it, or closes with it
+    property <int> open-dialogs: (Preferences.open ? 1 : 0)
+        + (ValueEditor.open ? 1 : 0)
+        + (KeyNameDialog.open ? 1 : 0)
+        + (FolderDeleteDialog.open ? 1 : 0)
+        + (ConnectionTransfer.open ? 1 : 0)
+        + (CloudSettings.open ? 1 : 0)
+        + (ConnectionEditor.open ? 1 : 0)
+        + (ClusterBrowser.open ? 1 : 0)
+        + (KeyringDialog.open ? 1 : 0)
+        + (HostKeyDialog.open ? 1 : 0)
+        + (SecretsPrompt.open ? 1 : 0);
+    changed open-dialogs => { Hint.hide(); }
     property <length> aws-profiles-x: 0px;
     // the sidebar (the keyspace and the saved queries) is hidden; the tab bar has the button to bring it back
     in-out property <bool> sidebar-hidden: false;
@@ -613,91 +626,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // the hover hint (see Hint), at window level so nothing clips it; no TouchArea, so it never
-        // intercepts input; kept inside the window, eliding only text wider than the window
-        if Hint.visible: Rectangle {
-            x: max(Theme.px(4px), min(Hint.x, root.width - self.width - Theme.px(4px)));
-            y: Hint.above
-                ? max(Theme.px(4px), Hint.anchor-y - self.height)
-                : min(Hint.anchor-y, root.height - self.height - Theme.px(4px));
-            width: max(tooltip-label.width, Hint.footer == "" ? 0px : tooltip-footer.width) + Theme.px(16px);
-            height: Hint.footer == "" ? Theme.px(24px) : Theme.px(47px);
-            background: Theme.bg-elevated;
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: Theme.border-soft;
-            drop-shadow-color: Theme.shadow-color;
-            drop-shadow-blur: Theme.shadow-blur;
-            drop-shadow-offset-y: Theme.shadow-offset-y;
-
-            tooltip-label := Text {
-                x: Theme.px(8px);
-                y: (Theme.px(24px) - self.height) / 2;
-                width: min(self.preferred-width, root.width - Theme.px(24px));
-                text: Hint.text;
-                font-size: Theme.pt(12px);
-                font-family: Theme.font-mono;
-                color: Theme.text-primary;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            // the footer line, under a separator
-            if Hint.footer != "": Rectangle {
-                x: Theme.px(6px);
-                y: Theme.px(24px);
-                width: parent.width - Theme.px(12px);
-                height: 1px;
-                background: Theme.border-soft;
-            }
-            tooltip-footer := Text {
-                visible: Hint.footer != "";
-                x: Theme.px(8px);
-                y: Theme.px(25px) + (Theme.px(22px) - self.height) / 2;
-                width: min(self.preferred-width, root.width - Theme.px(24px));
-                text: Hint.footer;
-                font-size: Theme.pt(11px);
-                color: Theme.text-tertiary;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-        }
-
-        // toast pill: above the pointer (below it when there's no room, e.g.
-        // near the title bar), kept inside the window, no TouchArea so it
-        // never swallows input. Every dimension explicit — it doesn't size to content.
-        toast := Rectangle {
-            x: toast-anchor-x < 0px
-                ? (parent.width - self.width) / 2
-                : max(Theme.px(4px), min(toast-anchor-x - self.width / 2, parent.width - self.width - Theme.px(4px)));
-            y: toast-anchor-y < 0px
-                ? parent.height - Theme.px(26px) - self.height - Theme.px(14px)
-                : (toast-anchor-y - self.height - Theme.px(20px) >= Theme.px(4px)
-                    ? toast-anchor-y - self.height - Theme.px(20px)
-                    : toast-anchor-y + Theme.px(24px));
-            width: toast-label.preferred-width + Theme.px(28px);
-            height: Theme.px(30px);
-            border-radius: self.height / 2;
-            background: Theme.bg-elevated;
-            border-width: 1px;
-            border-color: Theme.border-soft;
-            drop-shadow-color: Theme.shadow-color;
-            drop-shadow-blur: Theme.shadow-blur;
-            drop-shadow-offset-y: Theme.shadow-offset-y;
-            opacity: toast-visible ? 1 : 0;
-            animate opacity { duration: 160ms; easing: ease-out; }
-
-            toast-label := Text {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                text: toast-text;
-                accessible-live-region: polite;
-                font-size: Theme.pt(12px);
-                font-weight: 600;
-                color: Theme.text-primary;
-                vertical-alignment: center;
-            }
-        }
-
         // the dialogs are placed by hand (`x`, `y`): an overlay doesn't count toward the size
         // of what it covers
         // takes the keyboard while open, so what is typed stays out of the window behind; an Esc
@@ -799,6 +727,92 @@ export component MainWindow inherits Window {
             width: 100%;
             height: 100%;
             clipboard-has-text() => { return root.clipboard-has-text(); }
+        }
+
+        // over the dialogs too, which raise hints and toasts of their own
+        // the hover hint (see Hint), at window level so nothing clips it; no TouchArea, so it never
+        // intercepts input; kept inside the window, eliding only text wider than the window
+        if Hint.visible: Rectangle {
+            x: max(Theme.px(4px), min(Hint.x, root.width - self.width - Theme.px(4px)));
+            y: Hint.above
+                ? max(Theme.px(4px), Hint.anchor-y - self.height)
+                : min(Hint.anchor-y, root.height - self.height - Theme.px(4px));
+            width: max(tooltip-label.width, Hint.footer == "" ? 0px : tooltip-footer.width) + Theme.px(16px);
+            height: Hint.footer == "" ? Theme.px(24px) : Theme.px(47px);
+            background: Theme.bg-elevated;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border-soft;
+            drop-shadow-color: Theme.shadow-color;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset-y;
+
+            tooltip-label := Text {
+                x: Theme.px(8px);
+                y: (Theme.px(24px) - self.height) / 2;
+                width: min(self.preferred-width, root.width - Theme.px(24px));
+                text: Hint.text;
+                font-size: Theme.pt(12px);
+                font-family: Theme.font-mono;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            // the footer line, under a separator
+            if Hint.footer != "": Rectangle {
+                x: Theme.px(6px);
+                y: Theme.px(24px);
+                width: parent.width - Theme.px(12px);
+                height: 1px;
+                background: Theme.border-soft;
+            }
+            tooltip-footer := Text {
+                visible: Hint.footer != "";
+                x: Theme.px(8px);
+                y: Theme.px(25px) + (Theme.px(22px) - self.height) / 2;
+                width: min(self.preferred-width, root.width - Theme.px(24px));
+                text: Hint.footer;
+                font-size: Theme.pt(11px);
+                color: Theme.text-tertiary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // toast pill: above the pointer (below it when there's no room, e.g.
+        // near the title bar), kept inside the window, no TouchArea so it
+        // never swallows input. Every dimension explicit — it doesn't size to content.
+        toast := Rectangle {
+            x: toast-anchor-x < 0px
+                ? (parent.width - self.width) / 2
+                : max(Theme.px(4px), min(toast-anchor-x - self.width / 2, parent.width - self.width - Theme.px(4px)));
+            y: toast-anchor-y < 0px
+                ? parent.height - Theme.px(26px) - self.height - Theme.px(14px)
+                : (toast-anchor-y - self.height - Theme.px(20px) >= Theme.px(4px)
+                    ? toast-anchor-y - self.height - Theme.px(20px)
+                    : toast-anchor-y + Theme.px(24px));
+            width: toast-label.preferred-width + Theme.px(28px);
+            height: Theme.px(30px);
+            border-radius: self.height / 2;
+            background: Theme.bg-elevated;
+            border-width: 1px;
+            border-color: Theme.border-soft;
+            drop-shadow-color: Theme.shadow-color;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset-y;
+            opacity: toast-visible ? 1 : 0;
+            animate opacity { duration: 160ms; easing: ease-out; }
+
+            toast-label := Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                text: toast-text;
+                accessible-live-region: polite;
+                font-size: Theme.pt(12px);
+                font-weight: 600;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
         }
     }
 

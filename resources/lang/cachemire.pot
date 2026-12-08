@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: cachemire VERSION\n"
-"POT-Creation-Date: 2026-12-08 21:14+0000\n"
+"POT-Creation-Date: 2026-12-08 21:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -12,40 +12,40 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: crates/cachemire/ui/main.slint:319
-#: crates/cachemire/ui/main.slint:319
+#: crates/cachemire/ui/main.slint:332
+#: crates/cachemire/ui/main.slint:332
 msgid "Show sidebar"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:338
+#: crates/cachemire/ui/main.slint:351
 msgid "Couldn't use the AWS account"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:339
+#: crates/cachemire/ui/main.slint:352
 msgid "Select a key to open it"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:340
+#: crates/cachemire/ui/main.slint:353
 msgid "Couldn't connect"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:341
+#: crates/cachemire/ui/main.slint:354
 msgid "Pick a connection to get started"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:349
+#: crates/cachemire/ui/main.slint:362
 msgid "Browse the keyspace on the left and click a key."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:350
+#: crates/cachemire/ui/main.slint:363
 msgid "The top bar says why: reconnect from there, or pick another connection."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:351
+#: crates/cachemire/ui/main.slint:364
 msgid "Use the connection selector in the top bar."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:397
+#: crates/cachemire/ui/main.slint:410
 msgid "Write a Redisql query above (FROM/JOIN/WHERE/SELECT/LIMIT), then Run."
 msgstr ""
 
@@ -1654,12 +1654,12 @@ msgstr ""
 msgid "Format XML"
 msgstr ""
 
-#: crates/cachemire/ui/components/widgets.slint:226
-#: crates/cachemire/ui/components/widgets.slint:226
-#: crates/cachemire/ui/components/widgets.slint:226
+#: crates/cachemire/ui/components/widgets.slint:229
+#: crates/cachemire/ui/components/widgets.slint:229
+#: crates/cachemire/ui/components/widgets.slint:229
 msgid "Paste"
 msgstr ""
 
-#: crates/cachemire/ui/components/widgets.slint:296
+#: crates/cachemire/ui/components/widgets.slint:299
 msgid "Cut"
 msgstr ""
