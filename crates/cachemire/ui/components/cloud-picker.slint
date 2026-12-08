@@ -1,10 +1,35 @@
 import { Theme } from "theme.slint";
 import { VScrollBar, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { SearchField } from "key-detail-widgets.slint";
-import { TintDot, ProfileChip } from "connection-picker.slint";
+import { TintDot, ProfileChip, PinTile, PinGrid } from "connection-picker.slint";
 import { IconCheck, IconDot, IconRefresh, IconSettings, IconStar } from "icons.slint";
 import { AwsAccount } from "../globals.slint";
 import { AwsChip, AwsProfileRow } from "types.slint";
+
+component ProfileTile inherits PinTile {
+    in property <AwsProfileRow> pin;
+    callback settings-clicked();
+    label: pin.name;
+    has-tint: pin.has-tint;
+    tint: pin.tint;
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            if pin.known: IconButton {
+                box-size: Theme.px(22px);
+                hint: @tr("Account settings");
+                clicked => { root.settings-clicked(); }
+                IconSettings { size: Theme.px(12px); tint: Theme.text-secondary; }
+            }
+            IconButton {
+                box-size: Theme.px(22px);
+                hint: @tr("Unpin");
+                clicked => { AwsAccount.pin-toggled(pin.name); }
+                IconStar { size: Theme.px(12px); filled: true; tint: Theme.accent-yellow; }
+            }
+        }
+    }
+}
 
 // Floating list under the title bar's AWS pill: a filter, chips keeping one connection profile,
 // the pinned profiles two per line, then the recent ones and the others, each with its account's
@@ -23,6 +48,8 @@ export component AwsProfileDropdown inherits Rectangle {
     init => {
         AwsAccount.list-requested("");
     }
+    // the tiles are rebuilt with the model: the dragged one is gone
+    changed pins => { pin-tiles.end-drag(); }
 
     width: Theme.px(460px);
     background: Theme.bg-elevated;
@@ -42,15 +69,11 @@ export component AwsProfileDropdown inherits Rectangle {
     property <int> chip-lines: AwsAccount.chip-lines.length;
     // the chips' lines and the line under them
     property <length> chips-height: chip-lines == 0 ? 0px : chip-lines * chip-height + (chip-lines - 1) * chip-gap + Theme.px(8px) + 1px;
-    property <length> pin-height: Theme.px(28px);
-    property <length> pin-gap: Theme.px(4px);
-    property <int> pin-lines: ceil(pins.length / 2);
-    property <length> pins-height: pins.length == 0 ? 0px : section-height + pin-lines * pin-height + (pin-lines - 1) * pin-gap + Theme.px(6px);
     property <length> content-height: profiles.length == 0 ? (pins.length == 0 ? Theme.px(48px) : 0px)
         : profiles.length * row-height + profiles[profiles.length - 1].sections-above * section-height + Theme.px(4px);
     property <length> list-height: min(list-max-height, content-height);
     // sized to its parts (an unset height would stretch to the window's)
-    height: filter-height + chips-height + pins-height + list-height + footer-height;
+    height: filter-height + chips-height + pin-tiles.height + list-height + footer-height;
 
     // the top of row `i` in the list, its section's title above it
     pure function row-top(i: int) -> length {
@@ -158,81 +181,39 @@ export component AwsProfileDropdown inherits Rectangle {
             }
         }
 
-        // the pins: two per line, a click picks one, its gear opens its account's settings (once
-        // known), its star unpins it
-        if pins.length > 0: Rectangle {
-            height: pins-height;
-            HorizontalLayout {
-                y: 0;
-                height: section-height;
-                padding-left: Theme.px(12px);
-                Text {
-                    text: AwsAccount.pins-title;
-                    font-size: Theme.pt(10.5px);
-                    font-weight: 600;
-                    color: Theme.text-tertiary;
-                    vertical-alignment: center;
+        // the pins: a click picks one, a drag moves it among the others, its gear opens its
+        // account's settings (once known), its star unpins it
+        pin-tiles := PinGrid {
+            title: AwsAccount.pins-title;
+            count: pins.length;
+            for p[i] in pins: ProfileTile {
+                pin: p;
+                active: p.name == root.selected;
+                // hidden while dragged, it keeps the pointer; the copy below follows it
+                opacity: pin-tiles.drag-from == i ? 0 : 1;
+                x: pin-tiles.tile-x(i);
+                y: pin-tiles.tile-y(i);
+                width: pin-tiles.tile-width;
+                height: pin-tiles.tile-height;
+                animate x, y { duration: pin-tiles.drag-from < 0 ? 0ms : 140ms; easing: ease-out; }
+                clicked => { root.picked(p.name); }
+                settings-clicked => { root.settings-clicked(p.name); }
+                drag-moved(dx, dy) => { pin-tiles.drag-tile(i, dx, dy); }
+                drag-ended => {
+                    let to = pin-tiles.end-drag();
+                    if to >= 0 && to != i {
+                        AwsAccount.pin-moved(p.name, pins[to].name);
+                    }
                 }
             }
-            for p[i] in pins: Rectangle {
-                property <length> tile-width: (parent.width - Theme.px(16px) - pin-gap) / 2;
-                x: Theme.px(8px) + mod(i, 2) * (tile-width + pin-gap);
-                y: section-height + floor(i / 2) * (pin-height + pin-gap);
-                width: tile-width;
-                height: pin-height;
-                border-radius: Theme.radius-sm;
-                border-width: 1px;
-                border-color: p.name == root.selected ? Theme.accent-blue-dim : Theme.border-soft;
-                background: p.name == root.selected ? Theme.bg-selected-soft
-                    : (tile-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
-                tile-area := TouchArea {
-                    accessible-role: list-item;
-                    accessible-label: p.name;
-                    accessible-action-default => { tile-area.clicked(); }
-                    mouse-cursor: pointer;
-                    clicked => { root.picked(p.name); }
-                    tile-area-keys := KeyActivation {
-                        activated => { tile-area.clicked(); }
-                    }
-                    FocusRing { shown: tile-area-keys.has-focus; }
-                }
-                HorizontalLayout {
-                    padding-left: Theme.px(8px);
-                    padding-right: Theme.px(2px);
-                    spacing: Theme.px(7px);
-                    VerticalLayout {
-                        alignment: center;
-                        if p.has-tint: TintDot { tint: p.tint; size: Theme.px(7px); }
-                        if !p.has-tint: IconDot { size: Theme.px(7px); tint: Theme.text-tertiary; }
-                    }
-                    Text {
-                        text: p.name;
-                        font-size: Theme.pt(12px);
-                        font-weight: p.name == root.selected ? 700 : 500;
-                        color: Theme.text-primary;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        HorizontalLayout {
-                            if p.known: IconButton {
-                                box-size: Theme.px(22px);
-                                hint: @tr("Account settings");
-                                clicked => { root.settings-clicked(p.name); }
-                                IconSettings { size: Theme.px(12px); tint: Theme.text-secondary; }
-                            }
-                            IconButton {
-                                box-size: Theme.px(22px);
-                                hint: @tr("Unpin");
-                                clicked => { AwsAccount.pin-toggled(p.name); }
-                                IconStar { size: Theme.px(12px); filled: true; tint: Theme.accent-yellow; }
-                            }
-                        }
-                    }
-                }
+            if pin-tiles.drag-from >= 0: ProfileTile {
+                pin: pins[pin-tiles.drag-from];
+                active: self.pin.name == root.selected;
+                dragging: true;
+                x: pin-tiles.drag-x;
+                y: pin-tiles.drag-y;
+                width: pin-tiles.tile-width;
+                height: pin-tiles.tile-height;
             }
         }
 

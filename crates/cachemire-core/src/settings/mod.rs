@@ -122,7 +122,7 @@ struct StoredSettings {
     // what is set for AWS accounts and their endpoints (none of the endpoints themselves)
     #[serde(default)]
     cloud: StoredCloud,
-    // the connections pinned at the top of the connection list, by id, in the order pinned
+    // the connections pinned at the top of the connection list, by id, in the order shown
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pinned_connections: Vec<String>,
     // whether the list only shows the pinned cloud connections of the AWS profile in use
@@ -149,6 +149,19 @@ pub struct SettingsStore {
     vault_usable: bool,
     /// set on a copy `staged` rehearses on: nothing is saved to the file
     dry_run: bool,
+}
+
+/// Moves `item` to where `place` is, those in between shifting by one towards where it was.
+/// False, with nothing moved, when it is there already or either isn't in the list.
+fn move_to_place(list: &mut Vec<String>, item: &str, place: &str) -> bool {
+    let index = |name: &str| list.iter().position(|other| other == name);
+    let (Some(from), Some(to)) = (index(item), index(place)) else { return false };
+    if from == to {
+        return false;
+    }
+    let item = list.remove(from);
+    list.insert(to, item);
+    true
 }
 
 impl VaultBacked for SettingsStore {
@@ -221,7 +234,7 @@ impl SettingsStore {
         self.commit(next, false)
     }
 
-    /// The connections pinned at the top of the connection list, by id, in the order pinned.
+    /// The connections pinned at the top of the connection list, by id, in the order shown.
     pub fn pinned_connections(&self) -> &[String] {
         &self.state.pinned_connections
     }
@@ -237,6 +250,15 @@ impl SettingsStore {
         next.cloud.pinned_connections.retain(|p| p.id != id);
         if pinned {
             next.pinned_connections.push(id.to_string());
+        }
+        self.commit(next, false)
+    }
+
+    /// Moves the pinned connection `id` to the place of the pinned `place`, see [`move_to_place`].
+    pub fn move_pinned_connection(&mut self, id: &str, place: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        if !move_to_place(&mut next.pinned_connections, id, place) {
+            return Ok(());
         }
         self.commit(next, false)
     }

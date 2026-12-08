@@ -8,6 +8,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 - **Connection list**: a setting (General) only shows the pinned AWS connections of the current AWS profile; the other pinned connections always show
 - **AppImage**: AppImageUpdate and similar tools can update it, from the version after this one
+- **Connection list**: drag a pinned connection or AWS profile to move it among the others
 - **Theme**: on its first start, Cachemire is dark or light like the system (Windows and Linux)
 
 ### Fixes

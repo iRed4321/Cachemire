@@ -73,6 +73,8 @@ export global ConnectionState {
     callback chip-picked(key: string);
     // pins `id` at the end of the pinned ones, or unpins it
     callback pin-toggled(id: string);
+    // moves the pin `id` to where the pin `place` is
+    callback pin-moved(id: string, place: string);
     // raised from Rust once a connection picked in the dropdown has connected
     callback established();
     callback disconnect-requested();
@@ -232,6 +234,8 @@ export global AwsAccount {
     callback chip-picked(key: string);
     // pins `name` at the end of the pinned ones, or unpins it, then lists again
     callback pin-toggled(name: string);
+    // moves the pin `name` to where the pin `place` is, then lists again
+    callback pin-moved(name: string, place: string);
     in-out property <string> profile: "";
     // the selected profile's account was reached (its connections are listed)
     in-out property <bool> account-known: false;

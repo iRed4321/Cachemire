@@ -139,7 +139,9 @@ builds it in [`picker::list`](crate::connections::picker), on `ConnectionState.l
   (`connections::select`) goes through `cloud::open_pinned`, which signs in, lists that profile and
   connects (`cloud::resume`), or says the endpoint is gone if that profile is the one listed. With `pins_by_cloud_profile` on, only
   the cloud pins of the AWS profile in use show (signed out, of the last one used), apart in
-  `ConnectionState.cloud_pins`; the saved ones always do;
+  `ConnectionState.cloud_pins`; the saved ones always do. A tile dragged among the others (`PinTile` and
+  `PinGrid`, shared with the AWS profiles) calls `pin_moved` with the pin whose place it takes, so the
+  order holds with some pins filtered out;
 - the rows come in two sections, saved then cloud, each last used
   first (`last_connected_at`; for a cloud connection, during the run only), titled only when both exist;
 - each row is one line: the name and address, then only what the connection has, its profile,
@@ -344,7 +346,7 @@ local profiles, selected profile, a `generation` counter and a pending [`resume`
   an estimated width, since Slint has no wrapping layout. `AwsAccount.chip` is the one picked ("" for all):
   `chip_picked` saves it (`set_cloud_chip`), and `list` shows the saved one while it exists, so it outlasts a
   closed list and a restart. The star calls `pin_toggled`: `set_cloud_pinned` keeps the pinned names in the
-  settings, in order. Pinned profiles leave `profiles` for `AwsAccount.pins`, drawn two per line above the
+  settings, in order, and a drag moves one (`pin_moved`, `move_cloud_pinned`). Pinned profiles leave `profiles` for `AwsAccount.pins`, drawn two per line above the
   list, with the same gear once their account is known; Enter in the filter box picks the first of them when the list is empty.
 - **Resume**: [`resume`](crate::cloud::resume) is how the last session reaches a cloud
   connection: it signs in if needed, lists the profile, then calls `connect_to`, unless the user made another

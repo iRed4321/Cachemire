@@ -475,5 +475,14 @@ pub(crate) fn init(window: &MainWindow) {
             crate::cloud::remember_pins(app);
         });
     });
+    state.on_pin_moved(|id, place| {
+        crate::app::with(|app, window| {
+            let saved = app.state.settings.lock().move_pinned_connection(&id, &place);
+            if let Err(e) = saved {
+                tracing::warn!("can't save the pinned connections: {e}");
+                crate::toast::show(window, &e.localized());
+            }
+        });
+    });
     state.on_edit_requested(|id| crate::app::with(|app, window| edit(app, window, &id)));
 }

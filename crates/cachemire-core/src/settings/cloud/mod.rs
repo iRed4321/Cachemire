@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{SettingsStore, StoredSettings};
+use super::{SettingsStore, StoredSettings, move_to_place};
 use crate::connection::{CloudKey, ConnectionItem, ServerKind, SshSettings};
 use crate::error::{Error, Invalid, NotFound};
 use crate::secret::Secret;
@@ -115,7 +115,7 @@ pub(super) struct StoredCloud {
     // when each local AWS profile last listed its endpoints (Unix ms), by profile name
     #[serde(default)]
     pub(super) used: BTreeMap<String, i64>,
-    // the local AWS profiles pinned at the top of the list, in the order they were pinned
+    // the local AWS profiles pinned at the top of the list, in the order shown
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) pinned: Vec<String>,
     // the connection profile chip picked over the list of profiles ("" for all of them)
@@ -380,7 +380,7 @@ impl SettingsStore {
         self.state.cloud.used.iter().max_by_key(|(_, used)| **used).map(|(name, _)| name.as_str())
     }
 
-    /// The local AWS profiles pinned at the top of the list, in the order they were pinned.
+    /// The local AWS profiles pinned at the top of the list, in the order shown.
     pub fn cloud_pinned(&self) -> &[String] {
         &self.state.cloud.pinned
     }
@@ -394,6 +394,15 @@ impl SettingsStore {
         next.cloud.pinned.retain(|p| p != profile);
         if pinned {
             next.cloud.pinned.push(profile.to_string());
+        }
+        self.commit(next, false)
+    }
+
+    /// Moves the pinned `profile` to the place of the pinned `place`, see [`move_to_place`].
+    pub fn move_cloud_pinned(&mut self, profile: &str, place: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        if !move_to_place(&mut next.cloud.pinned, profile, place) {
+            return Ok(());
         }
         self.commit(next, false)
     }

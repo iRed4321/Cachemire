@@ -395,6 +395,20 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
         }
     });
 
+    window.global::<AwsAccount>().on_pin_moved({
+        let app = app.clone();
+        move |name, place| {
+            let Some(window) = app.window.upgrade() else { return };
+            let saved = app.state.settings.lock().move_cloud_pinned(&name, &place);
+            if let Err(e) = saved {
+                tracing::warn!("can't save the pinned profiles: {e}");
+                crate::toast::show(&window, &e.localized());
+            }
+            let filter = app.cloud.borrow().filter.clone();
+            list(&app, &window, &filter);
+        }
+    });
+
     window.global::<AwsAccount>().on_chip_picked({
         let app = app.clone();
         move |key| {
