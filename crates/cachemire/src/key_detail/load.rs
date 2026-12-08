@@ -187,6 +187,7 @@ impl Ctx {
                         PanelContent { epoch, key: key.clone(), key_type, loaded: fields, current: shown, path, ..PanelContent::default() };
                     ctx.shared.install(next, renderings);
                     suggester.forget();
+                    ctx.shared.table_edited.store(false, Ordering::Relaxed);
                     ctx.show_view(window, Some(scroll));
                     // a tab restored with an active search and a hash not
                     // fully loaded yet: keep paging through the rest of it

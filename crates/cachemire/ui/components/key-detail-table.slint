@@ -1,14 +1,31 @@
 import { Theme } from "theme.slint";
-import { HDivider, HResizeHandle, VScrollBar, HScrollBar, WheelScroller, CheckBox, KeyActivation, FocusRing } from "widgets.slint";
+import { HDivider, HResizeHandle, VScrollBar, HScrollBar, WheelScroller, CheckBox, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyScroll, TableRowData } from "key-detail-types.slint";
 import { ScrollTopButton } from "key-detail-widgets.slint";
-import { IconSortTriangle } from "icons.slint";
+import { IconPencil, IconSortTriangle } from "icons.slint";
 
 // The outline of the cell with the keyboard focus (placed over the whole height of its row).
 component FocusOutline inherits Rectangle {
     border-width: Theme.px(2px);
     border-color: Theme.accent-blue;
     border-radius: Theme.radius-sm;
+}
+
+// The focused cell's pencil, at its right end over its text, or at the view's when the cell goes
+// on past it (`room`: how much of the cell, from its left edge, is before the view's right one).
+component CellEditButton inherits Rectangle {
+    in property <length> room;
+    callback clicked <=> button.clicked;
+    x: max(0px, root.room - self.width - Theme.px(3px));
+    width: Theme.px(20px);
+    height: Theme.px(20px);
+    border-radius: Theme.radius-sm;
+    background: Theme.bg-elevated;
+    button := IconButton {
+        box-size: root.width;
+        hint: @tr("Edit (F2)");
+        IconPencil { size: Theme.px(12px); tint: Theme.accent-blue; }
+    }
 }
 
 // One row of the table view. Every cell has an explicit width (from the
@@ -39,6 +56,11 @@ component TableRow inherits Rectangle {
     in property <int> focus-col: -1;
     callback cell-clicked(col: int);
     callback focus-shown(x: length, y: length, width: length, height: length);
+    // whether the focused cell shows its pencil, the view's right edge in the content, and the
+    // pencil's click
+    in property <bool> editable: false;
+    in property <length> view-right;
+    callback edit-clicked(col: int);
     // position in the table's content and the viewport window, deciding
     // `in-paint-window` like AllValuesRow's
     in property <length> row-y;
@@ -127,6 +149,11 @@ component TableRow inherits Rectangle {
                     }
                 }
                 if focused: FocusOutline { y: -Theme.px(4px); height: parent.height + Theme.px(8px); }
+                if focused && root.editable: CellEditButton {
+                    room: min(parent.width, root.view-right - parent.x);
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.edit-clicked(0); }
+                }
             }
             // Every cell is one line, elided at the column's edge, so every row is
             // the same height (same arrangement as the collapsed value rows).
@@ -197,6 +224,11 @@ component TableRow inherits Rectangle {
                     }
                 }
                 if focused: FocusOutline { y: -Theme.px(4px); height: parent.height + Theme.px(8px); }
+                if focused && root.editable: CellEditButton {
+                    room: min(parent.width, root.view-right - parent.x);
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.edit-clicked(j + 1); }
+                }
             }
         }
     }
@@ -333,6 +365,20 @@ export component TableView inherits Rectangle {
     callback cell-copy-requested(row: int, column: int);
     // Enter on a row: its field, to open it in the fields view
     callback row-activated(field: string);
+    // F2 or the pencil on the focused cell, when the values can be written: its row's field and
+    // array item, and its column. Once the editor it opens closes, the keys come back here.
+    in property <bool> editable: false;
+    in property <bool> editor-open: false;
+    pure callback is-binary(field: string) -> bool;
+    callback cell-edit-requested(field: string, item: int, column: int);
+    property <bool> editing-cell: false;
+    function edit-cell(row: int, col: int) {
+        if editable {
+            root.cell-edit-requested(rows[row].field, rows[row].item, col);
+            // (refused: no editor to come back from)
+            editing-cell = editor-open;
+        }
+    }
     // where the focused cell is in the window, for the menu key's context menu
     property <length> focus-x;
     property <length> focus-y;
@@ -395,7 +441,8 @@ export component TableView inherits Rectangle {
 
     // the arrow keys reach it from the focused cell's text, or from itself; Tab gives it the
     // first row in sight. Home/End go along the row, Ctrl+Home/End and the page keys up and down
-    // the rows, Space ticks the row, Enter opens it in the fields view, the menu key its menu.
+    // the rows, Space ticks the row, Enter opens it in the fields view, F2 edits the cell, the
+    // menu key opens the row's menu.
     if columns.length > 1: table-keys := FocusScope {
         focus-on-click: false;
         accessible-role: table;
@@ -403,6 +450,13 @@ export component TableView inherits Rectangle {
             ? root.rows[root.focus-row].field + " · " + (root.focus-col <= 0 ? root.row-column-title : root.columns[root.focus-col])
             : root.row-column-title;
         accessible-item-count: root.rows.length;
+        property <bool> editor-open: root.editor-open;
+        changed editor-open => {
+            if !self.editor-open && root.editing-cell {
+                root.editing-cell = false;
+                self.focus();
+            }
+        }
         focus-gained(reason) => {
             if root.focus-row < 0 && root.rows.length > 0 {
                 root.focus-row = max(0, min(root.rows.length - 1, floor(root.view-top / root.row-stride)));
@@ -452,6 +506,8 @@ export component TableView inherits Rectangle {
                 root.toggle-row(root.focus-row, event.modifiers.shift);
             } else if event.text == Key.Return {
                 root.row-activated(root.rows[root.focus-row].field);
+            } else if event.text == Key.F2 && root.editable {
+                root.edit-cell(root.focus-row, root.focus-col);
             } else if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
                 root.context-requested(root.focus-x, root.focus-y + root.focus-h, root.current-selection, root.rows[root.focus-row].field);
             } else {
@@ -617,6 +673,9 @@ export component TableView inherits Rectangle {
                                             root.focus-h = h;
                                             table-flick.reveal-cell(x, y, w, h);
                                         }
+                                        editable: root.editable && self.focus-col >= 0 && !root.is-binary(row.field);
+                                        view-right: root.flick-width-snapshot - root.content-x-snapshot;
+                                        edit-clicked(col) => { root.edit-cell(i, col); }
                                         row-y: parent.y;
                                         row-height: parent.height;
                                         visible: self.in-paint-window;

@@ -38,6 +38,10 @@ _version: 2
   fr: "Ce champ n'existe plus dans Redis."
 "This key no longer exists in Redis.":
   fr: "Cette clé n'existe plus dans Redis."
+"This row is no longer the same in Redis: reload it.":
+  fr: "Cette ligne n'est plus la même dans Redis : rechargez-la."
+"This value is too big to be loaded with the others: load it in the fields view first":
+  fr: "Cette valeur est trop grosse pour être chargée avec les autres : chargez-la d'abord dans la vue Champs"
 "This value isn't UTF-8 text: it can't be edited here":
   fr: "Cette valeur n'est pas du texte UTF-8 : elle ne peut pas être modifiée ici"
 # the keyspace's right-click menu: a new key, renaming or deleting a key or a folder
@@ -627,6 +631,8 @@ _version: 2
   fr: "Fermer une fenêtre ou un menu, replier la valeur sous le pointeur"
 "Move between a table's cells":
   fr: "Passer d'une cellule à l'autre d'un tableau"
+"Edit a table's cell":
+  fr: "Modifier une cellule d'un tableau"
 "Pick a suggestion":
   fr: "Choisir une suggestion"
 "Zoom":

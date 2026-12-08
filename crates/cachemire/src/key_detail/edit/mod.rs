@@ -1,6 +1,7 @@
 //! Editing a value: an open row's field in the value editor as JSON, YAML, XML or raw
 //! text, colored as it's typed, then written back to its hash field or string key once
-//! it's valid; or a new field of a hash, written once it has a name and a value.
+//! it's valid; or a new field of a hash, written once it has a name and a value; or one
+//! cell of the table (`cell`), the rest of its value left as it is.
 
 use parking_lot::Mutex;
 use std::cell::RefCell;
@@ -13,15 +14,22 @@ use serde_json::Value;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::error::Localize;
-use crate::{KeyPanel, MainWindow, ValueEditor};
+use crate::{KeyPanel, KeyView, MainWindow, ValueEditor};
 use cachemire_core::explorer::{self, Checked};
 use cachemire_core::key_name::KeyName;
 use cachemire_core::state::AppState;
 
 use super::Ctx;
+use super::field::Field;
 use super::formats::{EditKind, ShowFormat, check, colored_lines, edit_kind_for, format_xml, format_yaml, to_yaml, yaml_document};
 use super::load::LoadRequest;
 use super::scroll::{current_scroll, set_field_expanded};
+
+mod cell;
+use cell::Step;
+
+/// The text of a cell the editor opens small for: at most this many lines and characters.
+const SMALL_CELL: (usize, usize) = (8, 400);
 
 /// What the editor writes to: a key of a connection, and the hash field (`None`
 /// for a string key's whole value, or a field being added: `creating`).
@@ -31,6 +39,8 @@ struct EditTarget {
     key: String,
     field: Option<String>,
     creating: bool,
+    /// the part of the value's JSON edited, for a cell of the table (`None`: the whole value)
+    cell: Option<Vec<Step>>,
     /// what the text is edited and checked as; only JSON is rewritten on save
     kind: EditKind,
     /// the text the editor opened with; saving it unchanged writes nothing
@@ -48,7 +58,8 @@ struct EditTarget {
 
 /// What a write did to the field the editor was open on.
 enum Written {
-    Value,
+    /// the value now in Redis
+    Value(String),
     Renamed(String),
     Deleted,
     Added(String),
@@ -186,7 +197,71 @@ fn editor_view(raw: &str, hash: bool) -> (String, bool, bool) {
     (text, !json, json && raw.contains('\n'))
 }
 
+/// The format the editor opens `field` in from the table: what its text is, plain text as it is
+/// (but as a JSON string when it holds `\r`, which the editor's text drops).
+fn table_format(field: &Field) -> ShowFormat {
+    match field.table_value() {
+        _ if field.json.is_some() => ShowFormat::Json,
+        Some(_) if field.raw.trim_start().starts_with('<') => ShowFormat::Xml,
+        Some(_) => ShowFormat::Yaml,
+        None if field.raw.contains('\r') => ShowFormat::Json,
+        None => ShowFormat::Text,
+    }
+}
+
 impl Ctx {
+    /// Opens the editor on a cell of the table: the one under `column` (0 is "Field") in the row of
+    /// field `name`, or of its array's item `item` (-1 for none). It is the whole field under
+    /// "Field", and where the cell is the whole value or isn't a part of JSON.
+    fn edit_table_cell(&self, name: &str, item: i32, column: i32, target: &RefCell<Option<EditTarget>>) {
+        let Some(window) = self.weak.upgrade() else { return };
+        let panel = window.global::<KeyPanel>();
+        if !panel.get_editable() {
+            return;
+        }
+        let title = usize::try_from(column).ok().filter(|i| *i > 0).and_then(|i| panel.get_table_columns().row_data(i));
+        let (field, path, hash) = {
+            let content = self.shared.content.lock();
+            let Some(field) = content.loaded.iter().find(|f| f.name == name).cloned() else { return };
+            let path = title.and_then(|title| cell::cell_path(&field, content.path.path.as_ref(), usize::try_from(item).ok(), &title));
+            (field, path, content.is_hash())
+        };
+        if field.too_long.is_some() {
+            crate::toast::show(&window, &t!("This value is too big to be loaded with the others: load it in the fields view first"));
+            return;
+        }
+        let view = path.filter(|_| !field.is_binary()).and_then(|path| Some((cell::cell_view(&field.raw, &path)?, path)));
+        let Some(((text, kind), path)) = view else { return self.edit_value(name, table_format(&field), target) };
+        let editor = window.global::<ValueEditor>();
+        let label = cell::path_label(&path);
+        editor.set_field(if hash { format!("{name}  ·  {label}") } else { label }.into());
+        *target.borrow_mut() = Some(EditTarget {
+            connection: window.connection_id().to_string(),
+            key: panel.get_key_id().to_string(),
+            field: hash.then(|| name.to_string()),
+            creating: false,
+            cell: Some(path),
+            kind,
+            shown: text.clone(),
+            as_text: false,
+            multiline: false,
+            opened: Some(field.raw.clone()),
+            seen: Arc::default(),
+        });
+        editor.set_is_cell(true);
+        editor.set_small(text.lines().count() <= SMALL_CELL.0 && text.chars().count() <= SMALL_CELL.1);
+        editor.set_creating(false);
+        editor.set_key_name(panel.get_name());
+        editor.set_is_field(false);
+        editor.set_name(name.into());
+        editor.set_kind(kind.index());
+        editor.set_text(text.into());
+        editor.set_error(Default::default());
+        editor.set_conflict(Default::default());
+        editor.set_saving(false);
+        editor.set_open(true);
+    }
+
     /// Opens the editor on field `name` of the shown key, as the kind its row's `format` gives.
     fn edit_value(&self, name: &str, format: ShowFormat, target: &RefCell<Option<EditTarget>>) {
         let Some(window) = self.weak.upgrade() else { return };
@@ -209,6 +284,7 @@ impl Ctx {
             key: panel.get_key_id().to_string(),
             field: hash.then(|| name.to_string()),
             creating: false,
+            cell: None,
             kind,
             shown: text.clone(),
             as_text,
@@ -217,6 +293,8 @@ impl Ctx {
             seen: Arc::default(),
         });
         let editor = window.global::<ValueEditor>();
+        editor.set_is_cell(false);
+        editor.set_small(false);
         editor.set_creating(false);
         editor.set_key_name(panel.get_name());
         editor.set_field(if hash { name.into() } else { Default::default() });
@@ -242,6 +320,7 @@ impl Ctx {
             key: panel.get_key_id().to_string(),
             field: None,
             creating: true,
+            cell: None,
             kind: EditKind::Json,
             shown: String::new(),
             as_text: true,
@@ -250,6 +329,8 @@ impl Ctx {
             seen: Arc::default(),
         });
         let editor = window.global::<ValueEditor>();
+        editor.set_is_cell(false);
+        editor.set_small(false);
         editor.set_creating(true);
         editor.set_key_name(panel.get_name());
         editor.set_field(Default::default());
@@ -293,6 +374,18 @@ impl Ctx {
         let Some(target) = target.as_mut() else { return };
         let hash = target.field.is_some() || target.creating;
         let json = serde_json::from_str::<Value>(text).ok();
+        // a cell is JSON or the text of a JSON string, which each turns into the other
+        if target.cell.is_some() && target.kind != kind {
+            let new = match (kind, json) {
+                (EditKind::Json, _) => cell::cell_json(text, target.kind),
+                (_, Some(Value::String(plain))) => plain,
+                _ => text.to_string(),
+            };
+            target.kind = kind;
+            window.global::<ValueEditor>().set_kind(kind.index());
+            window.global::<ValueEditor>().set_text(new.into());
+            return;
+        }
         // (the text as `kind`, whether it is the same value shown another way)
         let (new, same) = match (target.kind, kind, json) {
             (from, to, _) if from == to => return,
@@ -330,6 +423,9 @@ impl Ctx {
         if !check(text, target.kind).is_empty() {
             return;
         }
+        if let Some(path) = target.cell.clone() {
+            return self.save_cell(text, &path, overwrite, target);
+        }
         let renamed = target.field.as_deref().filter(|field| *field != name).map(|_| name.to_string());
         if !target.creating && renamed.is_none() && text == target.shown {
             if let Some(window) = self.weak.upgrade() {
@@ -363,10 +459,43 @@ impl Ctx {
                 }
                 (field, _) => match explorer::write_value(&state, connection, &key, field.as_deref(), &raw, expected.as_deref()).await? {
                     Checked::Changed(current) => Err(WriteError::Changed(current)),
-                    Checked::Done | Checked::Taken => Ok(Written::Value),
+                    Checked::Done | Checked::Taken => Ok(Written::Value(raw)),
                 },
             };
             written
+        });
+    }
+
+    /// Writes `text` as the cell at `path` of the value the editor opened on; nothing when it is the
+    /// same. `overwrite` writes the cell in the value a first save found instead, so that only the
+    /// cell is written over, unless the cell's row isn't there any more.
+    fn save_cell(&self, text: &str, path: &[Step], overwrite: bool, target: EditTarget) {
+        let Some(window) = self.weak.upgrade() else { return };
+        let editor = window.global::<ValueEditor>();
+        let Some(opened) = target.opened.clone() else { return };
+        let new = cell::cell_json(text, target.kind);
+        let seen = if overwrite { target.seen.lock().clone() } else { None };
+        if seen.is_none() && cell::holds(&opened, path, &new) {
+            editor.set_open(false);
+            return;
+        }
+        // (a value gone from Redis is written whole again)
+        let (base, checked) = match seen {
+            Some(Some(now)) => (now, true),
+            Some(None) => (opened.clone(), false),
+            None => (opened.clone(), true),
+        };
+        let raw = cell::replace(&base, path, &new).filter(|_| cell::same_row(&opened, &base, path));
+        let Some(raw) = raw else {
+            editor.set_conflict(t!("This row is no longer the same in Redis: reload it.").as_ref().into());
+            return;
+        };
+        self.run_write(target, t!("Saved").into_owned(), move |state, connection, key, field| async move {
+            let expected = checked.then_some(base.as_str());
+            match explorer::write_value(&state, Some(&connection), &key, field.as_deref(), &raw, expected).await? {
+                Checked::Changed(current) => Err(WriteError::Changed(current)),
+                Checked::Done | Checked::Taken => Ok(Written::Value(raw)),
+            }
         });
     }
 
@@ -378,8 +507,23 @@ impl Ctx {
         let Some(seen) = target.borrow().as_ref().and_then(|t| t.seen.lock().take()) else { return };
         editor.set_conflict(Default::default());
         editor.set_error(Default::default());
-        match seen {
-            Some(raw) => {
+        let cell = target.borrow().as_ref().and_then(|t| Some((t.cell.clone()?, t.opened.clone()?)));
+        match (seen, cell) {
+            // a cell whose row moved: the table shows the value instead
+            (Some(raw), Some((path, opened))) => {
+                let view = cell::cell_view(&raw, &path).filter(|_| cell::same_row(&opened, &raw, &path));
+                let Some((text, kind)) = view else {
+                    let Some(target) = target.borrow().clone() else { return };
+                    editor.set_open(false);
+                    return self.show_written(&window, &target, Written::Value(raw));
+                };
+                if let Some(target) = target.borrow_mut().as_mut() {
+                    (target.opened, target.kind) = (Some(raw), kind);
+                }
+                editor.set_kind(kind.index());
+                editor.set_text(text.into());
+            }
+            (Some(raw), None) => {
                 let mut target = target.borrow_mut();
                 let Some(target) = target.as_mut() else { return };
                 let (text, as_text, multiline) = view_as(&raw, target.field.is_some(), target.kind);
@@ -389,7 +533,7 @@ impl Ctx {
                 }
                 editor.set_text(text.into());
             }
-            None => {
+            (None, _) => {
                 let Some(target) = target.borrow().clone() else { return };
                 editor.set_open(false);
                 self.show_written(&window, &target, Written::Deleted);
@@ -448,8 +592,20 @@ impl Ctx {
 
     /// After a write to `target`: what was fetched of its key is dropped, and the key is
     /// read again if it's still shown, scrolled to the field written (if it's still there).
+    /// Over the table, a value written just takes its place there.
     fn show_written(&self, window: &MainWindow, target: &EditTarget, written: Written) {
         let slot = (target.connection.clone(), target.key.clone());
+        let panel = window.global::<KeyPanel>();
+        if let Written::Value(raw) = &written
+            && panel.get_view() == KeyView::Table
+            && panel.get_key_id() == target.key.as_str()
+            && window.connection_id() == target.connection.as_str()
+        {
+            let name = target.field.clone().or_else(|| self.shared.content.lock().loaded.first().map(|f| f.name.clone()));
+            if name.is_some_and(|name| self.show_edited_value(window, &slot.0, &slot.1, &name, raw.clone())) {
+                return;
+            }
+        }
         self.shared.fetched.lock().remove(&slot);
         // a new hash is in Redis once a field is written
         self.shared.new_keys.lock().remove(&slot);
@@ -457,7 +613,7 @@ impl Ctx {
             return;
         }
         let shown = match (written, &target.field) {
-            (Written::Value, field) => field.clone(),
+            (Written::Value(_), field) => field.clone(),
             (Written::Renamed(to), from) => {
                 if let Some(from) = from {
                     set_field_expanded(window, from, false);
@@ -525,6 +681,10 @@ pub(super) fn init(window: &MainWindow, ctx: &Ctx) {
     window.global::<KeyPanel>().on_add_field({
         let (ctx, target) = (ctx.clone(), target.clone());
         move || ctx.add_field(&target)
+    });
+    window.global::<KeyPanel>().on_edit_table_cell({
+        let (ctx, target) = (ctx.clone(), target.clone());
+        move |field, item, column| ctx.edit_table_cell(&field, item, column, &target)
     });
     window.global::<KeyPanel>().on_edit_value({
         let ctx = ctx.clone();

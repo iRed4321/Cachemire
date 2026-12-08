@@ -428,6 +428,15 @@ check. `show_written` drops the cache entry and the `new_keys` entry, opens/clos
 `KeyScroll.reveal-field` and reloads the key (`reuse: false`). A new hash field (`add_field`) is written
 only if its name is free. Binary values are refused with a toast.
 
+**A table cell** (the focused cell's pencil, or F2: `edit_table_cell(field, item, column)`) is edited alone when it is a
+part of its field's JSON (`edit/cell.rs`): `cell_path` finds where it is, through the array item its row stands for
+(`TableRowData.item`) and the filter bar's path (`matched_values`), and `replace` changes only those bytes of the stored
+text. A string is edited as text, anything else as JSON ("Edit as" turns one into the other); a key the row's object
+doesn't have is added. Under "Field", for a cell that is the whole value, and for YAML, XML or plain text, the whole
+field is edited. "Overwrite" after a conflict writes the cell in the value now in Redis, unless its row isn't the same
+any more (`same_row`). A value saved from the table isn't read again: `show_edited_value` puts it in place, and
+`update_table` keeps the column widths, the ticks and the focused cell.
+
 ## Export, copy and full value
 
 `export/` builds JSON, escaped JSON or CSV (and, for one row, the text of its format) off the UI thread and then *opens* it in an external editor,

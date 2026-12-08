@@ -38,16 +38,15 @@ fn select_matches<'a>(path: &JsonPath, json: &'a Value) -> Vec<&'a Value> {
     }
 }
 
-/// One field's value after `path`, with how many matched: `None` if nothing
-/// does or the field isn't JSON. One match becomes the value; several become
-/// an array — laid out as a table (see [`super::table::build_table`]) per object/array.
-pub(super) fn filter_field(field: &Arc<Field>, path: &JsonPath) -> Option<(Arc<Field>, usize)> {
+/// The values of `field`'s JSON that `path` keeps (none when it isn't JSON); `None` when
+/// `path` keeps the field as it is.
+pub(super) fn matched_values<'a>(field: &'a Field, path: &JsonPath) -> Option<Vec<&'a Value>> {
     let has_value_key = field.json.as_ref().is_some_and(|json| json.get("value").is_some());
     if path.is_identity() || (path.is_value_alias_only() && !has_value_key) {
-        return Some((field.clone(), 1));
+        return None;
     }
-    let json = field.json.as_ref()?;
-    let matches: Vec<&Value> = match path.without_trailing_wildcard() {
+    let Some(json) = field.json.as_ref() else { return Some(Vec::new()) };
+    Some(match path.without_trailing_wildcard() {
         Some(parent) => {
             let parents = if parent.is_identity() { vec![json] } else { select_matches(&parent, json) };
             parents
@@ -60,7 +59,14 @@ pub(super) fn filter_field(field: &Arc<Field>, path: &JsonPath) -> Option<(Arc<F
                 .collect()
         }
         None => select_matches(path, json),
-    };
+    })
+}
+
+/// One field's value after `path`, with how many matched: `None` if nothing
+/// does or the field isn't JSON. One match becomes the value; several become
+/// an array — laid out as a table (see [`super::table::build_table`]) per object/array.
+pub(super) fn filter_field(field: &Arc<Field>, path: &JsonPath) -> Option<(Arc<Field>, usize)> {
+    let Some(matches) = matched_values(field, path) else { return Some((field.clone(), 1)) };
     let count = matches.len();
     let value = match matches.as_slice() {
         [] => return None,

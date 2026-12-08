@@ -635,6 +635,8 @@ export global KeyPanel {
     // whether a row's value, or its field name, isn't UTF-8 text: it can't be edited
     pure callback is-binary(field: string) -> bool;
     callback edit-value(field: string, format: int);
+    // opens the editor on a table cell: its row's field and array item, and its column (0 is "Field")
+    callback edit-table-cell(field: string, item: int, column: int);
     // the header's + on a hash: the editor, open on a new field
     callback add-field();
     // the header's share button: copies a link to the key shown

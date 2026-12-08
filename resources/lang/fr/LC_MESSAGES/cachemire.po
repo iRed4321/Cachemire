@@ -645,19 +645,23 @@ msgstr "Essayer de charger"
 msgid "Formatting..."
 msgstr "Mise en forme..."
 
+#: crates/cachemire/ui/components/key-detail-table.slint:26
+msgid "Edit (F2)"
+msgstr "Modifier (F2)"
+
 #. Redisql query's row number, say)
-#: crates/cachemire/ui/components/key-detail-table.slint:268
-#: crates/cachemire/ui/components/key-detail-table.slint:268
-#: crates/cachemire/ui/components/key-detail-table.slint:268
-#: crates/cachemire/ui/components/key-detail-table.slint:268
+#: crates/cachemire/ui/components/key-detail-table.slint:300
+#: crates/cachemire/ui/components/key-detail-table.slint:300
+#: crates/cachemire/ui/components/key-detail-table.slint:300
+#: crates/cachemire/ui/components/key-detail-table.slint:300
 msgid "Field"
 msgstr "Champ"
 
-#: crates/cachemire/ui/components/key-detail-table.slint:656
+#: crates/cachemire/ui/components/key-detail-table.slint:715
 msgid "Clear selection"
 msgstr "Effacer la sélection"
 
-#: crates/cachemire/ui/components/key-detail-table.slint:694
+#: crates/cachemire/ui/components/key-detail-table.slint:753
 msgid "Sort by {}"
 msgstr "Trier par {}"
 
@@ -707,6 +711,7 @@ msgstr "Respecter la casse"
 #: crates/cachemire/ui/components/key-detail-widgets.slint:767
 #: crates/cachemire/ui/components/key-detail-widgets.slint:767
 #: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:767
 msgid "JSON"
 msgstr "JSON"
 
@@ -751,48 +756,48 @@ msgstr "Exporter le tableau en CSV"
 msgid "Filter"
 msgstr "Filtre"
 
-#: crates/cachemire/ui/components/key-detail.slint:47
+#: crates/cachemire/ui/components/key-detail.slint:48
 msgid "Table"
 msgstr "Tableau"
 
-#: crates/cachemire/ui/components/key-detail.slint:204
+#: crates/cachemire/ui/components/key-detail.slint:205
 msgid "Show active tab's key"
 msgstr "Afficher la clé de l'onglet actif"
 
-#: crates/cachemire/ui/components/key-detail.slint:247
+#: crates/cachemire/ui/components/key-detail.slint:248
 msgid "Select a key"
 msgstr "Sélectionnez une clé"
 
-#: crates/cachemire/ui/components/key-detail.slint:278
+#: crates/cachemire/ui/components/key-detail.slint:279
 msgid "Refresh value"
 msgstr "Actualiser la valeur"
 
-#: crates/cachemire/ui/components/key-detail.slint:284
+#: crates/cachemire/ui/components/key-detail.slint:285
 msgid "Copy a link to this key"
 msgstr "Copier un lien vers cette clé"
 
-#: crates/cachemire/ui/components/key-detail.slint:298
+#: crates/cachemire/ui/components/key-detail.slint:299
 msgid "Search fields and values, or filter with $.path"
 msgstr "Chercher dans les champs et les valeurs, ou filtrer avec $.chemin"
 
-#: crates/cachemire/ui/components/key-detail.slint:346
+#: crates/cachemire/ui/components/key-detail.slint:347
 msgid "to refine"
 msgstr "pour affiner"
 
-#: crates/cachemire/ui/components/key-detail.slint:385
+#: crates/cachemire/ui/components/key-detail.slint:386
 msgid "Add a field"
 msgstr "Ajouter un champ"
 
-#: crates/cachemire/ui/components/key-detail.slint:391
-#: crates/cachemire/ui/components/key-detail.slint:391
+#: crates/cachemire/ui/components/key-detail.slint:392
+#: crates/cachemire/ui/components/key-detail.slint:392
 msgid "{} selected"
 msgstr "{} sélectionné(s)"
 
-#: crates/cachemire/ui/components/key-detail.slint:457
+#: crates/cachemire/ui/components/key-detail.slint:458
 msgid "No field matches this filter"
 msgstr "Aucun champ ne correspond à ce filtre"
 
-#: crates/cachemire/ui/components/key-detail.slint:457
+#: crates/cachemire/ui/components/key-detail.slint:458
 msgid "Nothing to show as a table: no rows, or the rows share no top-level keys"
 msgstr ""
 "Rien à afficher en tableau : aucune ligne, ou les lignes n'ont aucune clé "
@@ -1620,39 +1625,48 @@ msgstr "Modifier la connexion…"
 msgid "Disconnect"
 msgstr "Déconnecter"
 
-#: crates/cachemire/ui/components/value-editor.slint:140
+#: crates/cachemire/ui/components/value-editor.slint:144
 msgid "New field"
 msgstr "Nouveau champ"
 
-#: crates/cachemire/ui/components/value-editor.slint:140
+#: crates/cachemire/ui/components/value-editor.slint:144
+msgid "Edit cell"
+msgstr "Modifier la cellule"
+
+#: crates/cachemire/ui/components/value-editor.slint:144
 msgid "Edit value"
 msgstr "Modifier la valeur"
 
-#: crates/cachemire/ui/components/value-editor.slint:177
+#: crates/cachemire/ui/components/value-editor.slint:181
+#: crates/cachemire/ui/components/value-editor.slint:181
 msgid "Edit as"
 msgstr "Modifier en"
 
-#: crates/cachemire/ui/components/value-editor.slint:229
+#: crates/cachemire/ui/components/value-editor.slint:182
+msgid "Text"
+msgstr "Texte"
+
+#: crates/cachemire/ui/components/value-editor.slint:239
 msgid "This value is too long to edit here."
 msgstr "Cette valeur est trop longue pour être modifiée ici."
 
-#: crates/cachemire/ui/components/value-editor.slint:385
+#: crates/cachemire/ui/components/value-editor.slint:398
 msgid "Reload"
 msgstr "Recharger"
 
-#: crates/cachemire/ui/components/value-editor.slint:389
+#: crates/cachemire/ui/components/value-editor.slint:402
 msgid "Overwrite"
 msgstr "Écraser"
 
-#: crates/cachemire/ui/components/value-editor.slint:412
+#: crates/cachemire/ui/components/value-editor.slint:425
 msgid "Format JSON"
 msgstr "Formater le JSON"
 
-#: crates/cachemire/ui/components/value-editor.slint:412
+#: crates/cachemire/ui/components/value-editor.slint:425
 msgid "Format YAML"
 msgstr "Formater le YAML"
 
-#: crates/cachemire/ui/components/value-editor.slint:412
+#: crates/cachemire/ui/components/value-editor.slint:425
 msgid "Format XML"
 msgstr "Formater le XML"
 

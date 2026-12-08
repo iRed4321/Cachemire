@@ -48,6 +48,8 @@ pub(super) struct TableData {
     sort: Option<ColumnSort>,
     /// per row: its field's name, and one cell for each column after "Field"
     rows: Vec<(String, Vec<StyledText>)>,
+    /// per row: which item of its field's array it is, -1 when it is the field's whole value
+    items: Vec<i32>,
     /// said in the filter bar when the table doesn't show every row
     note: String,
 }
@@ -61,6 +63,7 @@ impl TableData {
             sortable: Vec::new(),
             sort: None,
             rows: Vec::new(),
+            items: Vec::new(),
             note: String::new(),
         }
     }
@@ -90,6 +93,12 @@ fn table_source_rows(fields: &[Arc<Field>]) -> Vec<TableSourceRow<'_>> {
         }
     }
     rows
+}
+
+/// Which item of its field's array `row` is (see [`table_source_rows`]), -1 when it is the whole value.
+fn row_item((field, value): &TableSourceRow) -> i32 {
+    let (Some(Value::Array(items)), Some(value)) = (field.table_value(), value) else { return -1 };
+    items.as_ptr_range().contains(&std::ptr::from_ref(*value)).then(|| items.element_offset(value)).flatten().map_or(-1, |i| i as i32)
 }
 
 /// The order asked for a table's rows: by the column with this title (`None` for "Field"),
@@ -289,6 +298,7 @@ pub(super) fn build_table(fields: &[Arc<Field>], needles: &[String], case_sensit
         })
         .collect();
 
+    let items = rows.iter().map(row_item).collect();
     let mut titles = Vec::with_capacity(columns.len() + 1);
     titles.push(t!("Field").into_owned());
     titles.extend(columns.iter().map(|column| column.title().to_string()));
@@ -311,7 +321,7 @@ pub(super) fn build_table(fields: &[Arc<Field>], needles: &[String], case_sensit
     } else {
         String::new()
     };
-    TableData { columns: titles, widths, wants, sortable, sort, rows: cells, note }
+    TableData { columns: titles, widths, wants, sortable, sort, rows: cells, items, note }
 }
 
 /// The width a column's header needs for `title`, and for its ordering triangle when `sortable`.
@@ -408,27 +418,50 @@ pub(super) fn table_cell_left_out(fields: &[Arc<Field>], row: usize, column: usi
     rows.get(row).map(|(field, _)| *field).filter(|field| field.too_long.is_some()).map(|field| field.name.clone())
 }
 
-pub(super) fn apply_table(window: &MainWindow, table: TableData) {
-    let total: f32 = table.widths.iter().sum();
-    let total_want: f32 = table.wants.iter().sum();
-    let columns: Vec<SharedString> = table.columns.into_iter().map(SharedString::from).collect();
+pub(super) fn apply_table(window: &MainWindow, mut table: TableData) {
+    let panel = window.global::<KeyPanel>();
+    let columns: Vec<SharedString> = table.columns.iter().map(SharedString::from).collect();
+    let (widths, wants) = (std::mem::take(&mut table.widths), std::mem::take(&mut table.wants));
+    // a new table starts with nothing selected
+    reset_table_selection(window, table.rows.len());
+    panel.set_table_columns(ModelRc::new(VecModel::from(columns)));
+    panel.set_table_total_w(widths.iter().sum());
+    panel.set_table_col_widths(ModelRc::new(VecModel::from(widths)));
+    panel.set_table_total_want(wants.iter().sum());
+    panel.set_table_col_wants(ModelRc::new(VecModel::from(wants)));
+    apply_rows(window, table);
+}
+
+/// Shows `table`, the one shown with a value edited: with the same columns, their widths and the
+/// focused cell stay, and with the same rows the ticks do.
+pub(super) fn update_table(window: &MainWindow, table: TableData) {
+    let panel = window.global::<KeyPanel>();
+    if !panel.get_table_columns().iter().eq(table.columns.iter().map(SharedString::from)) {
+        return apply_table(window, table);
+    }
+    let shown = panel.get_table_rows();
+    let same_rows = shown.row_count() == table.rows.len()
+        && shown.iter().zip(table.rows.iter().zip(&table.items)).all(|(row, ((field, _), item))| row.field == field && row.item == *item);
+    if !same_rows {
+        reset_table_selection(window, table.rows.len());
+    }
+    apply_rows(window, table);
+}
+
+/// The part of `table` that isn't its columns: its rows, their order and the note.
+fn apply_rows(window: &MainWindow, table: TableData) {
+    let panel = window.global::<KeyPanel>();
     let rows: Vec<TableRowData> = table
         .rows
         .into_iter()
-        .map(|(field, cells)| TableRowData { field: field.into(), cells: ModelRc::new(VecModel::from(cells)) })
+        .zip(table.items)
+        .map(|((field, cells), item)| TableRowData { field: field.into(), item, cells: ModelRc::new(VecModel::from(cells)) })
         .collect();
-    window.global::<KeyPanel>().set_table_note(table.note.into());
-    window.global::<KeyPanel>().set_table_sortable(ModelRc::new(VecModel::from(table.sortable)));
-    window.global::<KeyPanel>().set_table_sort_column(table.sort.map_or(-1, |sort| sort.column as i32));
-    window.global::<KeyPanel>().set_table_sort_descending(table.sort.is_some_and(|sort| sort.descending));
-    // a new table starts with nothing selected
-    reset_table_selection(window, rows.len());
-    window.global::<KeyPanel>().set_table_columns(ModelRc::new(VecModel::from(columns)));
-    window.global::<KeyPanel>().set_table_col_widths(ModelRc::new(VecModel::from(table.widths)));
-    window.global::<KeyPanel>().set_table_total_w(total);
-    window.global::<KeyPanel>().set_table_col_wants(ModelRc::new(VecModel::from(table.wants)));
-    window.global::<KeyPanel>().set_table_total_want(total_want);
-    window.global::<KeyPanel>().set_table_rows(ModelRc::new(VecModel::from(rows)));
+    panel.set_table_note(table.note.into());
+    panel.set_table_sortable(ModelRc::new(VecModel::from(table.sortable)));
+    panel.set_table_sort_column(table.sort.map_or(-1, |sort| sort.column as i32));
+    panel.set_table_sort_descending(table.sort.is_some_and(|sort| sort.descending));
+    panel.set_table_rows(ModelRc::new(VecModel::from(rows)));
 }
 
 /// Nothing selected, for a table of `rows` rows.

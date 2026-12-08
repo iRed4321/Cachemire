@@ -11,7 +11,7 @@ license = "GPL-3.0-only"
 cachemire-core = { path = "../cachemire-core" }
 tokio.workspace = true
 serde.workspace = true
-serde_json = { workspace = true, features = ["preserve_order"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 # YAML and XML values: read to check them and to lay them out as a table, YAML written from JSON
 serde_norway = "0.9"
 roxmltree = "0.21"

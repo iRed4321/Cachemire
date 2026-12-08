@@ -75,7 +75,7 @@ Le chemin est complété à partir des valeurs chargées. Affichez le résultat 
 
 ### Modifier
 
-- ✏️ **Éditeur de valeurs** : le crayon d'une ligne ouvre sa valeur en JSON, avec numéros de ligne et couleurs, et l'enregistre dans Redis dès qu'elle est valide. Une clé de type chaîne est réécrite en entier, son TTL conservé ; les champs d'un hash peuvent être ajoutés, renommés et supprimés depuis la même fenêtre.
+- ✏️ **Éditeur de valeurs** : le crayon d'une ligne ouvre sa valeur en JSON, avec numéros de ligne et couleurs, et l'enregistre dans Redis dès qu'elle est valide. Une clé de type chaîne est réécrite en entier, son TTL conservé ; les champs d'un hash peuvent être ajoutés, renommés et supprimés depuis la même fenêtre. Dans la vue Tableau, le crayon de la cellule sélectionnée (ou <kbd>F2</kbd>) ne modifie que cette cellule.
 - 🗂️ **Clés et dossiers** : un clic droit dans l'arbre permet d'ajouter une clé, ou de renommer ou supprimer une clé ou tout un dossier.
 
 ### Onglets

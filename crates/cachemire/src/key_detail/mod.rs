@@ -56,7 +56,9 @@ use paging::PageDir;
 use scroll::{arm_table_scroll, disarm_scroll, set_field_expanded, sync_rows_expansion};
 use search_filter::{SearchFilter, SearchTerm};
 use suggest::Suggester;
-use table::{TableData, TableSort, apply_table, build_table, reset_table_selection, select_table_range, table_fields, table_sort};
+use table::{
+    TableData, TableSort, apply_table, build_table, reset_table_selection, select_table_range, table_fields, table_sort, update_table,
+};
 use value_list::meta_text;
 
 const MAX_ITEMS: usize = 500;
@@ -130,6 +132,8 @@ struct KeyDetailShared {
     // bumped when the table view is switched off, so a build finishing after is dropped
     table_generation: Arc<AtomicU64>,
     table_builds: Arc<Mutex<TableBuilds>>,
+    // a value was edited from the table: its next build updates the one shown (`update_table`)
+    table_edited: Arc<AtomicBool>,
     // bumped when a key starts loading and when the filter is applied, so a load
     // or filter overtaken by a newer one is dropped when it finishes late
     view_epoch: Arc<AtomicU64>,
@@ -276,7 +280,12 @@ impl Ctx {
                 if let Some(scroll) = built.scroll {
                     arm_table_scroll(&window, scroll);
                 }
-                apply_table(&window, table);
+                // (with another build to come, that one may be the edit's)
+                let edited = match queued {
+                    Some(_) => shared.table_edited.load(Ordering::Relaxed),
+                    None => shared.table_edited.swap(false, Ordering::Relaxed),
+                };
+                if edited { update_table(&window, table) } else { apply_table(&window, table) }
             }
         }
         if let Some(scroll) = queued {
@@ -293,6 +302,7 @@ impl Ctx {
             KeyView::Fields => {
                 self.shared.table_generation.fetch_add(1, Ordering::Relaxed);
                 self.shared.table_builds.lock().queued = None;
+                self.shared.table_edited.store(false, Ordering::Relaxed);
                 clear_table(window);
             }
         }
@@ -465,6 +475,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> KeyDetail 
         pretty_cache: PrettyCache::default(),
         table_generation: Arc::new(AtomicU64::new(0)),
         table_builds: Arc::default(),
+        table_edited: Arc::default(),
         view_epoch: Arc::new(AtomicU64::new(0)),
         load_task: Arc::default(),
         fetched: Arc::new(Mutex::new(FxHashMap::default())),

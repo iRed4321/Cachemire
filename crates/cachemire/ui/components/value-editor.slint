@@ -12,6 +12,10 @@ export global ValueEditor {
     in property <string> key-name;
     in property <string> field;
     in-out property <string> text;
+    // whether a table cell is edited: JSON, or the text of a JSON string (`field` then ends with
+    // where it is in the value); and whether it is short, for a small window with it selected
+    in property <bool> is-cell: false;
+    in property <bool> small: false;
     // whether a hash field is edited: its name, as typed, is then the one it gets on save
     // (`check-name` says why it can't be, "" when it can), and it can be deleted
     in property <bool> is-field: false;
@@ -99,8 +103,8 @@ export component ValueEditorModal inherits Rectangle {
     }
 
     card := Rectangle {
-        width: min(parent.width - Theme.px(80px), Theme.px(1100px));
-        height: parent.height - Theme.px(80px);
+        width: min(parent.width - Theme.px(80px), ValueEditor.small ? Theme.px(640px) : Theme.px(1100px));
+        height: min(parent.height - Theme.px(80px), ValueEditor.small ? Theme.px(320px) : parent.height);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         background: Theme.bg-elevated;
@@ -137,7 +141,7 @@ export component ValueEditorModal inherits Rectangle {
                 HorizontalLayout {
                     spacing: Theme.px(10px);
                     Text {
-                        text: ValueEditor.creating ? @tr("New field") : @tr("Edit value");
+                        text: ValueEditor.creating ? @tr("New field") : ValueEditor.is-cell ? @tr("Edit cell") : @tr("Edit value");
                         font-size: Theme.pt(14px);
                         font-weight: 700;
                         color: Theme.text-primary;
@@ -173,7 +177,13 @@ export component ValueEditorModal inherits Rectangle {
                             color: Theme.text-secondary;
                             vertical-alignment: center;
                         }
-                        FormatPicker {
+                        if ValueEditor.is-cell: FormatPicker {
+                            label: @tr("Edit as");
+                            names: [@tr("JSON"), @tr("Text")];
+                            format: ValueEditor.kind == 0 ? 0 : 1;
+                            picked(kind) => { ValueEditor.kind-picked(kind == 0 ? 0 : 3, ValueEditor.text); }
+                        }
+                        if !ValueEditor.is-cell: FormatPicker {
                             label: @tr("Edit as");
                             names: ValueEditor.kinds;
                             format: ValueEditor.kind;
@@ -332,6 +342,9 @@ export component ValueEditorModal inherits Rectangle {
                                     init => {
                                         self.focus();
                                         self.set-selection-offsets(0, 0);
+                                        if ValueEditor.small {
+                                            self.select-all();
+                                        }
                                     }
                                     changed text => {
                                         let clean = ValueEditor.sanitize(self.text);

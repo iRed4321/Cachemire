@@ -73,7 +73,7 @@ The path is completed from the loaded values. Show the result as a **field/value
 
 ### Edit
 
-- ✏️ **Value editor**: a row's pencil opens its value as JSON, with line numbers and colors, and saves it back to Redis once it is valid. A string key is rewritten whole, its TTL kept; hash fields can be added, renamed and deleted from the same window.
+- ✏️ **Value editor**: a row's pencil opens its value as JSON, with line numbers and colors, and saves it back to Redis once it is valid. A string key is rewritten whole, its TTL kept; hash fields can be added, renamed and deleted from the same window. In the table view, the selected cell's pencil (or <kbd>F2</kbd>) edits that cell alone.
 - 🗂️ **Keys and folders**: right-click the tree to add a key, or to rename or delete a key or a whole folder.
 
 ### Tabs

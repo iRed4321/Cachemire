@@ -95,8 +95,8 @@ const SPECS: [Spec; 12] = [
     },
 ];
 
-/// The keys that keep their usual use: copy, cut, paste, select all, undo and redo.
-const STANDARD: [&[&str]; 7] = [
+/// The keys that keep their usual use: copy, cut, paste, select all, undo, redo, and editing a cell.
+const STANDARD: [&[&str]; 8] = [
     &["Control", "C"],
     &["Control", "X"],
     &["Control", "V"],
@@ -104,6 +104,7 @@ const STANDARD: [&[&str]; 7] = [
     &["Control", "Z"],
     &["Control", "Shift", "Z"],
     &["Control", "Y"],
+    &["F2"],
 ];
 
 /// The standard keys as the page lists them: what they do, and their keys (`Keys` parts, or a label).
@@ -119,6 +120,7 @@ fn standard_rows() -> Vec<(Cow<'static, str>, Vec<String>)> {
         (t!("Redo"), vec![keys(&["Control", "Y"]), keys(&["Control", "Shift", "Z"])]),
         (t!("Close a dialog or a menu, fold the value under the pointer"), vec![keys(&["Escape"])]),
         (t!("Move between a table's cells"), vec!["↑ ↓ ← →".into()]),
+        (t!("Edit a table's cell"), vec![keys(&["F2"])]),
         (t!("Pick a suggestion"), vec!["↑ ↓".into(), "Tab".into(), t!("Enter").into_owned()]),
         (t!("Zoom"), vec![ctrl(&t!("Mouse wheel"))]),
     ]

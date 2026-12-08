@@ -7,6 +7,7 @@ import { KeyScroll, ExportPrefs, AllValuesRowData, TableRowData, FindResult, Lin
 import { AllValuesTable } from "key-detail-values.slint";
 import { TableView } from "key-detail-table.slint";
 import { TabStrip, KeyPanel, KeyTree, Preferences } from "../globals.slint";
+import { ValueEditor } from "value-editor.slint";
 
 // re-exported so main.slint (and anything else importing "key-detail.slint",
 // the historical entry point) keeps seeing these here, though they now live
@@ -474,6 +475,10 @@ export component KeyDetail inherits Rectangle {
             context-requested(x, y, selected, field) => { root.context-requested(x, y, selected, field); }
             cell-copy-requested(row, column) => { KeyPanel.copy-table-cell(row, column); }
             row-activated(field) => { KeyPanel.open-row-in-fields(field); }
+            editable: !root.query-mode && KeyPanel.editable;
+            editor-open: ValueEditor.open;
+            is-binary(field) => { return KeyPanel.is-binary(field); }
+            cell-edit-requested(field, item, column) => { KeyPanel.edit-table-cell(field, item, column); }
             near-end => { root.near-end(); }
             near-start => { root.near-start(); }
         }
