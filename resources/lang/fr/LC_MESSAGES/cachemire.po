@@ -12,41 +12,41 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: crates/cachemire/ui/main.slint:332 crates/cachemire/ui/main.slint:332
+#: crates/cachemire/ui/main.slint:335 crates/cachemire/ui/main.slint:335
 msgid "Show sidebar"
 msgstr "Afficher le panneau latéral"
 
-#: crates/cachemire/ui/main.slint:351
+#: crates/cachemire/ui/main.slint:354
 msgid "Couldn't use the AWS account"
 msgstr "Impossible d'utiliser le compte AWS"
 
-#: crates/cachemire/ui/main.slint:352
+#: crates/cachemire/ui/main.slint:355
 msgid "Select a key to open it"
 msgstr "Sélectionnez une clé pour l'ouvrir"
 
-#: crates/cachemire/ui/main.slint:353
+#: crates/cachemire/ui/main.slint:356
 msgid "Couldn't connect"
 msgstr "Connexion impossible"
 
-#: crates/cachemire/ui/main.slint:354
+#: crates/cachemire/ui/main.slint:357
 msgid "Pick a connection to get started"
 msgstr "Choisissez une connexion pour commencer"
 
-#: crates/cachemire/ui/main.slint:362
+#: crates/cachemire/ui/main.slint:365
 msgid "Browse the keyspace on the left and click a key."
 msgstr "Parcourez l'espace de clés à gauche et cliquez sur une clé."
 
-#: crates/cachemire/ui/main.slint:363
+#: crates/cachemire/ui/main.slint:366
 msgid "The top bar says why: reconnect from there, or pick another connection."
 msgstr ""
 "La barre du haut indique pourquoi : reconnectez-vous depuis celle-ci, ou "
 "choisissez une autre connexion."
 
-#: crates/cachemire/ui/main.slint:364
+#: crates/cachemire/ui/main.slint:367
 msgid "Use the connection selector in the top bar."
 msgstr "Utilisez le sélecteur de connexion dans la barre du haut."
 
-#: crates/cachemire/ui/main.slint:410
+#: crates/cachemire/ui/main.slint:413
 msgid "Write a Redisql query above (FROM/JOIN/WHERE/SELECT/LIMIT), then Run."
 msgstr ""
 "Écrivez une requête Redisql ci-dessus (FROM/JOIN/WHERE/SELECT/LIMIT), puis "
@@ -914,6 +914,10 @@ msgstr "Requêtes enregistrées"
 #: crates/cachemire/ui/components/keyspace-panel.slint:1126
 msgid "Global queries"
 msgstr "Requêtes globales"
+
+#: crates/cachemire/ui/components/notifications.slint:106
+msgid "Dismiss"
+msgstr "Fermer"
 
 #: crates/cachemire/ui/components/query-panel.slint:45
 #: crates/cachemire/ui/components/query-panel.slint:45

@@ -68,7 +68,8 @@ Tests then drive the real window:
   renders into `buffer` (RGB565); `settle()` loops it 30 times at 20 ms for animations and inertia.
 - Assertions read Slint globals (`window.global::<KeyPanel>()...`) or the rendered pixels.
 - Nothing reaches the desktop: under `cfg(test)` a copy or a value opened in an editor lands in
-  `value_actions::HANDED` (read with `handed_out`), and the last toast in `toast::take_last()`.
+  `value_actions::HANDED` (read with `handed_out`), the last toast in `toast::take_last()` and the last
+  notification in `notifications::take_last()`.
 
 Design constraints visible in `ui_tests/mod.rs`:
 

@@ -1,40 +1,29 @@
-//! The About page's update check, also made at startup when the setting asks: looks for a newer
-//! release on the picked channel (stable, or betas too), then installs it (Windows: in the app's
-//! place for a user install, in the background if asked, else by its MSI) or opens its page.
+//! The About page's update check, also made at startup when the setting asks (then offered in a
+//! notification): looks for a newer release on the picked channel (stable, or betas too), then installs
+//! it (Windows: in the app's place for a user install, in the background if asked, else by its MSI).
 
 use crate::error::Localize;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::t;
 use semver::Version;
 use slint::ComponentHandle;
 
-use crate::{About, MainWindow, Preferences, SettingsCategory};
+use crate::notifications::{self, Notice};
+use crate::{About, MainWindow};
 use cachemire_core::install;
 use cachemire_core::state::AppState;
 use cachemire_core::updates::{self, Channel, Release};
 
-/// How long the startup check may take: the last session waits for it.
-const STARTUP_LIMIT: Duration = Duration::from_secs(10);
-
-/// Where the startup check is; the last session reconnects once it is `Done`.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Startup {
-    Looking,
-    /// an update was found: its page is open, or it is being downloaded
-    Offered,
-    Done,
-}
-
 thread_local! {
-    static STARTUP: Cell<Startup> = const { Cell::new(Startup::Done) };
     // the newer release the last check found; UI thread only
     static FOUND: RefCell<Option<Release>> = const { RefCell::new(None) };
     // the version put in the running executable's place, and whether the app opens again for it
     static UPDATED: RefCell<Option<Version>> = const { RefCell::new(None) };
     static RESTART: Cell<bool> = const { Cell::new(false) };
+    // the notification of the download its offer started, which tells how it went instead
+    static DOWNLOADING: Cell<Option<i32>> = const { Cell::new(None) };
 }
 
 /// What looks for an update.
@@ -42,7 +31,7 @@ thread_local! {
 enum Asked {
     /// the About page's button
     ByButton,
-    /// the app's start, which opens the About page on what it finds
+    /// the app's start, which offers what it finds in a notification
     AtStartup,
     /// the app's start, which installs what it finds without a word
     InBackground,
@@ -58,23 +47,18 @@ fn say(about: &About, status: String, busy: bool) {
     about.set_busy(busy);
 }
 
-/// Whether the last session must wait: an update is being looked for at startup, or offered.
-pub(crate) fn holds_session() -> bool {
-    STARTUP.get() != Startup::Done
-}
-
-/// Lets the last session reconnect.
-fn release_session() {
-    STARTUP.set(Startup::Done);
-    crate::app::with(|app, window| crate::last_session::reconnect(app, window));
-}
-
-/// Lets the last session reconnect once the update offered at startup was turned down: the
-/// settings window is closed and nothing is being downloaded.
-fn release_if_declined(window: &MainWindow) {
-    if STARTUP.get() == Startup::Offered && !window.global::<Preferences>().get_open() && !window.global::<About>().get_busy() {
-        release_session();
+/// Tells why the download failed: on the About page, and in a notification when one started it.
+fn download_failed(about: &About, error: String) {
+    if let Some(id) = DOWNLOADING.take() {
+        notifications::dismiss(id);
+        notifications::failed(t!("Couldn't download the update"), &error);
     }
+    say(about, t!("Couldn't download the update: %{error}", error = error).into_owned(), false);
+}
+
+/// The page of the release `version` on GitHub.
+fn release_page(version: &str) -> String {
+    format!("{}/releases/tag/v{version}", updates::repo_url())
 }
 
 /// The version running, `0.0.0` if it can't be read.
@@ -100,15 +84,30 @@ fn segment(channel: Channel) -> i32 {
     i32::from(channel == Channel::Beta)
 }
 
-/// Offers `release` on the About page, which the settings window opens on `at_startup`.
+/// Offers `release` on the About page, and `at_startup` in a notification too: its button downloads
+/// and installs it (Windows), its link leads to the release's page.
 pub(crate) fn show_found(window: &MainWindow, release: Release, at_startup: bool) {
     let about = window.global::<About>();
-    say(&about, t!("Version %{version} is available.", version = release.version.to_string()).into_owned(), false);
+    let version = release.version.to_string();
+    say(&about, t!("Version %{version} is available.", version = version).into_owned(), false);
     about.set_update_available(true);
+    let page = release.page.clone();
     FOUND.set(Some(release));
-    if at_startup {
-        window.global::<Preferences>().invoke_show(SettingsCategory::About);
+    if !at_startup {
+        return;
     }
+    let text = t!("You're on version %{version}.", version = env!("CARGO_PKG_VERSION"));
+    let mut notice = Notice::new(t!("Version %{version} is available", version = version), text);
+    if cfg!(windows) {
+        let weak = window.as_weak();
+        notice = notice.action(t!("Download and install"), move || {
+            let Some(window) = weak.upgrade() else { return };
+            let text = t!("Downloading version %{version}...", version = version);
+            DOWNLOADING.set(Some(notifications::show(Notice::new(text, t!("Cachemire closes to install it, then opens again.")))));
+            window.global::<About>().invoke_download();
+        });
+    }
+    notifications::show(notice.link(t!("See what's new"), page));
 }
 
 /// Puts `release` in the running executable's place off the UI thread; with `restart`, the app
@@ -138,8 +137,7 @@ fn update(window: &MainWindow, rt: &tokio::runtime::Handle, release: Release, re
                     tracing::warn!("the update failed: {error}");
                     show_found(window, release, false);
                     if restart {
-                        say(&about, t!("Couldn't download the update: %{error}", error = error).into_owned(), false);
-                        release_if_declined(window);
+                        download_failed(&about, error);
                     }
                 }
             }
@@ -149,6 +147,30 @@ fn update(window: &MainWindow, rt: &tokio::runtime::Handle, release: Release, re
 
 fn ready(version: &Version) -> String {
     t!("Version %{version} is ready: it runs the next time Cachemire starts.", version = version.to_string()).into_owned()
+}
+
+/// Notifies that the app was updated since it last ran, whatever updated it, and remembers the
+/// version running. Not on the `first_start`, nor for a development build.
+pub fn announce_update(state: &AppState, first_start: bool) {
+    let current = current_version();
+    if Channel::of(&current) == Channel::Dev {
+        return;
+    }
+    let mut settings = state.settings.lock();
+    let last = settings.last_version().to_string();
+    // nothing recorded yet: the version before ran without recording it, unless nothing ran
+    let updated = if last.is_empty() { !first_start } else { Version::parse(&last).is_ok_and(|last| last < current) };
+    if last != current.to_string()
+        && let Err(e) = settings.set_last_version(&current.to_string())
+    {
+        tracing::warn!("can't record the version running: {e}");
+    }
+    drop(settings);
+    if updated {
+        let version = current.to_string();
+        let text = t!("You're now on version %{version}.", version = version);
+        notifications::show(Notice::new(t!("Cachemire was updated"), text).link(t!("See what's new"), release_page(&version)));
+    }
 }
 
 /// Opens the app again if it closed for its update, once everything is saved.
@@ -162,7 +184,7 @@ pub fn restart_if_updated() {
 }
 
 /// Looks for a newer release on `channel` off the UI thread, and shows what it found on the
-/// About page. At startup, only a newer release is shown, and it opens the page or installs itself.
+/// About page. At startup, only a newer release is shown, and it's offered in a notification or installs itself.
 fn look_for_update(weak: slint::Weak<MainWindow>, rt: &tokio::runtime::Handle, channel: Channel, asked: Asked) {
     let current = installed_version();
     let handle = rt.clone();
@@ -173,11 +195,7 @@ fn look_for_update(weak: slint::Weak<MainWindow>, rt: &tokio::runtime::Handle, c
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()))
         };
-        let found = if asked == Asked::AtStartup {
-            tokio::time::timeout(STARTUP_LIMIT, check).await.unwrap_or_else(|_| Err("no answer in time".to_string()))
-        } else {
-            check.await
-        };
+        let found = check.await;
         match &found {
             Ok(Some(release)) => tracing::info!(version = %release.version, ?asked, "an update is available"),
             Ok(None) => tracing::info!(?asked, "no update available"),
@@ -189,21 +207,15 @@ fn look_for_update(weak: slint::Weak<MainWindow>, rt: &tokio::runtime::Handle, c
                 // unless the About page is at work by now: the next start does it
                 (Asked::InBackground, Ok(Some(release))) if !about.get_busy() => update(window, &handle, release, false),
                 (Asked::InBackground, _) => {}
-                (_, Ok(Some(release))) => {
-                    if asked == Asked::AtStartup {
-                        STARTUP.set(Startup::Offered);
-                    }
-                    show_found(window, release, asked == Asked::AtStartup);
-                }
+                (_, Ok(Some(release))) => show_found(window, release, asked == Asked::AtStartup),
                 // nothing to say unasked
-                (Asked::AtStartup, _) => release_session(),
+                (Asked::AtStartup, _) => {}
                 (_, Ok(None)) => {
                     let text = UPDATED.with_borrow(|updated| updated.as_ref().map(ready));
                     say(&about, text.unwrap_or_else(|| t!("Cachemire is up to date.").into_owned()), false);
                 }
                 (_, Err(error)) => say(&about, t!("Couldn't check for updates: %{error}", error = error).into_owned(), false),
             }
-            release_if_declined(window);
         });
     });
 }
@@ -218,30 +230,18 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
         let asked = if state.settings.lock().background_updates() && install::kind().updates_itself() {
             Asked::InBackground
         } else {
-            STARTUP.set(Startup::Looking);
             Asked::AtStartup
         };
         look_for_update(window.as_weak(), &rt, channel(&state), asked);
     }
-    window.global::<Preferences>().on_closed({
-        let weak = window.as_weak();
-        move || {
-            if let Some(window) = weak.upgrade() {
-                release_if_declined(&window);
-            }
-        }
-    });
 
     about.on_open_repo(|| {
         let _ = open::that_detached(updates::repo_url());
     });
-    about.on_open_logs({
-        let weak = window.as_weak();
-        move || {
-            if let (Err(error), Some(window)) = (crate::logging::open_dir(), weak.upgrade()) {
-                tracing::warn!("can't open the log folder: {error}");
-                crate::toast::show(&window, &t!("Couldn't open the log folder: %{error}", error = error.to_string()));
-            }
+    about.on_open_logs(|| {
+        if let Err(error) = crate::logging::open_dir() {
+            tracing::warn!("can't open the log folder: {error}");
+            notifications::failed(t!("Couldn't open the log folder"), error);
         }
     });
 
@@ -307,10 +307,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
                     Ok(()) => {
                         let _ = slint::quit_event_loop();
                     }
-                    Err(error) => {
-                        say(&window.global::<About>(), t!("Couldn't download the update: %{error}", error = error).into_owned(), false);
-                        release_if_declined(window);
-                    }
+                    Err(error) => download_failed(&window.global::<About>(), error),
                 });
             });
         }

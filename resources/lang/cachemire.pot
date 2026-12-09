@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: cachemire VERSION\n"
-"POT-Creation-Date: 2026-12-08 21:50+0000\n"
+"POT-Creation-Date: 2026-12-09 23:09+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -12,40 +12,40 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: crates/cachemire/ui/main.slint:332
-#: crates/cachemire/ui/main.slint:332
+#: crates/cachemire/ui/main.slint:335
+#: crates/cachemire/ui/main.slint:335
 msgid "Show sidebar"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:351
+#: crates/cachemire/ui/main.slint:354
 msgid "Couldn't use the AWS account"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:352
+#: crates/cachemire/ui/main.slint:355
 msgid "Select a key to open it"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:353
+#: crates/cachemire/ui/main.slint:356
 msgid "Couldn't connect"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:354
+#: crates/cachemire/ui/main.slint:357
 msgid "Pick a connection to get started"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:362
+#: crates/cachemire/ui/main.slint:365
 msgid "Browse the keyspace on the left and click a key."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:363
+#: crates/cachemire/ui/main.slint:366
 msgid "The top bar says why: reconnect from there, or pick another connection."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:364
+#: crates/cachemire/ui/main.slint:367
 msgid "Use the connection selector in the top bar."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:410
+#: crates/cachemire/ui/main.slint:413
 msgid "Write a Redisql query above (FROM/JOIN/WHERE/SELECT/LIMIT), then Run."
 msgstr ""
 
@@ -889,6 +889,10 @@ msgstr ""
 
 #: crates/cachemire/ui/components/keyspace-panel.slint:1126
 msgid "Global queries"
+msgstr ""
+
+#: crates/cachemire/ui/components/notifications.slint:106
+msgid "Dismiss"
 msgstr ""
 
 #: crates/cachemire/ui/components/query-panel.slint:45

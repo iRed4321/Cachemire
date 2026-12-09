@@ -135,7 +135,7 @@ fn a_link_to_a_server_not_saved_offers_it_and_follows_once_it_is_saved() {
     assert!(editor.get_ssh_enabled());
     assert_eq!((editor.get_ssh_host().as_str(), editor.get_ssh_port().as_str()), ("jump.test", "2222"));
     assert!(editor.get_username().is_empty() && editor.get_ssh_username().is_empty(), "the login is left to fill in");
-    assert!(crate::toast::take_last().contains("new.test:6390 (db 3)"));
+    assert!(crate::notifications::take_last().contains("new.test:6390 (db 3)"));
     editor.set_open(false);
 
     open("cachemire://open?v=1&redis=new.test:6390&db=3&key=k&field=f");
@@ -158,7 +158,7 @@ fn a_damaged_or_newer_link_says_why_and_opens_nothing() {
         ("cachemire://open?v=1&redis=one.test", "damaged"),
     ] {
         open(link);
-        let said = crate::toast::take_last();
+        let said = crate::notifications::take_last();
         assert!(said.contains("can't be opened") && said.contains(why), "{link}: {said}");
     }
     assert!(strip(&h).0.is_empty() && picked(&app).is_empty() && app.tabs.borrow().parked_connections().is_empty());
@@ -205,11 +205,11 @@ fn an_aws_link_follows_once_its_account_is_listed() {
     assert!(app.tabs.borrow().parked_connections().contains("aws:dev:sessions"));
 
     open("cachemire://open?v=1&aws=111/eu-west-1/gone&key=k");
-    assert!(crate::toast::take_last().contains("gone (111, eu-west-1) is no longer"));
+    assert!(crate::notifications::take_last().contains("gone (111, eu-west-1) is no longer"));
 
     // an account no profile is known to list waits for one that lists it
     open("cachemire://open?v=1&aws=222/us-east-1/carts&key=cart:1");
-    assert!(crate::toast::take_last().contains("Sign in to AWS"));
+    assert!(crate::notifications::take_last().contains("Sign in to AWS"));
     assert_eq!(picked(&app), "aws:dev:sessions");
     state.connections.lock().set_cloud_connections("222", "us-east-1", vec![endpoint("ops", "carts")]);
     crate::app::with(|app, window| crate::links::retry_pending(app, window));

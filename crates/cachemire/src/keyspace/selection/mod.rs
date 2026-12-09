@@ -341,7 +341,7 @@ fn start(ctx: &ScanContext, plan: Plan) {
     let connection_id = window.connection_id().to_string();
     if connection_id.is_empty() {
         let error = cachemire_core::error::Error::from(cachemire_core::error::NotFound::ActiveConnection);
-        crate::toast::show(&window, &t!("Export failed: %{error}", error = error.localized()));
+        crate::notifications::failed(t!("Export failed"), error.localized());
         return;
     }
     global.set_export_busy(true);
@@ -387,17 +387,19 @@ fn start(ctx: &ScanContext, plan: Plan) {
             Err(e) => Err(e),
         };
         let text = match result {
-            Ok(outcome) if outcome.cancelled => t!("Export cancelled").into_owned(),
+            Ok(outcome) if outcome.cancelled => return crate::toast::show(window, &t!("Export cancelled")),
             Ok(outcome) if outcome.skipped > 0 => t!(
-                "Exported %{count} keys, %{skipped} left out that couldn't be read",
+                "%{count} keys written, %{skipped} left out that couldn't be read.",
                 count = outcome.keys - outcome.skipped,
                 skipped = outcome.skipped
-            )
-            .into_owned(),
-            Ok(outcome) => t!("Exported %{count} keys", count = outcome.keys).into_owned(),
-            Err(e) => t!("Export failed: %{error}", error = e.localized()).into_owned(),
+            ),
+            Ok(outcome) => t!("%{count} keys written.", count = outcome.keys),
+            Err(e) => {
+                crate::notifications::failed(t!("Export failed"), e.localized());
+                return;
+            }
         };
-        crate::toast::show(window, &text);
+        crate::notifications::show(crate::notifications::Notice::new(t!("Export done"), text));
     });
 }
 

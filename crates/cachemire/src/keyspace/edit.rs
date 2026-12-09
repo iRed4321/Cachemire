@@ -255,7 +255,7 @@ fn delete_key(app: &App, window: &MainWindow, row: String) {
                 removed(app, window, &row);
             }
         }
-        Err(e) => crate::toast::show(window, &t!("Deleting failed: %{error}", error = e.localized())),
+        Err(e) => crate::notifications::failed(t!("Deleting failed"), e.localized()),
     });
 }
 
@@ -299,7 +299,7 @@ fn ask_delete_folder(app: &App, window: &MainWindow, deletion: &Rc<RefCell<Folde
             }
             Err(e) => {
                 dialog.set_open(false);
-                crate::toast::show(window, &t!("Counting failed: %{error}", error = e.localized()));
+                crate::notifications::failed(t!("Counting failed"), e.localized());
             }
         }
     }));

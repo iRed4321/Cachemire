@@ -66,13 +66,15 @@ fn copy_text(weak: &Weak<MainWindow>, text: &str) {
                 crate::toast::show_copied(&window);
             });
         }
-        Err(e) => show_failure(weak, t!("Copying failed: %{error}", error = e.localized()).into_owned()),
+        Err(e) => show_failure(weak, t!("Copying failed"), e.localized()),
     }
 }
 
-/// Toasts `text` (why an export didn't go through) once the event loop gets to it.
-fn show_failure(weak: &Weak<MainWindow>, text: String) {
-    let _ = weak.upgrade_in_event_loop(move |window| crate::toast::show(&window, &text));
+/// Notifies that `what` failed, and why, once the event loop gets to it.
+fn show_failure(weak: &Weak<MainWindow>, what: std::borrow::Cow<'static, str>, error: String) {
+    let _ = weak.upgrade_in_event_loop(move |_| {
+        crate::notifications::failed(what, error);
+    });
 }
 
 /// What to do with an export's text once it's built.
@@ -137,12 +139,12 @@ fn run_export(
             match (action, save_to) {
                 (ExportAction::Open(extension), _) => {
                     if let Err(e) = crate::value_actions::open_in_external_editor(&text, extension) {
-                        show_failure(&weak, t!("Opening failed: %{error}", error = e.localized()).into_owned());
+                        show_failure(&weak, t!("Opening failed"), e.localized());
                     }
                 }
                 (ExportAction::Download(_), Some(path)) => {
                     if let Err(e) = std::fs::write(&path, text) {
-                        show_failure(&weak, t!("Saving failed: %{error}", error = e).into_owned());
+                        show_failure(&weak, t!("Saving failed"), e.to_string());
                     }
                 }
                 (ExportAction::Download(_), None) => {}
@@ -168,7 +170,7 @@ async fn read_in_full(
     match explorer::hash_full_values(state, Some(connection), &KeyName::from_id(key), &unread).await {
         Ok(values) => Some(unread.into_iter().zip(values.into_iter().map(|value| value.map(|(text, _)| text))).collect()),
         Err(e) => {
-            show_failure(weak, t!("Loading failed: %{error}", error = e.localized()).into_owned());
+            show_failure(weak, t!("Loading failed"), e.localized());
             None
         }
     }

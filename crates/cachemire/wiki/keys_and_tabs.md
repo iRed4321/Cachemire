@@ -550,8 +550,8 @@ all, clear; `export-count` counts keys. `Esc` leaves the mode unless an export i
 `plan()` turns it into a core [`Plan`](cachemire_core::export_files::Plan) (folders with their keys, lone
 keys, `group`), and `start` asks for a file (one key) or folder (rfd dialog, async), then runs
 [`export_files::run`](cachemire_core::export_files::run) on Tokio, reporting progress at most every 100 ms
-through `KeyTree.export-progress`, with a cancel flag; the end is a toast ("Exported N keys", "left out that
-couldn't be read", "cancelled", "failed").
+through `KeyTree.export-progress`, with a cancel flag; the end is a notification ("N keys written", "left out
+that couldn't be read", "failed"), or a toast when cancelled.
 
 ## Writing from the tree (`edit.rs`)
 

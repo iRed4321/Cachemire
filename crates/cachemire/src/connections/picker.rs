@@ -385,7 +385,7 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
 }
 
 /// Keeps the source or the chip picked over the list, for the next times it opens.
-fn save_filters(app: &App, window: &MainWindow, source: Option<&str>, chip: Option<&str>) {
+fn save_filters(app: &App, source: Option<&str>, chip: Option<&str>) {
     let saved = {
         let mut settings = app.state.settings.lock();
         let (old_source, old_chip) = settings.connection_filters();
@@ -394,7 +394,7 @@ fn save_filters(app: &App, window: &MainWindow, source: Option<&str>, chip: Opti
     };
     if let Err(e) = saved {
         tracing::warn!("can't save the connection list's filters: {e}");
-        crate::toast::show(window, &e.localized());
+        crate::notifications::failed(t!("Saving failed"), e.localized());
     }
 }
 
@@ -459,10 +459,10 @@ fn edit(app: &App, window: &MainWindow, id: &str) {
 pub(crate) fn init(window: &MainWindow) {
     let state = window.global::<ConnectionState>();
     state.on_list_requested(|filter| crate::app::with(|app, window| list(app, window, &filter)));
-    state.on_source_picked(|key| crate::app::with(|app, window| save_filters(app, window, Some(&key), None)));
-    state.on_chip_picked(|key| crate::app::with(|app, window| save_filters(app, window, None, Some(&key))));
+    state.on_source_picked(|key| crate::app::with(|app, _| save_filters(app, Some(&key), None)));
+    state.on_chip_picked(|key| crate::app::with(|app, _| save_filters(app, None, Some(&key))));
     state.on_pin_toggled(|id| {
-        crate::app::with(|app, window| {
+        crate::app::with(|app, _| {
             let saved = {
                 let mut settings = app.state.settings.lock();
                 let pinned = settings.pinned_connections().iter().any(|p| p.as_str() == id.as_str());
@@ -470,17 +470,17 @@ pub(crate) fn init(window: &MainWindow) {
             };
             if let Err(e) = saved {
                 tracing::warn!("can't save the pinned connections: {e}");
-                crate::toast::show(window, &e.localized());
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
             crate::cloud::remember_pins(app);
         });
     });
     state.on_pin_moved(|id, place| {
-        crate::app::with(|app, window| {
+        crate::app::with(|app, _| {
             let saved = app.state.settings.lock().move_pinned_connection(&id, &place);
             if let Err(e) = saved {
                 tracing::warn!("can't save the pinned connections: {e}");
-                crate::toast::show(window, &e.localized());
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
         });
     });

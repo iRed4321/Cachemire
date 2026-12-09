@@ -24,6 +24,8 @@ _version: 2
   fr: "XML invalide : ligne %{line}, colonne %{column}"
 "Saving failed: %{error}":
   fr: "Échec de l'enregistrement : %{error}"
+"Saving failed":
+  fr: "Échec de l'enregistrement"
 "Saved":
   fr: "Enregistré"
 "Deleted":
@@ -61,8 +63,10 @@ _version: 2
   fr: "Échec du renommage : %{error}"
 "Deleting failed: %{error}":
   fr: "Échec de la suppression : %{error}"
-"Counting failed: %{error}":
-  fr: "Échec du comptage : %{error}"
+"Counting failed":
+  fr: "Échec du comptage"
+"Deleting failed":
+  fr: "Échec de la suppression"
 "Renamed":
   fr: "Renommé"
 "%{count} keys deleted":
@@ -70,12 +74,12 @@ _version: 2
 # a value-list row's "Try to load", reading a value left out for its size
 "This field no longer exists":
   fr: "Ce champ n'existe plus"
-"Loading failed: %{error}":
-  fr: "Échec du chargement : %{error}"
-"Copying failed: %{error}":
-  fr: "Échec de la copie : %{error}"
-"Opening failed: %{error}":
-  fr: "Échec de l'ouverture : %{error}"
+"Loading failed":
+  fr: "Échec du chargement"
+"Copying failed":
+  fr: "Échec de la copie"
+"Opening failed":
+  fr: "Échec de l'ouverture"
 # the key tree's export
 "Choose a folder...":
   fr: "Choisissez un dossier..."
@@ -83,14 +87,16 @@ _version: 2
   fr: "Choisissez un fichier..."
 "Exporting %{done} of %{total}...":
   fr: "Export de %{done} sur %{total}..."
-"Exported %{count} keys":
-  fr: "%{count} clés exportées"
-"Exported %{count} keys, %{skipped} left out that couldn't be read":
-  fr: "%{count} clés exportées, %{skipped} laissées de côté car illisibles"
+"Export done":
+  fr: "Export terminé"
+"%{count} keys written.":
+  fr: "%{count} clés écrites."
+"%{count} keys written, %{skipped} left out that couldn't be read.":
+  fr: "%{count} clés écrites, %{skipped} laissées de côté car illisibles."
 "Export cancelled":
   fr: "Export annulé"
-"Export failed: %{error}":
-  fr: "Échec de l'export : %{error}"
+"Export failed":
+  fr: "Échec de l'export"
 "No saved connection":
   fr: "Aucune connexion enregistrée"
 "Select the SSH private key":
@@ -377,8 +383,8 @@ _version: 2
   fr: "demande un pod relais, que vous ne pouvez pas démarrer dans cet espace de noms"
 "EKS cluster":
   fr: "cluster EKS"
-"The ElastiCache endpoints couldn't be listed: %{error}":
-  fr: "Les points de terminaison ElastiCache n'ont pas pu être listés : %{error}"
+"The ElastiCache endpoints couldn't be listed":
+  fr: "Les points de terminaison ElastiCache n'ont pas pu être listés"
 
 # search tabs
 "Search":
@@ -547,10 +553,12 @@ _version: 2
 # the switch between the user and the system install, and the user install's uninstaller (Windows)
 "The switch wasn't made: Cachemire is installed as before.":
   fr: "Le changement n'a pas été fait : Cachemire est installé comme avant."
-"Switched to a system install.":
-  fr: "Cachemire est maintenant installé pour tous les utilisateurs."
-"Switched to a user install.":
-  fr: "Cachemire est maintenant installé pour vous seul."
+"Installation":
+  fr: "Installation"
+"Cachemire is now installed for every user of this computer.":
+  fr: "Cachemire est maintenant installé pour tous les utilisateurs de cet ordinateur."
+"Cachemire is now installed for you only, and can update itself in the background.":
+  fr: "Cachemire est maintenant installé pour vous seul, et peut se mettre à jour en arrière-plan."
 "Switching to a user install...":
   fr: "Passage à l'installation utilisateur..."
 "Downloading the installer...":
@@ -569,11 +577,17 @@ _version: 2
   fr: "Cachemire est désinstallé."
 "Couldn't remove everything: %{error}":
   fr: "Impossible de tout supprimer : %{error}"
-# the About page's log folder button and update check
+# the About page's log folder button and update check, and the notification of an update
+"Cachemire was updated":
+  fr: "Cachemire a été mis à jour"
+"You're now on version %{version}.":
+  fr: "Vous utilisez maintenant la version %{version}."
+"See what's new":
+  fr: "Voir les nouveautés"
 "Version %{version} is ready: it runs the next time Cachemire starts.":
   fr: "La version %{version} est prête : elle sera utilisée au prochain démarrage de Cachemire."
-"Couldn't open the log folder: %{error}":
-  fr: "Impossible d'ouvrir le dossier des journaux : %{error}"
+"Couldn't open the log folder":
+  fr: "Impossible d'ouvrir le dossier des journaux"
 "Download and install":
   fr: "Télécharger et installer"
 "Open the release page":
@@ -584,12 +598,20 @@ _version: 2
   fr: "Recherche de mises à jour..."
 "Version %{version} is available.":
   fr: "La version %{version} est disponible."
+"Version %{version} is available":
+  fr: "La version %{version} est disponible"
+"You're on version %{version}.":
+  fr: "Vous utilisez la version %{version}."
+"Cachemire closes to install it, then opens again.":
+  fr: "Cachemire se ferme pour l'installer, puis se rouvre."
 "Cachemire is up to date.":
   fr: "Cachemire est à jour."
 "Couldn't check for updates: %{error}":
   fr: "Impossible de rechercher les mises à jour : %{error}"
 "Downloading version %{version}...":
   fr: "Téléchargement de la version %{version}..."
+"Couldn't download the update":
+  fr: "Impossible de télécharger la mise à jour"
 "Couldn't download the update: %{error}":
   fr: "Impossible de télécharger la mise à jour : %{error}"
 # shareable links (cachemire://)
@@ -597,8 +619,12 @@ _version: 2
   fr: "Lien copié"
 "This connection's address can't be put in a link.":
   fr: "L'adresse de cette connexion ne peut pas être mise dans un lien."
-"This link can't be opened. %{why}":
-  fr: "Ce lien ne peut pas être ouvert. %{why}"
+"This link can't be opened":
+  fr: "Ce lien ne peut pas être ouvert"
+"Opening a link":
+  fr: "Ouverture d'un lien"
+"Connection not found":
+  fr: "Connexion introuvable"
 "It was made by a newer version of Cachemire.":
   fr: "Il a été créé par une version plus récente de Cachemire."
 "It is incomplete or damaged.":
@@ -611,6 +637,8 @@ _version: 2
   fr: "%{server} ne fait plus partie des endpoints du compte."
 "The AWS profile %{profile} isn't in the AWS configuration any more.":
   fr: "Le profil AWS %{profile} ne figure plus dans la configuration AWS."
+"AWS profile removed":
+  fr: "Profil AWS retiré"
 # the lines of the settings' Key bindings page
 "Window":
   fr: "Fenêtre"

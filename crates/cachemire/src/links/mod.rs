@@ -56,7 +56,7 @@ pub fn open(app: &App, window: &MainWindow, text: &str) {
         }
         Err(e) => {
             tracing::warn!("a link can't be opened ({e}): {text}");
-            crate::toast::show(window, &t!("This link can't be opened. %{why}", why = describe(&e)));
+            crate::notifications::failed(t!("This link can't be opened"), describe(&e));
         }
     }
 }
@@ -116,24 +116,23 @@ fn follow(app: &App, window: &MainWindow, link: Link, first: bool) {
             crate::cloud::resume(app, window, profile, id);
         }
         Found::CloudGone => {
-            crate::toast::show(window, &t!("%{server} is no longer among the account's endpoints.", server = link.server_label()));
+            crate::notifications::failed(
+                t!("Connection not found"),
+                t!("%{server} is no longer among the account's endpoints.", server = link.server_label()),
+            );
         }
         Found::CloudUnknown => {
             if first {
-                crate::toast::show(
-                    window,
-                    &t!("Sign in to AWS with a profile that lists %{server} to open this link.", server = link.server_label()),
-                );
+                let text = t!("Sign in to AWS with a profile that lists %{server} to open this link.", server = link.server_label());
+                crate::notifications::show(crate::notifications::Notice::new(t!("Opening a link"), text));
             }
             PENDING.set(Some(link));
         }
         Found::NewServer => {
             if first {
                 fill_new_connection(window, &link);
-                crate::toast::show(
-                    window,
-                    &t!("No saved connection reaches %{server}: save it to open the link.", server = link.server_label()),
-                );
+                let text = t!("No saved connection reaches %{server}: save it to open the link.", server = link.server_label());
+                crate::notifications::show(crate::notifications::Notice::new(t!("Opening a link"), text));
             }
             PENDING.set(Some(link));
         }
@@ -175,7 +174,7 @@ fn share(app: &App, window: &MainWindow, field: Option<String>) {
     };
     match crate::value_actions::copy_to_clipboard(&link) {
         Ok(()) => crate::toast::show(window, &t!("Link copied")),
-        Err(e) => crate::toast::show(window, &t!("Copying failed: %{error}", error = e.localized())),
+        Err(e) => crate::notifications::failed(t!("Copying failed"), e.localized()),
     }
 }
 

@@ -132,7 +132,7 @@ impl Ctx {
             }
             Err(e) => {
                 update_row(&window, &old.name, |row| row.loading = false);
-                crate::toast::show(&window, &t!("Loading failed: %{error}", error = e.localized()));
+                crate::notifications::failed(t!("Loading failed"), e.localized());
                 return;
             }
         };

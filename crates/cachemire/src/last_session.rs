@@ -122,7 +122,7 @@ pub fn keep_saved() {
 }
 
 /// At start, when the settings ask for it: the last session's tabs and folders wait
-/// for its connection, which is connected to once no update is being looked for or offered.
+/// for its connection, which is connected to right away.
 pub fn restore(app: &App, window: &MainWindow) {
     if !app.state.settings.lock().restore_session() {
         return;
@@ -153,11 +153,7 @@ pub fn restore(app: &App, window: &MainWindow) {
     crate::keyspace::park_folders(app, &session.connection, session.open_folders);
     let attempt = app.state.connect_attempt.load(Ordering::SeqCst);
     WAITING.set(Some(Waiting { connection: session.connection, cloud_profile: session.cloud_profile, attempt }));
-    if crate::updates::holds_session() {
-        tracing::info!("the last session waits for the update check");
-    } else {
-        reconnect(app, window);
-    }
+    reconnect(app, window);
 }
 
 /// Connects to the last session's connection (a cloud one once signed in and listed), unless

@@ -75,6 +75,9 @@ struct StoredSettings {
     // whether the app looks for an update on that channel each time it starts
     #[serde(default)]
     check_updates_at_startup: bool,
+    // the version that ran last, to tell that the app was updated since ("" until one ran)
+    #[serde(default)]
+    last_version: String,
     // Windows: whether the update found at startup installs itself, for the next start
     #[serde(default)]
     background_updates: bool,
@@ -368,6 +371,17 @@ impl SettingsStore {
     pub fn set_check_updates_at_startup(&mut self, enabled: bool) -> Result<(), Error> {
         let mut next = self.state.clone();
         next.check_updates_at_startup = enabled;
+        self.commit(next, false)
+    }
+
+    /// The version that ran last ("" until one ran).
+    pub fn last_version(&self) -> &str {
+        &self.state.last_version
+    }
+
+    pub fn set_last_version(&mut self, version: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.last_version = version.to_string();
         self.commit(next, false)
     }
 

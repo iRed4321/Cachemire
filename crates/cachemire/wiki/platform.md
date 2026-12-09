@@ -153,8 +153,8 @@ path filter. It never carries credentials; unknown parameters are ignored; a new
 | `Connection(id)` and already in use | open the key in the current window |
 | `Connection(id)` otherwise | park the target on that connection, then `connect_to` |
 | `CloudProfile` | park, then `cloud::resume` with that AWS profile |
-| `CloudGone` | toast: no longer among the account's endpoints |
-| `CloudUnknown` | link kept pending, toast asks to sign in with a profile that lists it |
+| `CloudGone` | notification: no longer among the account's endpoints |
+| `CloudUnknown` | link kept pending, a notification asks to sign in with a profile that lists it |
 | `NewServer` | opens the connection form filled in; link kept pending |
 
 A pending link (thread-local `PENDING`) is retried by `retry_pending` when a connection is saved or
@@ -175,10 +175,12 @@ setting asks and the build is not a dev build, looks for a release at startup.
   convention (`Cachemire-<v>-x64.msi`). Drafts are ignored; the newest offered version above the
   running one wins. The MSI's SHA-256 comes from the API's `digest` field when present (never from the feed).
 - Off the UI thread: `rt.spawn` then `spawn_blocking` (ureq is blocking); the result returns with
-  `upgrade_in_event_loop`. At startup only a found update is shown (and the About page is opened);
-  other outcomes stay silent. The last session waits for this check (10 s at most), then, when an update
-  is offered, for the settings window to be closed with no download under way (`Startup` in `updates.rs`);
-  an installed update restores it at the next start. A link opened at launch doesn't wait. The result is kept in the thread-local `FOUND`; changing the channel clears it.
+  `upgrade_in_event_loop`. At startup only a found update is shown: on the About page and in a notification,
+  whose button (Windows) calls `About.download` and whose link opens the release page; other outcomes stay
+  silent, and nothing waits for the check. The download a notification started reports its failure in
+  another (`DOWNLOADING`). The result is kept in the thread-local `FOUND`; changing the channel clears it.
+- [`announce_update`](crate::updates::announce_update) records the version running in the settings (`last_version`);
+  a newer one than recorded gets a notification linking to its release. None on a first start nor for a dev build.
 - Download (Windows, system installs; the others: see below): to `%TEMP%\cachemire-update`, written as `.part`,
   hashed while streaming, renamed when the checksum matches (no checksum means no check), then
   [`run_installer`](cachemire_core::updates) starts a hidden PowerShell (`-EncodedCommand`, script from

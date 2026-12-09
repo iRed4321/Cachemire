@@ -116,7 +116,7 @@ Download the file for your system from the [releases page](https://github.com/iR
 | Linux (Debian, Ubuntu) | `cachemire_<version>-1_amd64.deb` | install it with `sudo apt install ./cachemire_<version>-1_amd64.deb` |
 | Linux (any distribution) | `Cachemire-<version>-x86_64.AppImage` | make it executable (`chmod +x`) and run it |
 
-**Updates**: on Windows, **Settings › About** checks for a new version, then downloads and runs its installer. On Linux, it opens the release page, from where you download the new file; the AppImage can also be updated by AppImageUpdate, Gear Lever and similar tools.
+**Updates**: on Windows, **Settings › About** checks for a new version and installs it: an install for you only (the default) or the portable version replaces itself, in the background at startup if you ask, and an install for every user runs its installer. On Linux, it opens the release page, from where you download the new file; the AppImage can also be updated by AppImageUpdate, Gear Lever and similar tools. With the check at startup, a new version is offered in a notification, in the bottom right corner; the first start after an update shows another, with a link to what's new.
 
 ## Build from source
 

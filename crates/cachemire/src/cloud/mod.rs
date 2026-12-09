@@ -91,7 +91,10 @@ pub(crate) fn open_pinned(app: &App, window: &MainWindow, pin: &PinnedCloud) {
     let account = window.global::<AwsAccount>();
     let listed = app.cloud.borrow().profile == pin.profile && account.get_account_known() && !account.get_busy();
     if listed {
-        crate::toast::show(window, &t!("%{server} is no longer among the account's endpoints.", server = pin.name.as_str()));
+        crate::notifications::failed(
+            t!("Connection not found"),
+            t!("%{server} is no longer among the account's endpoints.", server = pin.name.as_str()),
+        );
         return;
     }
     resume(app, window, pin.profile.clone(), pin.id.clone());
@@ -388,7 +391,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
             };
             if let Err(e) = saved {
                 tracing::warn!("can't save the pinned profiles: {e}");
-                crate::toast::show(&window, &e.localized());
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
             let filter = app.cloud.borrow().filter.clone();
             list(&app, &window, &filter);
@@ -402,7 +405,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
             let saved = app.state.settings.lock().move_cloud_pinned(&name, &place);
             if let Err(e) = saved {
                 tracing::warn!("can't save the pinned profiles: {e}");
-                crate::toast::show(&window, &e.localized());
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
             let filter = app.cloud.borrow().filter.clone();
             list(&app, &window, &filter);
@@ -412,10 +415,9 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     window.global::<AwsAccount>().on_chip_picked({
         let app = app.clone();
         move |key| {
-            let Some(window) = app.window.upgrade() else { return };
             if let Err(e) = app.state.settings.lock().set_cloud_chip(&key) {
                 tracing::warn!("can't save the picked chip: {e}");
-                crate::toast::show(&window, &e.localized());
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
         }
     });
@@ -459,7 +461,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
                             if let Some(gone) = gone {
                                 let text =
                                     t!("The AWS profile %{profile} isn't in the AWS configuration any more.", profile = gone.profile);
-                                crate::toast::show(window, &text);
+                                crate::notifications::show(crate::notifications::Notice::new(t!("AWS profile removed"), text));
                             }
                             cloud.profiles = profiles;
                             cloud.resume.as_ref().map(|r| r.profile.clone())
@@ -552,8 +554,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
                 let endpoints = match (endpoints, &clusters) {
                     (Err(error), Some(listing)) => {
                         tracing::warn!("listing the ElastiCache endpoints failed: {error}");
-                        let text = t!("The ElastiCache endpoints couldn't be listed: %{error}", error = error.localized());
-                        crate::toast::show(window, &text);
+                        crate::notifications::failed(t!("The ElastiCache endpoints couldn't be listed"), error.localized());
                         let mut cloud = app.cloud.borrow_mut();
                         cloud.eks_clusters = listing.clusters.clone();
                         cloud.resume = None;

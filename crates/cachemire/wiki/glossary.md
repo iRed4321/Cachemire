@@ -132,6 +132,9 @@ The project's terms, in alphabetical order, each with the chapter or item that e
 : The trait that gives an error's message in the interface language.
   [`Localize`](crate::error::Localize). See [errors](crate::wiki::errors).
 
+**Notification**
+: A message at the window's bottom right, kept until dismissed. [`notifications`](crate::notifications).
+
 **Parked tabs**
 : The tabs of a connection that is not the one shown, kept in memory to come back to.
   [`Tabs`](crate::tabs::Tabs). See [state](crate::wiki::state).

@@ -16,12 +16,15 @@ import { KeyDetail, KeyScroll, ExportPrefs, AllValuesRowData, FindResult, LineSe
 import { SearchPanel, SearchRowData } from "components/search-panel.slint";
 import { QueryEditor, QueryToolbar, ResultTabs, HistoryRow } from "components/query-panel.slint";
 import { TableRowData } from "components/key-detail-types.slint";
+import { Notifications, NotificationData, NotificationStack } from "components/notifications.slint";
 import { BackdropArea, FloatingCard, Hint, HResizeHandle, SquareIconButton } from "components/widgets.slint";
 import { IconSidebar } from "components/icons.slint";
 import { SettingsModal, SshProfileRowData, SshProfileForm, ConnProfileForm } from "components/settings.slint";
 import { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ShortcutRow, ThemeChoice, AwsProfileRow } from "components/types.slint";
 import { ConnectionView, ConnectionState, ConnectionEditor, AwsAccount, About, Preferences, Shortcuts, KeyTree, SavedQueries, TabStrip, SearchTab, QueryTab, KeyPanel } from "globals.slint";
 
+// the notifications at the bottom right
+export { Notifications, NotificationData }
 // read and written by Rust: where each tab left the key panel scrolled to
 // (Rust tints the background: see Theme.env-tint)
 export { KeyScroll, ExportPrefs, Theme, About, CloudSettings, ConnectionTransfer, LineSelection, ValueLine, ValueEditor, KeyNameDialog, KeyNameAction, FolderDeleteDialog, KeyringDialog, SecretsPrompt, HostKeyDialog, ClusterBrowser }
@@ -624,6 +627,14 @@ export component MainWindow inherits Window {
                 root.selection-menu-open = false;
                 KeyPanel.open-row-in-fields(root.selection-menu-field);
             }
+        }
+
+        // the notifications, at the bottom right; under the dialogs and what they raise
+        NotificationStack {
+            x: parent.width - self.width - Theme.px(14px);
+            y: parent.height - self.height - Theme.px(14px);
+            width: Theme.px(340px);
+            height: self.preferred-height;
         }
 
         // the dialogs are placed by hand (`x`, `y`): an overlay doesn't count toward the size

@@ -370,7 +370,7 @@ the place it appears. The core variants and their translation are covered in [er
 | profile edit | `Preferences.error` |
 | cloud sign-in / listing | `AwsAccount.error` |
 | cloud settings | `CloudSettings.error` |
-| write failure of the active id | a toast (`Saving failed: ...`) |
+| write failure of the active id | a notification (`Saving failed`) |
 
 ## Things noticed
 

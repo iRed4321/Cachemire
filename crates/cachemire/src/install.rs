@@ -31,7 +31,8 @@ pub use windows::run_task;
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use crate::{Preferences, SettingsCategory, t};
+    use crate::notifications::{self, Notice};
+    use crate::t;
     use cachemire_core::install::{InstallError, Switched};
     use cachemire_core::state::{InstanceLock, lock_instance};
     use rfd::{MessageButtons, MessageDialogResult, MessageLevel};
@@ -43,11 +44,10 @@ mod windows {
         if let Some(done) = install::switched() {
             let text = match kind {
                 _ if !done => t!("The switch wasn't made: Cachemire is installed as before."),
-                Kind::System => t!("Switched to a system install."),
-                _ => t!("Switched to a user install."),
+                Kind::System => t!("Cachemire is now installed for every user of this computer."),
+                _ => t!("Cachemire is now installed for you only, and can update itself in the background."),
             };
-            about.set_install_status(text.as_ref().into());
-            window.global::<Preferences>().invoke_show(SettingsCategory::About);
+            notifications::show(Notice::new(t!("Installation"), text));
         }
         rt.spawn_blocking(move || {
             if kind == Kind::User

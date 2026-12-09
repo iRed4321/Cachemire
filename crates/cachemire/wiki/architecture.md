@@ -57,7 +57,7 @@ Three rules hold the layers apart:
 | 12 | build the [`App`](crate::app::App) and [`app::install`](crate::app::install) it | after this, `app::with` works |
 | 13 | the `init` of every feature module (see below) | attach the `on_*` callbacks |
 | 14 | [`connections::keep_active_in_step`](crate::connections::keep_active_in_step) | nothing is connected yet, so no connection stays "active" from the last run |
-| 15 | open the link given, else [`last_session::restore`](crate::last_session::restore) | the only two things that connect at startup; the last session waits for the [update check](crate::wiki::platform) |
+| 15 | open the link given, else [`last_session::restore`](crate::last_session::restore) | the only two things that connect at startup |
 | 16 | [`last_session::keep_saved`](crate::last_session::keep_saved), [`links::watch`](crate::links) | timers and the link inbox |
 | 17 | `window.run()` (the Slint event loop), then [`last_session::save`](crate::last_session::save) and the window state save | exit |
 

@@ -618,7 +618,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
             let saved = state.settings.lock().create_saved_query(&name, &text, &connection_id);
             match saved {
                 Ok(_) => crate::redisql::saved::refresh(&window, state),
-                Err(e) => crate::toast::show(&window, &t!("Saving failed: %{error}", error = e.localized())),
+                Err(e) => crate::notifications::failed(t!("Saving failed"), e.localized()),
             }
         }
     });

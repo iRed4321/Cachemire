@@ -276,7 +276,7 @@ fn the_channel_toggle_saves_the_channel_picked() {
 }
 
 #[test]
-fn an_update_found_at_startup_opens_the_about_page_with_its_button() {
+fn an_update_found_at_startup_is_notified_and_offered_on_the_about_page() {
     let (mut h, _rt, downloads) = info_window(&test_state());
     let preferences = h.window.global::<Preferences>();
     preferences.set_open(false);
@@ -289,15 +289,19 @@ fn an_update_found_at_startup_opens_the_about_page_with_its_button() {
     };
     crate::updates::show_found(&h.window, release.clone(), true);
     h.frame();
+    assert!(!h.window.global::<Preferences>().get_open(), "found at startup: a notification tells, the settings stay closed");
+    assert!(crate::notifications::take_last().contains("9.9.9 is available"));
+    h.window.global::<Preferences>().invoke_show(SettingsCategory::About);
+    h.frame();
+    assert!(on_about(&h));
     let about = h.window.global::<About>();
-    assert!(on_about(&h), "found at startup: the page opens by itself");
     assert!(about.get_status().contains("9.9.9"), "{}", about.get_status());
     let label = if cfg!(windows) { "Download and install" } else { "Open the release page" };
     assert_eq!(about.get_download_label(), label);
 
     // a click on Check or on the other channel takes the release back, as it should: it is
     // offered again after each miss
-    let offer_again = |h: &Harness| crate::updates::show_found(&h.window, release.clone(), true);
+    let offer_again = |h: &Harness| crate::updates::show_found(&h.window, release.clone(), false);
     let clicked = |_: &Harness| downloads.get() > 0;
     sweep(&mut h, 500..800, 200..600, 4, offer_again, clicked).expect("the window shows the download button");
 }

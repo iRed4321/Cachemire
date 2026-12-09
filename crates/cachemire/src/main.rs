@@ -26,6 +26,7 @@ mod keyspace;
 mod last_session;
 mod links;
 mod logging;
+mod notifications;
 mod redisql;
 mod search;
 mod server_stats;
@@ -185,6 +186,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let window = MainWindow::new()?;
     let save_window_state = window_state::install(&window);
     toast::init(&window);
+    notifications::init(&window);
     install_window_events(&window);
 
     window.on_request_drag_window({
@@ -225,6 +227,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let rt = cachemire_core::runtime::spawn();
     install::init(&window, state.clone(), rt.clone());
     updates::init(&window, state.clone(), rt.clone());
+    updates::announce_update(&state, first_start);
     // no auto-connect here unless the settings ask for the last session
     // back (see last_session): otherwise the user picks a connection
     let app = app::install(app::App {

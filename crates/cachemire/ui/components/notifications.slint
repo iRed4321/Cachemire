@@ -1,0 +1,119 @@
+import { Theme } from "theme.slint";
+import { IconButton, KeyActivation, FocusRing, ModalButton } from "widgets.slint";
+import { IconClose } from "icons.slint";
+
+// a notification: its title, its text, and the labels of its link and of its button ("" for none)
+export struct NotificationData {
+    id: int,
+    title: string,
+    text: string,
+    link: string,
+    action: string,
+}
+
+// The app's notifications (see notifications.rs), shown at the window's bottom right, the newest
+// lowest, each until the user dismisses it.
+export global Notifications {
+    in property <[NotificationData]> items;
+    callback dismissed(id: int);
+    callback link-clicked(id: int);
+    callback action-clicked(id: int);
+}
+
+// text that wraps, as high as the lines it needs at the width it gets
+component WrappedText inherits Rectangle {
+    in property <string> text;
+    // lines at the one-line width, plus a margin for the room word wrapping wastes
+    property <float> lines: max(1, ceil(measure.preferred-width * 1.08 / max(self.width, 1px)));
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    height: self.lines * Theme.pt(16px);
+    measure := Text { visible: false; text: root.text; font-size: Theme.pt(12px); }
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: Theme.pt(12px);
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+        vertical-alignment: top;
+    }
+}
+
+component NotificationCard inherits Rectangle {
+    in property <NotificationData> data;
+    background: Theme.bg-elevated;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-soft;
+    drop-shadow-color: Theme.shadow-color;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-offset-y;
+    // a click on the card stays there: nothing under it reacts
+    TouchArea { }
+
+    HorizontalLayout {
+        padding-left: Theme.px(14px);
+        padding-right: Theme.px(8px);
+        padding-top: Theme.px(10px);
+        padding-bottom: Theme.px(12px);
+        spacing: Theme.px(8px);
+        VerticalLayout {
+            spacing: Theme.px(4px);
+            padding-top: Theme.px(2px);
+            Text {
+                text: root.data.title;
+                accessible-live-region: polite;
+                font-size: Theme.pt(12.5px);
+                font-weight: 600;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+            WrappedText { text: root.data.text; }
+            if root.data.action != "" || root.data.link != "": HorizontalLayout {
+                alignment: start;
+                spacing: Theme.px(14px);
+                padding-top: Theme.px(4px);
+                if root.data.action != "": ModalButton {
+                    text: root.data.action;
+                    primary: true;
+                    clicked => { Notifications.action-clicked(root.data.id); }
+                }
+                if root.data.link != "": Text {
+                    vertical-alignment: center;
+                    text: root.data.link;
+                    accessible-role: button;
+                    accessible-label: self.text;
+                    accessible-action-default => { Notifications.link-clicked(root.data.id); }
+                    font-size: Theme.pt(12px);
+                    color: Theme.accent-blue;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Notifications.link-clicked(root.data.id); }
+                    }
+                    keys := KeyActivation {
+                        activated => { Notifications.link-clicked(root.data.id); }
+                    }
+                    FocusRing { shown: keys.has-focus; }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            IconButton {
+                box-size: Theme.px(22px);
+                hint: @tr("Dismiss");
+                clicked => { Notifications.dismissed(root.data.id); }
+                IconClose { size: Theme.icon-sm; tint: Theme.text-tertiary; }
+            }
+        }
+    }
+}
+
+// the notifications, stacked upwards from the bottom of the room given
+export component NotificationStack inherits VerticalLayout {
+    spacing: Theme.px(8px);
+    alignment: end;
+    for item in Notifications.items: NotificationCard { data: item; }
+}

@@ -580,7 +580,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     window.global::<KeyTree>().on_copy_requested(|name| {
         crate::app::with(|_, window| match crate::value_actions::copy_to_clipboard(&KeyName::display_id(&name)) {
             Ok(()) => crate::toast::show_copied(window),
-            Err(e) => crate::toast::show(window, &t!("Copying failed: %{error}", error = e.localized())),
+            Err(e) => crate::notifications::failed(t!("Copying failed"), e.localized()),
         })
     });
     window.global::<KeyTree>().on_search_submitted({

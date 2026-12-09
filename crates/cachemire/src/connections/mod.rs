@@ -140,7 +140,7 @@ pub(crate) fn disconnect(app: &App, window: &MainWindow) {
         crate::last_session::forget(&app.state);
     }
     if let Err(e) = state.connections.lock().clear_active() {
-        crate::toast::show(window, &t!("Saving failed: %{error}", error = e.localized()));
+        crate::notifications::failed(t!("Saving failed"), e.localized());
         return;
     }
     if !id.is_empty() {
@@ -213,7 +213,7 @@ fn copy_connection_string(app: &Rc<App>, window: &MainWindow) {
     let Some(text) = app.state.connections.lock().connection_string(&id) else { return };
     match crate::value_actions::copy_to_clipboard(&text) {
         Ok(()) => crate::toast::show_copied(window),
-        Err(e) => crate::toast::show(window, &t!("Copying failed: %{error}", error = e.localized())),
+        Err(e) => crate::notifications::failed(t!("Copying failed"), e.localized()),
     }
 }
 
@@ -231,7 +231,7 @@ fn delete(app: &Rc<App>, window: &MainWindow, id: &str) {
                 rt.spawn_blocking(move || cleanup.run());
             }
             if let Err(e) = state.settings.lock().remove_saved_queries_of(id) {
-                crate::toast::show(window, &t!("Saving failed: %{error}", error = e.localized()));
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
             window.global::<ConnectionEditor>().set_open(false);
             refresh(app, window);
