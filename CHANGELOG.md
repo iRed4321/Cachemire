@@ -29,6 +29,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Connection form**: the buttons no longer run out of the window when confirming a deletion
 - **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
 - **Key tree**: the right-click menu's delete confirmation fits in French too
+- **Security**: p521 and ecdsa updated, protecting P-521 SSH keys, fixing RUSTSEC-2026-0662
 - **Title bar**: a long address no longer runs out of the connection's details
 - **Window**: tooltips and short messages raised from a dialog now show above it, not behind
 
