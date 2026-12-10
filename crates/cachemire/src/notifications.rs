@@ -1,15 +1,19 @@
-//! The app's notifications: messages shown at the window's bottom right until the user dismisses
-//! them, with a link that opens in the browser and a button, each if it has one. Nothing goes to
-//! the system's.
+//! The app's notifications: messages shown at the window's bottom right until dismissed (or 5 s
+//! without the pointer on them, when they have no button: `NotificationCard`), with a link that
+//! opens in the browser and a button, each if it has one. Nothing goes to the system's.
 
 use std::cell::{Cell, RefCell};
 use std::fmt::Display;
 use std::rc::Rc;
+use std::time::Duration;
 
 use rustc_hash::FxHashMap;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::{MainWindow, NotificationData, Notifications};
+
+/// How long a leaving notification slides out (the `animate` of `NotificationCard`).
+const LEAVING_FOR: Duration = Duration::from_millis(250);
 
 /// A notification to show.
 pub struct Notice {
@@ -99,6 +103,7 @@ pub fn show(notice: Notice) -> i32 {
             text: notice.text.into(),
             link: link.unwrap_or_default().into(),
             action: action.unwrap_or_default().into(),
+            leaving: false,
         })
     });
     id
@@ -109,12 +114,19 @@ pub fn failed(what: impl Into<String>, error: impl Display) {
     show(Notice::new(what, error.to_string()));
 }
 
-/// Takes the notification `id` away, if it's still shown. UI thread only.
+/// Slides the notification `id` out, if it's still shown, then takes it away. UI thread only.
 pub fn dismiss(id: i32) {
     TARGETS.with_borrow_mut(|targets| targets.remove(&id));
     SHOWN.with(|shown| {
-        if let Some(at) = shown.iter().position(|data| data.id == id) {
-            shown.remove(at);
-        }
+        let Some(at) = shown.iter().position(|data| data.id == id && !data.leaving) else { return };
+        let Some(data) = shown.row_data(at) else { return };
+        shown.set_row_data(at, NotificationData { leaving: true, ..data });
+        slint::Timer::single_shot(LEAVING_FOR, move || {
+            SHOWN.with(|shown| {
+                if let Some(at) = shown.iter().position(|data| data.id == id) {
+                    shown.remove(at);
+                }
+            })
+        });
     });
 }

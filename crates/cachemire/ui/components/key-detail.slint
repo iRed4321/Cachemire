@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { ExportFormat, ExportTarget, KeyView, SearchScope } from "types.slint";
 import { Hint, IconButton, KeyActivation, FocusRing } from "widgets.slint";
-import { IconHash, IconPlus, IconRefresh, IconLink } from "icons.slint";
+import { IconHash, IconPlus, IconCopy, IconLink } from "icons.slint";
 import { ViewSwitcher, ViewOption, SmartBox, KeyMenu, SuggestionPopup } from "key-detail-widgets.slint";
 import { KeyScroll, ExportPrefs, AllValuesRowData, TableRowData, FindResult, LineSelection, ValueLine, SuggestionRow, CompletionEdit, BadgeData } from "key-detail-types.slint";
 import { AllValuesTable } from "key-detail-values.slint";
@@ -147,13 +147,9 @@ export component KeyDetail inherits Rectangle {
 
     callback export-all-fields(format: ExportFormat, target: ExportTarget);
     export-all-fields(format, target) => { KeyPanel.export-all-fields(format, target); }
-    // a click on the key name: copies the full key
+    // the header's copy button: copies the full key
     callback copy-key-name();
     copy-key-name => { KeyPanel.copy-key-name(); }
-    // the refresh beside the meta: fetches the key again (the panel otherwise only shows
-    // what was fetched when the tab was first opened)
-    callback refresh-key();
-    refresh-key => { KeyPanel.refresh-key(); }
     // right-click on selectable text in this panel (see AllValuesRow), or on a table row:
     // its field, "" elsewhere
     callback context-requested(x: length, y: length, selected: string, table-field: string);
@@ -171,7 +167,7 @@ export component KeyDetail inherits Rectangle {
     callback clipboard-has-text() -> bool;
 
     VerticalLayout {
-        // The header, one row: the key (its name, what it holds on hover, refresh and link), the
+        // The header, one row: the key (its name, what it holds on hover, copy and link buttons), the
         // smart box, the views and Export…; a line under it only while there is something to say.
         header := Rectangle {
             VerticalLayout {
@@ -206,38 +202,31 @@ export component KeyDetail inherits Rectangle {
                                     clicked => { KeyTree.reveal-active-tab(); }
                                     IconHash { size: Theme.icon-sm; tint: Theme.text-tertiary; }
                                 }
-                                // A click copies the key; a drag selects part of it, copied with Ctrl+C
-                                // or right-click (StyledText leaves that to the TouchArea around it).
-                                // `\{}`-interpolated into the markdown, which escapes it.
+                                // a drag selects part of the key, copied with Ctrl+C or right-click
+                                // (StyledText leaves that to the TouchArea around it);
+                                // `\{}`-interpolated into the markdown, which escapes it
                                 name-box := Rectangle {
                                     min-width: 0px;
-                                    // pointed at a moment: what the key holds and its TTL, and that a click copies it
-                                    property <bool> pointed: name-area.has-hover && root.loaded;
+                                    // pointed at a moment: what the key holds and its TTL
+                                    property <bool> pointed: name-area.has-hover && root.loaded && root.meta != "";
                                     property <bool> hint-shown: false;
-                                    function hide-hint() {
-                                        if self.hint-shown {
+                                    changed pointed => {
+                                        if !self.pointed && self.hint-shown {
                                             self.hint-shown = false;
                                             Hint.hide();
                                         }
                                     }
-                                    changed pointed => { if !self.pointed { self.hide-hint(); } }
                                     Timer {
                                         interval: 300ms;
                                         running: name-box.pointed && !name-box.hint-shown && !name-area.pressed;
                                         triggered => {
                                             name-box.hint-shown = true;
-                                            let below = name-area.absolute-position.y + name-area.height + Theme.px(6px);
-                                            if root.meta != "" {
-                                                Hint.show-below-with(root.meta, @tr("Click to copy"), name-area.absolute-position.x, below);
-                                            } else {
-                                                Hint.show-below(@tr("Click to copy"), name-area.absolute-position.x, below);
-                                            }
+                                            Hint.show-below(root.meta, name-area.absolute-position.x, name-area.absolute-position.y + name-area.height + Theme.px(6px));
                                         }
                                     }
                                     // wraps the text instead of sitting behind it, so its hover (and
                                     // cursor) reaches the StyledText, which takes mouse moves itself
                                     name-area := TouchArea {
-                                        mouse-cursor: root.loaded ? MouseCursor.pointer : MouseCursor.default;
                                         pointer-event(event) => {
                                             if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
                                                 root.context-requested(self.mouse-x + self.absolute-position.x, self.mouse-y + self.absolute-position.y, root.name-selection, "");
@@ -261,12 +250,6 @@ export component KeyDetail inherits Rectangle {
                                                 max-lines: 1;
                                                 overflow: elide;
                                                 changed selected-text => { root.name-selection = self.selected-text; }
-                                                clicked => {
-                                                    if root.loaded {
-                                                        name-box.hide-hint();
-                                                        root.copy-key-name();
-                                                    }
-                                                }
                                                 // another key: nothing of the old text is selected
                                                 property <string> watched: root.key-name;
                                                 changed watched => { self.clear-selection(); }
@@ -274,11 +257,11 @@ export component KeyDetail inherits Rectangle {
                                         }
                                     }
                                 }
-                            if root.key-name != "": IconButton {
+                            if loaded: IconButton {
                                 box-size: Theme.px(24px);
-                                hint: @tr("Refresh value");
-                                clicked => { root.refresh-key(); }
-                                IconRefresh { size: Theme.icon-sm; tint: Theme.text-tertiary; }
+                                hint: @tr("Copy key name");
+                                clicked => { root.copy-key-name(); }
+                                IconCopy { size: Theme.icon-sm; tint: Theme.text-tertiary; }
                             }
                             if loaded: IconButton {
                                 box-size: Theme.px(24px);

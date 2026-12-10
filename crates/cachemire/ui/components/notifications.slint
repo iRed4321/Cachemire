@@ -2,17 +2,19 @@ import { Theme } from "theme.slint";
 import { IconButton, KeyActivation, FocusRing, ModalButton } from "widgets.slint";
 import { IconClose } from "icons.slint";
 
-// a notification: its title, its text, and the labels of its link and of its button ("" for none)
+// a notification: its title, its text, and the labels of its link and of its button ("" for none);
+// `leaving` once dismissed, while it slides out before Rust takes it away
 export struct NotificationData {
     id: int,
     title: string,
     text: string,
     link: string,
     action: string,
+    leaving: bool,
 }
 
 // The app's notifications (see notifications.rs), shown at the window's bottom right, the newest
-// lowest, each until the user dismisses it.
+// lowest, each until dismissed or, without a button, for 5 s; one dismissed slides out to the right, fading.
 export global Notifications {
     in property <[NotificationData]> items;
     callback dismissed(id: int);
@@ -43,69 +45,87 @@ component WrappedText inherits Rectangle {
 
 component NotificationCard inherits Rectangle {
     in property <NotificationData> data;
-    background: Theme.bg-elevated;
-    border-radius: Theme.radius-md;
-    border-width: 1px;
-    border-color: Theme.border-soft;
-    drop-shadow-color: Theme.shadow-color;
-    drop-shadow-blur: Theme.shadow-blur;
-    drop-shadow-offset-y: Theme.shadow-offset-y;
-    // a click on the card stays there: nothing under it reacts
-    TouchArea { }
-
-    HorizontalLayout {
-        padding-left: Theme.px(14px);
-        padding-right: Theme.px(8px);
-        padding-top: Theme.px(10px);
-        padding-bottom: Theme.px(12px);
-        spacing: Theme.px(8px);
-        VerticalLayout {
-            spacing: Theme.px(4px);
-            padding-top: Theme.px(2px);
-            Text {
-                text: root.data.title;
-                accessible-live-region: polite;
-                font-size: Theme.pt(12.5px);
-                font-weight: 600;
-                color: Theme.text-primary;
-                overflow: elide;
-            }
-            WrappedText { text: root.data.text; }
-            if root.data.action != "" || root.data.link != "": HorizontalLayout {
-                alignment: start;
-                spacing: Theme.px(14px);
-                padding-top: Theme.px(4px);
-                if root.data.action != "": ModalButton {
-                    text: root.data.action;
-                    primary: true;
-                    clicked => { Notifications.action-clicked(root.data.id); }
-                }
-                if root.data.link != "": Text {
-                    vertical-alignment: center;
-                    text: root.data.link;
-                    accessible-role: button;
-                    accessible-label: self.text;
-                    accessible-action-default => { Notifications.link-clicked(root.data.id); }
-                    font-size: Theme.pt(12px);
-                    color: Theme.accent-blue;
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { Notifications.link-clicked(root.data.id); }
+    min-height: content.min-height;
+    preferred-height: content.preferred-height;
+    // leaves after 5 s, counted again once the pointer leaves it; one with a button stays
+    Timer {
+        interval: 5s;
+        running: !root.data.leaving && root.data.action == "" && !hover.has-hover;
+        triggered => { Notifications.dismissed(root.data.id); }
+    }
+    // the card moves inside this slot, which keeps its place in the stack until removed
+    card := Rectangle {
+        x: root.data.leaving ? root.width + Theme.px(24px) : 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        opacity: root.data.leaving ? 0 : 1;
+        animate x, opacity { duration: 250ms; easing: ease-in; }
+        background: Theme.bg-elevated;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-soft;
+        drop-shadow-color: Theme.shadow-color;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        // a click on the card stays there: nothing under it reacts; wraps the content, so that
+        // its hover holds while the pointer is over a button too
+        hover := TouchArea {
+            content := HorizontalLayout {
+                padding-left: Theme.px(14px);
+                padding-right: Theme.px(8px);
+                padding-top: Theme.px(10px);
+                padding-bottom: Theme.px(12px);
+                spacing: Theme.px(8px);
+                VerticalLayout {
+                    spacing: Theme.px(4px);
+                    padding-top: Theme.px(2px);
+                    Text {
+                        text: root.data.title;
+                        accessible-live-region: polite;
+                        font-size: Theme.pt(12.5px);
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        overflow: elide;
                     }
-                    keys := KeyActivation {
-                        activated => { Notifications.link-clicked(root.data.id); }
+                    WrappedText { text: root.data.text; }
+                    if root.data.action != "" || root.data.link != "": HorizontalLayout {
+                        alignment: start;
+                        spacing: Theme.px(14px);
+                        padding-top: Theme.px(4px);
+                        if root.data.action != "": ModalButton {
+                            text: root.data.action;
+                            primary: true;
+                            clicked => { Notifications.action-clicked(root.data.id); }
+                        }
+                        if root.data.link != "": Text {
+                            vertical-alignment: center;
+                            text: root.data.link;
+                            accessible-role: button;
+                            accessible-label: self.text;
+                            accessible-action-default => { Notifications.link-clicked(root.data.id); }
+                            font-size: Theme.pt(12px);
+                            color: Theme.accent-blue;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Notifications.link-clicked(root.data.id); }
+                            }
+                            keys := KeyActivation {
+                                activated => { Notifications.link-clicked(root.data.id); }
+                            }
+                            FocusRing { shown: keys.has-focus; }
+                        }
                     }
-                    FocusRing { shown: keys.has-focus; }
                 }
-            }
-        }
-        VerticalLayout {
-            alignment: start;
-            IconButton {
-                box-size: Theme.px(22px);
-                hint: @tr("Dismiss");
-                clicked => { Notifications.dismissed(root.data.id); }
-                IconClose { size: Theme.icon-sm; tint: Theme.text-tertiary; }
+                VerticalLayout {
+                    alignment: start;
+                    IconButton {
+                        box-size: Theme.px(22px);
+                        hint: @tr("Dismiss");
+                        clicked => { Notifications.dismissed(root.data.id); }
+                        IconClose { size: Theme.icon-sm; tint: Theme.text-tertiary; }
+                    }
+                }
             }
         }
     }

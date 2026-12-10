@@ -128,7 +128,7 @@ Rules visible in the code:
 - `select_key` on the active tab, when the panel already shows it loaded on the same connection, does
   nothing; a failed load (not `loaded`) is retried. A search or query tab is always "already shown".
 - A tab already `open` is shown with `reuse = true`: the key panel shows its `FetchedKey` from its cache
-  instead of reading Redis. A new tab is fetched. The header's refresh button forces a fetch.
+  instead of reading Redis. A new tab is fetched. The keyspace's refresh (button or F5) forces a fetch of the active key tab.
 - The tree highlight (`KeyTree.selected`) is only the active tab's key when it was clicked in the tree or
   revealed: `highlighted` records that; switching tabs clears it, and the "show active tab's key" button
   (`KeyTree.reveal-active-tab` -> `focus_key`) brings it back.
@@ -224,7 +224,7 @@ stateDiagram-v2
     EMPTY: EMPTY (loaded=false, key-id="")
     LOADING: LOADING (KeyTree.loading-key=k, header shows the name if nothing was shown yet)
     LOADED: LOADED (loaded=true, badge, meta, rows set, view shown)
-    FAILED: FAILED (loaded=false, no badge, meta = "failed to load: ...")
+    FAILED: FAILED (loaded=false, no badge, no meta, a notification says why)
     DROPPED: dropped (nothing changes)
     EMPTY --> LOADING: load_key(k, reuse), bumps view_epoch, aborts previous load
     LOADING --> LOADED: fetch/prepare ok
@@ -519,7 +519,7 @@ stateDiagram-v2
 | search | the search text was submitted: rows come from the matching sub-index, later pages join in while scanning |
 | walk done | the footer reads "N keys scanned" and `KeyTree.export-ready = true` |
 | empty text, while searching | the browse listing is shown again, folders closed |
-| refresh button | `load_root(keep_search = true, reopen = open folders)` |
+| refresh button (or F5) | `load_root(keep_search = true, reopen = open folders)`, then the active key tab fetched again (`KeyDetail::refresh`) |
 
 - **Open/close.** `expand(pos)` inserts the folder's children from the shown index at `indent + 1`
   (`merge_children` keeps order); `collapse` removes the subtree range. A click on a folder row toggles

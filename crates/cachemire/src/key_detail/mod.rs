@@ -361,8 +361,8 @@ impl Ctx {
         self.on_view_changed();
     }
 
-    /// The header's refresh button: fetches the shown key again. The filters, the open
-    /// rows and the scroll position are all still in the window, read as a tab switch does.
+    /// Fetches the shown key again (the keyspace's refresh). The filters, the open rows
+    /// and the scroll position are all still in the window, read as a tab switch does.
     fn refresh_key(&self) {
         let Some(window) = self.weak.upgrade() else { return };
         let key = window.global::<KeyPanel>().get_key_id().to_string();
@@ -559,7 +559,6 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> KeyDetail 
             }
         }
     });
-    panel.on_refresh_key(with_ctx(Ctx::refresh_key));
     panel.on_sort_toggled(with_ctx(Ctx::toggle_sort));
     panel.on_table_sort_requested({
         let ctx = ctx.clone();
@@ -574,6 +573,11 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> KeyDetail 
 pub struct KeyDetail(Ctx);
 
 impl KeyDetail {
+    /// Fetches the shown key again, keeping its filters, open rows and scroll position.
+    pub fn refresh(&self) {
+        self.0.refresh_key();
+    }
+
     /// Shows a key, reusing what was fetched for it if `reuse` and there is any,
     /// then scrolls it to `scroll`.
     pub fn load(&self, key: String, scroll: ScrollPos, reuse: bool) {

@@ -183,8 +183,8 @@ _version: 2
   fr: "Champ"
 "first %{shown} of %{total} rows":
   fr: "%{shown} premières lignes sur %{total}"
-"failed to load: %{error}":
-  fr: "échec du chargement : %{error}"
+"Couldn't load %{key}":
+  fr: "Impossible de charger %{key}"
 
 # the JSON filter's syntax errors
 "'%{c}' at position %{position}":
@@ -658,6 +658,8 @@ _version: 2
   fr: "Fermer l'onglet"
 "Open the connection list":
   fr: "Ouvrir la liste des connexions"
+"Refresh the keyspace and the open key":
+  fr: "Actualiser l'espace de clés et la clé ouverte"
 "Cachemire is still open":
   fr: "Cachemire est encore ouvert"
 "Run the statement at the caret":

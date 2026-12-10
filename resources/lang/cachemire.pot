@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: cachemire VERSION\n"
-"POT-Creation-Date: 2026-12-09 23:09+0000\n"
+"POT-Creation-Date: 2026-12-10 22:07+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -12,40 +12,40 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: crates/cachemire/ui/main.slint:335
-#: crates/cachemire/ui/main.slint:335
+#: crates/cachemire/ui/main.slint:343
+#: crates/cachemire/ui/main.slint:343
 msgid "Show sidebar"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:354
+#: crates/cachemire/ui/main.slint:362
 msgid "Couldn't use the AWS account"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:355
+#: crates/cachemire/ui/main.slint:363
 msgid "Select a key to open it"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:356
+#: crates/cachemire/ui/main.slint:364
 msgid "Couldn't connect"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:357
+#: crates/cachemire/ui/main.slint:365
 msgid "Pick a connection to get started"
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:365
+#: crates/cachemire/ui/main.slint:373
 msgid "Browse the keyspace on the left and click a key."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:366
+#: crates/cachemire/ui/main.slint:374
 msgid "The top bar says why: reconnect from there, or pick another connection."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:367
+#: crates/cachemire/ui/main.slint:375
 msgid "Use the connection selector in the top bar."
 msgstr ""
 
-#: crates/cachemire/ui/main.slint:413
+#: crates/cachemire/ui/main.slint:421
 msgid "Write a Redisql query above (FROM/JOIN/WHERE/SELECT/LIMIT), then Run."
 msgstr ""
 
@@ -566,8 +566,6 @@ msgstr ""
 
 #: crates/cachemire/ui/components/key-detail-row.slint:59
 #: crates/cachemire/ui/components/key-detail-row.slint:59
-#: crates/cachemire/ui/components/key-detail-row.slint:59
-#: crates/cachemire/ui/components/key-detail-row.slint:59
 msgid "Click to copy"
 msgstr ""
 
@@ -740,44 +738,44 @@ msgstr ""
 msgid "Table"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:205
+#: crates/cachemire/ui/components/key-detail.slint:201
 msgid "Show active tab's key"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:248
+#: crates/cachemire/ui/components/key-detail.slint:237
 msgid "Select a key"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:279
-msgid "Refresh value"
+#: crates/cachemire/ui/components/key-detail.slint:262
+msgid "Copy key name"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:285
+#: crates/cachemire/ui/components/key-detail.slint:268
 msgid "Copy a link to this key"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:299
+#: crates/cachemire/ui/components/key-detail.slint:282
 msgid "Search fields and values, or filter with $.path"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:347
+#: crates/cachemire/ui/components/key-detail.slint:330
 msgid "to refine"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:386
+#: crates/cachemire/ui/components/key-detail.slint:369
 msgid "Add a field"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:392
-#: crates/cachemire/ui/components/key-detail.slint:392
+#: crates/cachemire/ui/components/key-detail.slint:375
+#: crates/cachemire/ui/components/key-detail.slint:375
 msgid "{} selected"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:458
+#: crates/cachemire/ui/components/key-detail.slint:441
 msgid "No field matches this filter"
 msgstr ""
 
-#: crates/cachemire/ui/components/key-detail.slint:458
+#: crates/cachemire/ui/components/key-detail.slint:441
 msgid "Nothing to show as a table: no rows, or the rows share no top-level keys"
 msgstr ""
 
@@ -863,6 +861,10 @@ msgstr ""
 
 #: crates/cachemire/ui/components/keyspace-panel.slint:816
 msgid "Refresh"
+msgstr ""
+
+#: crates/cachemire/ui/components/keyspace-panel.slint:816
+msgid "Refresh ({})"
 msgstr ""
 
 #: crates/cachemire/ui/components/keyspace-panel.slint:948

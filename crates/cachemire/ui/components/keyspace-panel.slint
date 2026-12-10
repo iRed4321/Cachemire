@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { TreeRowKind, SidebarView, KeyspaceRowData, SavedQueryRowData } from "types.slint";
 import { Hint, IconButton, HDivider, FloatingCard, VScrollBar, WheelScroller, PastePopup, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { IconSearch, IconFilter, IconRefresh, IconDownload, IconChevron, IconFolder, IconKey, IconSpinner, IconClose, IconPlus, IconQuery, IconSidebar } from "icons.slint";
-import { KeyTree, SavedQueries, TabStrip } from "../globals.slint";
+import { KeyTree, SavedQueries, Shortcuts, TabStrip } from "../globals.slint";
 export { KeyspaceRowData, SavedQueryRowData }
 
 // one saved query, drawn like a key of the tree
@@ -813,7 +813,7 @@ export component KeyspacePanel inherits FloatingCard {
                     }
                     IconButton {
                         box-size: Theme.btn-md;
-                        hint: @tr("Refresh");
+                        hint: Shortcuts.refresh-label == "" ? @tr("Refresh") : @tr("Refresh ({})", Shortcuts.refresh-label);
                         clicked => { refresh-requested(); }
                         IconRefresh { size: Theme.icon-md; }
                     }

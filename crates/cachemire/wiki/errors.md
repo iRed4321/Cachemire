@@ -86,14 +86,14 @@ code:
 |---|---|---|
 | A property on a global | `set_error(e.localized().into())` | `Preferences.error`, `ConnectionEditor.error` in forms and settings |
 | The connection pill's detail | `ConnectionView.status_detail` | `failed_view` in `connections/connect.rs` |
-| The key panel's meta line | `t!("failed to load: %{error}", error = e.localized())` | `key_detail/load.rs` |
-| A notification | `notifications::failed(t!("Saving failed"), e.localized())` | saving, copying, deleting, exporting, loading |
+| A notification | `notifications::failed(t!("Saving failed"), e.localized())` | saving, copying, deleting, exporting, loading a key (`key_detail/load.rs`) |
 | A toast at the pointer | `toast::show(window, &t!("This field no longer exists"))` | what a click can't do, confirmations |
 | A dialog that asks | a dialog is opened *instead of* a message | unknown SSH host key, keyring unavailable |
 | The log only | `tracing::warn!` | failures nobody can act on (saving the "active" id) |
 
 A notification ([`notifications::failed`](crate::notifications::failed), titled with what failed, the reason
-below) stays at the window's bottom right until dismissed, so a failure is read even after the pointer moved.
+below) stays at the window's bottom right until dismissed, or 5 s without the pointer on it, so a failure is read
+even after the pointer moved.
 A toast is raised by [`toast::show`](crate::toast::show) at the last pointer position
 (tracked from winit events), so it appears next to the button just clicked.
 [`show_copied`](crate::toast::show_copied) and [`show_refreshed`](crate::toast::show_refreshed) are the

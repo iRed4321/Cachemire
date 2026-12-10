@@ -202,7 +202,8 @@ impl Ctx {
                     window.global::<KeyPanel>().set_loaded(false);
                     window.global::<KeyPanel>().set_editable(false);
                     show_key_name(window, &key);
-                    window.global::<KeyPanel>().set_meta(t!("failed to load: %{error}", error = e.localized()).as_ref().into());
+                    window.global::<KeyPanel>().set_meta("".into());
+                    crate::notifications::failed(t!("Couldn't load %{key}", key = KeyName::display_id(&key)), e.localized());
                     window.global::<KeyPanel>().set_all_values_field_chars(8);
                     window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(Vec::<AllValuesRowData>::new())));
                     window.global::<KeyPanel>().set_json_filter_status("".into());

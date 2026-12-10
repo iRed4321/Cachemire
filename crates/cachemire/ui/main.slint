@@ -221,6 +221,14 @@ export component MainWindow inherits Window {
         }
         KeyBinding { keys: Shortcuts.close-tab; activated => { TabStrip.close-active(); } }
         KeyBinding {
+            keys: Shortcuts.refresh;
+            activated => {
+                if (root.connection-chosen) {
+                    KeyTree.refresh-requested();
+                }
+            }
+        }
+        KeyBinding {
             keys: Shortcuts.connection-list;
             activated => {
                 root.aws-profiles-open = false;

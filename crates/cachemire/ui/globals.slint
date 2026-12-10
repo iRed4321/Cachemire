@@ -380,6 +380,9 @@ export global Shortcuts {
     in property <keys> search;
     in property <keys> close-tab;
     in property <keys> connection-list;
+    in property <keys> refresh;
+    // the refresh keys as the refresh button's tooltip names them ("" for none)
+    in property <string> refresh-label;
     in property <keys> run-statement;
     in property <keys> run-script;
     in property <keys> suggest;
@@ -421,6 +424,7 @@ export global KeyTree {
     // `index` (-1 for none of either)
     pure callback row-index(name: string) -> int;
     pure callback parent-row(index: int) -> int;
+    // the refresh button or its shortcut: lists the keyspace again and fetches the active key tab
     callback refresh-requested();
     callback search-submitted(text: string);
     // the "show active tab's key" button, and Rust's answer selecting that row
@@ -656,7 +660,6 @@ export global KeyPanel {
     callback load-value(field: string);
     callback export-all-fields(format: ExportFormat, target: ExportTarget);
     callback copy-key-name();
-    callback refresh-key();
     // a value-list row opened or folded: Rust keeps KeyScroll.all-values-expanded in step
     callback field-expanded-changed(field: string, expanded: bool);
     // the panel scrolled near the end or the start of what's loaded (see AllValuesTable.near-end)

@@ -587,7 +587,8 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
         let app = app.clone();
         move |text| start_search(&app.keyspace.0, text.to_string())
     });
-    // the refresh button: a new walk, any search shown found again on it
+    // the refresh button or its shortcut: a new walk, any search shown found again on it,
+    // and the active key tab fetched again
     window.global::<KeyTree>().on_refresh_requested({
         let app = app.clone();
         move || {
@@ -598,6 +599,9 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
                     let ctx = &app.keyspace.0;
                     let reopen = ctx.tree.lock().open_folders();
                     load_root(ctx, true, reopen);
+                    if app.tabs.borrow().active_key().is_some() {
+                        app.key_detail.refresh();
+                    }
                 });
             });
         }

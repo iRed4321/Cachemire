@@ -32,7 +32,7 @@ UI-thread glue between `ui/*.slint` and `cachemire-core`. No business logic here
 - Memory: the allocator is mimalloc (`main.rs`), since glibc's never gave a closed big hash's memory back. A big hash
   keeps about 1000 rows loaded (`key_detail/paging`, `trim`); idle tabs shrink (`tabs::shrink_idle_tabs`). To measure,
   read `VmRSS` from `/proc/self/status` in a throwaway E2E UI test run with `cargo xtask e2e -- --cargo-profile fast <name>`.
-- Messages: a failure goes to `notifications::failed(t!("Saving failed"), reason)` (kept until dismissed); a
+- Messages: a failure goes to `notifications::failed(t!("Saving failed"), reason)` (5 s, or until dismissed if it has a button); a
   confirmation or what a click can't do to `toast::show` (gone after 1.3 s).
 - UI tests: `src/ui_tests/` (`Harness` in `mod.rs`, headless, software renderer). Add only when asked.
 - Accessibility (wiki `ui`, "Accessibility"): each control has a role, a name and keyboard use (`KeyActivation`,

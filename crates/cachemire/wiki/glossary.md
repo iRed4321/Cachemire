@@ -133,7 +133,7 @@ The project's terms, in alphabetical order, each with the chapter or item that e
   [`Localize`](crate::error::Localize). See [errors](crate::wiki::errors).
 
 **Notification**
-: A message at the window's bottom right, kept until dismissed. [`notifications`](crate::notifications).
+: A message at the window's bottom right, kept until dismissed, or 5 s if it has no button. [`notifications`](crate::notifications).
 
 **Parked tabs**
 : The tabs of a connection that is not the one shown, kept in memory to come back to.

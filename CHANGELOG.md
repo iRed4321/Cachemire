@@ -10,13 +10,19 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **AppImage**: AppImageUpdate and similar tools can update it, from the version after this one
 - **Connection list**: drag a pinned connection or AWS profile to move it among the others
 - **Settings**: a button in About opens the log folder, and the Experimental page is now called Advanced
-- **Notifications**: messages in the window's bottom right corner, kept until dismissed: Cachemire was updated (with a link to the release), a key export ended, something failed, a link can't be opened yet, the install was switched
+- **Notifications**: messages in the window's bottom right corner, sliding out when dismissed or, without a button, after 5 seconds without the pointer on them: Cachemire was updated (with a link to the release), a key export ended, something failed, a link can't be opened yet, the install was switched
 - **Updates**: an update found at startup is offered in a notification, with its install button on Windows, instead of opening Settings; the last connection no longer waits for it
 - **Windows**: a first install is now for you only, with no administrator prompt; a box on its first page installs for every user
 - **Windows**: Settings, About can switch between an install for every user and one for you only, which needs no administrator to update
 - **Windows**: with an install for you only, or the portable version, updates can download and install themselves in the background
 - **Table view**: edit a cell with the pencil shown on the selected one, or F2; only that cell changes in the value
 - **Theme**: on its first start, Cachemire is dark or light like the system (Windows and Linux)
+
+### Changed
+
+- **Refresh**: one refresh button, above the key tree, reloads both the keys and the open key; F5 does it too (changeable in Settings, Key bindings)
+- **Key header**: a copy button copies the key's name, in place of the refresh button; clicking the name only selects text now
+- **Key tabs**: when a key can't be loaded, a notification says why
 
 ### Fixes
 

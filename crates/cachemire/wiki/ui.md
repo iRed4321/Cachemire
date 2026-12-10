@@ -10,8 +10,10 @@ this crate; see [architecture](crate::wiki::architecture) for the layers and
 
 - `ui/main.slint`: the root `MainWindow`, layout, overlays, global shortcuts, zoom, toast, hover hint.
 - `ui/components/notifications.slint`: the notifications at the bottom right, under the dialogs, each kept until
-  dismissed, with an optional link and button. [`crate::notifications`] shows them (`show` returns an id for
-  `dismiss`, `failed` titles a failure with its reason), opens their link and runs their button.
+  dismissed, with an optional link and button; one without a button also leaves after 5 s without the pointer
+  on it (a `Timer` in `NotificationCard`). [`crate::notifications`] shows them (`show` returns an id for
+  `dismiss`, `failed` titles a failure with its reason), opens their link and runs their button. A dismissed
+  one is marked `leaving`: it slides out to the right, fading, then is taken out of the model.
 - `ui/globals.slint`: one global per feature (state + callbacks Rust answers).
 - `ui/components/*.slint`: the widgets and dialogs; `types.slint` holds the shared enums and structs,
   `theme.slint` the `Theme` global.
