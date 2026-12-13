@@ -55,7 +55,8 @@ getrandom = { version = "0.4", features = ["std"] }
 sha1 = "0.11"
 sha2 = "0.11"
 open.workspace = true
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# its `rustls` feature brings aws-lc-rs: rustls then has two providers and picks none (see connection::tls)
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 semver.workspace = true
 thiserror.workspace = true
 sys-locale = "0.3"

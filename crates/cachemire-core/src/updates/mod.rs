@@ -86,7 +86,13 @@ pub fn repo_url() -> String {
 const USER_AGENT: &str = "cachemire";
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).user_agent(USER_AGENT).build().into()
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).user_agent(USER_AGENT).tls_config(tls()).build().into()
+}
+
+/// TLS on `ring`, the provider the rest of the app uses.
+fn tls() -> ureq::tls::TlsConfig {
+    let provider = std::sync::Arc::new(crate::connection::tls::ring_provider());
+    ureq::tls::TlsConfig::builder().unversioned_rustls_crypto_provider(provider).build()
 }
 
 /// GETs `url` as text; a non-2xx answer is an error carrying GitHub's message and rate-limit headers.
@@ -212,6 +218,7 @@ fn write_checked(url: &str, path: &std::path::Path, sha256: Option<&str>) -> Res
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_recv_body(Some(Duration::from_secs(15 * 60)))
         .user_agent(USER_AGENT)
+        .tls_config(tls())
         .build()
         .new_agent()
         .get(url)

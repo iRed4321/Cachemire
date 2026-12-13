@@ -150,6 +150,7 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     let _log = logging::init(&logging::dir());
+    cachemire_core::connection::tls::install_crypto_provider();
     let link = links::from_args(std::env::args().skip(1));
     // held until the process ends
     let instance = cachemire_core::state::lock_instance();
