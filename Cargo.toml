@@ -16,8 +16,8 @@ open = "5"
 # mutexes without poisoning: a task that panics holding one leaves it usable
 parking_lot = "0.13"
 rayon = "1.12.0"
-# SSH tunnels to the Redis server; `ring` rather than the default aws-lc-rs,
-# which needs a C toolchain (cmake/nasm) to build on Windows
+# SSH tunnels to the Redis server; `ring` rather than the default aws-lc-rs, the one
+# crypto provider of every crate (see cachemire-core's connection::tls)
 russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa"] }
 rustc-hash = "2"
 semver = "1"

@@ -40,6 +40,20 @@ pub fn roots_pem() -> Vec<u8> {
     pem.into_bytes()
 }
 
+/// Makes `ring` the TLS provider of the whole process, which the libraries asking rustls for
+/// its default (kube, redis, ureq, this module) use. Call it before any TLS connection.
+pub fn install_crypto_provider() {
+    // Err only if one is already installed, which is then kept
+    let _ = rustls::crypto::CryptoProvider::install_default(ring_provider());
+}
+
+/// The `ring` provider, deprecated for its lack of post-quantum key exchange (aws-lc-rs has
+/// it); kept as the one provider every crate here is set to.
+#[allow(deprecated)]
+pub fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// A connector trusting the same roots; verifies the certificate against the
 /// server name given at each handshake.
 pub fn connector() -> TlsConnector {

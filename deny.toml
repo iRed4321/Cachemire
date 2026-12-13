@@ -39,6 +39,12 @@ confidence-threshold = 0.8
 multiple-versions = "allow"
 # the workspace's own path dependency and the Slint fork (a git revision) carry no version
 wildcards = "allow"
+# TLS runs on `ring` alone: with aws-lc-rs too, rustls has no default provider and every TLS
+# connection panics
+deny = [
+    { name = "aws-lc-rs", reason = "TLS runs on ring alone (see connection::tls)" },
+    { name = "aws-lc-sys", reason = "TLS runs on ring alone (see connection::tls)" },
+]
 
 [sources]
 unknown-registry = "deny"

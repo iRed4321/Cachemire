@@ -50,7 +50,8 @@ OS keyring, Redisql query language. UI text is English + French.
 
 - Slint is a git fork: `slint` and `slint-build` revs in `crates/cachemire/Cargo.toml` move together;
   Renovate ignores them. `slint::private_unstable_api` may only appear in `crates/cachemire/src/styled_text.rs`.
-- russh and rustls use `ring`, not aws-lc-rs (no cmake/nasm on Windows).
+- Every crate's crypto is `ring`, not aws-lc-rs: only one provider may be built in. A crate feature that brings
+  aws-lc-rs (ureq's `rustls`) leaves rustls with no default provider: every TLS connection panics. `deny.toml` bans it.
 - `deny.toml` lists accepted advisories with reasons; any other finding is new. Add new ones with a reason.
 - `cargo xtask`/`cargo ship` build into `target/xtask`, not the app's target dir.
 - CI: workflows run `xtask …` (a cached or downloaded binary), not `cargo xtask`. A branch only reads its own caches
