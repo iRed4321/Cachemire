@@ -4,6 +4,8 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.4.1 - 2026-12-13
+
 ### Fixes
 
 - **Connection**: TLS (`rediss://`) and Kubernetes connections no longer fail with a crash at connecting
