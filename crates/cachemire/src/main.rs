@@ -143,6 +143,7 @@ fn main() -> Result<(), slint::PlatformError> {
         std::env::set_var("KUBE_RS_UNSTABLE_CREATE_NO_WINDOW", "1")
     };
     let _log = logging::init(&cachemire_core::state::resolve_data_file().with_file_name("logs"));
+    cachemire_core::connection::tls::install_crypto_provider();
     let link = links::from_args(std::env::args().skip(1));
     // held until the process ends
     let instance = cachemire_core::state::lock_instance();

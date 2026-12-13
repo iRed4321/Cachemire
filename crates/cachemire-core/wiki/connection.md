@@ -14,7 +14,7 @@ This chapter covers everything under `src/connection/`; the secrets themselves a
 | `connection/mod.rs` | [`ConnectionItem`](crate::connection::ConnectionItem), [`SshSettings`](crate::connection::SshSettings), [`Endpoint`](crate::connection::Endpoint), [`ConnectionPayloadInput`](crate::connection::ConnectionPayloadInput), and the two entry points [`connect_connection`](crate::connection::connect_connection) / [`test_connection`](crate::connection::test_connection) |
 | `connection/url.rs` | [`parse`](crate::connection::url::parse): the connection URL grammar |
 | `connection/client.rs` | [`build_client`](crate::connection::client::build_client), [`create_connection`](crate::connection::client::create_connection): the `redis-rs` client; `build_cluster_client`, `create_cluster_connection`: a cluster's |
-| `connection/tls.rs` | trusted roots: [`roots_pem`](crate::connection::tls::roots_pem), [`connector`](crate::connection::tls::connector) |
+| `connection/tls.rs` | trusted roots: [`roots_pem`](crate::connection::tls::roots_pem), [`connector`](crate::connection::tls::connector); the `ring` crypto provider |
 | `connection/pool.rs` | [`ConnectionCache`](crate::connection::pool::ConnectionCache), [`ConnectionPool`](crate::connection::pool::ConnectionPool) and [`RedisConnection`](crate::connection::pool::RedisConnection) (one server or a cluster) |
 | `connection/tunnel/mod.rs` | [`Tunnel`](crate::connection::tunnel::Tunnel), [`Dialer`](crate::connection::tunnel::Dialer), [`TunnelResolver`](crate::connection::tunnel::TunnelResolver): the local ports, whatever transport carries them |
 | `connection/kube_tunnel/mod.rs` | [`open`](crate::connection::kube_tunnel::open) (the Kubernetes transport), [`KubeError`](crate::connection::kube_tunnel::KubeError), [`contexts`](crate::connection::kube_tunnel::contexts) |
@@ -220,6 +220,11 @@ certificate in it that is unusable, is logged and skipped.
 - [`tls_name_of`](crate::connection::client::tls_name_of) returns the
   `ServerName` the certificate must match, only when the endpoint is secured.
 - There is no client-certificate support in the code seen here (`client_tls: None`).
+- The crypto is `ring`'s alone: [`install_crypto_provider`](crate::connection::tls::install_crypto_provider),
+  called first thing in the app's `main`, makes it the process default that kube, redis-rs and
+  this module ask rustls for; `ureq` is given [`ring_provider`](crate::connection::tls::ring_provider)
+  directly. `aws-lc-rs` is banned in `deny.toml`: with two providers built in, rustls picks no
+  default and every TLS connection panics.
 
 ## SSH tunnel
 
