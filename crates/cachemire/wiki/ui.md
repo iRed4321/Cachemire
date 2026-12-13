@@ -134,11 +134,14 @@ to them.
   swapped for a spare hue when it would be taken for the accent, the highlight or another one.
   A syntax theme (`theme::SYNTAXES`) gives the token colors of [`Paint`](crate::theme::Paint), each
   brought closer to the text color when it would not read on the background. Both are picked in the
-  Display settings (`Preferences.theme`, `syntax-theme`); picking one applies it, bumps
-  `Theme.paint-tick` (the query box is colored again) and shows the tab again (`tabs::repaint`).
-  On the very first start (nothing saved yet), [`theme::pick_for_system`](crate::theme::pick_for_system)
-  picks Cachemire Dark or Light after the system's dark mode (`theme/system.rs`) and saves it.
-  It also refills the Display page's preview (`Preferences.sample-*`, from
+  Display settings: a mode (follow the system, dark, light: `Preferences.theme-mode`), a dark and a light
+  theme (`dark-theme`, `light-theme`; a theme is dark when its background is, [`is_dark`](crate::theme::is_dark))
+  and `syntax-theme`; picking one applies it, bumps `Theme.paint-tick` (the query box is colored again)
+  and shows the tab again (`tabs::repaint`). [`theme::picked`](crate::theme::picked) reads them, a single
+  `theme` saved by an older version giving its side's theme and the mode. Following the system, the mode is
+  Slint's `Palette.color-scheme` (`MainWindow.system-dark`, its change calling `system-scheme-changed`),
+  or until Slint knows it the system's answer read once (`theme/system.rs`); dark when neither says.
+  `apply` also refills the Display page's preview (`Preferences.sample-*`, from
   [`key_detail::display_sample`](crate::key_detail::display_sample)), colored as the rows are. The
   preview (`DisplayPreview`) shows on the Display page, and above the search's results when they hold
   the theme, syntax or font settings. Profile colors (`profile-color`) are fixed.

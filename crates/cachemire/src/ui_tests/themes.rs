@@ -21,7 +21,7 @@ fn the_settings_list_every_theme_with_its_colors() {
     crate::settings::init(&h.window, state.clone(), runtime.handle().clone());
     let preferences = h.window.global::<Preferences>();
 
-    let themes: Vec<_> = preferences.get_themes().iter().collect();
+    let themes: Vec<_> = preferences.get_dark_themes().iter().chain(preferences.get_light_themes().iter()).collect();
     assert_eq!(themes.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), COMBOS.iter().map(|c| c.id).collect::<Vec<_>>());
     assert_eq!(themes[1].name, "Nord");
     assert_eq!(themes[1].colors.iter().collect::<Vec<_>>(), [0x2e3440, 0xe5e9f0, 0x88c0d0, 0xebcb8b].map(rgb), "its four colors");
@@ -30,7 +30,7 @@ fn the_settings_list_every_theme_with_its_colors() {
     assert!(syntaxes.iter().all(|s| s.colors.row_count() == 4), "four sample colors each");
 
     // nothing saved yet: the default ones are ticked and in use
-    assert_eq!((preferences.get_theme().as_str(), preferences.get_syntax_theme().as_str()), ("cachemire-dark", "cachemire"));
+    assert_eq!((preferences.get_dark_theme().as_str(), preferences.get_syntax_theme().as_str()), ("cachemire-dark", "cachemire"));
     assert_eq!(h.window.global::<Theme>().get_bg_app_base(), rgb(0x151517));
 }
 
@@ -44,7 +44,7 @@ fn the_window_starts_on_the_themes_saved() {
     crate::settings::init(&h.window, state.clone(), runtime.handle().clone());
     let theme = h.window.global::<Theme>();
     assert_eq!((theme.get_bg_app_base(), theme.get_text_primary(), theme.get_accent_blue()), (rgb(0xffffff), rgb(0x1f2328), rgb(0x0969da)));
-    assert_eq!(h.window.global::<Preferences>().get_theme(), "github-light");
+    assert_eq!(h.window.global::<Preferences>().get_light_theme(), "github-light");
     assert_eq!(paint().key, rgb(0x116329));
 }
 
@@ -58,7 +58,7 @@ fn a_saved_theme_this_version_does_not_know_gives_the_default_one() {
     crate::settings::init(&h.window, state.clone(), runtime.handle().clone());
     assert_eq!(h.window.global::<Theme>().get_bg_app_base(), rgb(0x151517));
     let preferences = h.window.global::<Preferences>();
-    assert_eq!((preferences.get_theme().as_str(), preferences.get_syntax_theme().as_str()), ("cachemire-dark", "cachemire"));
+    assert_eq!((preferences.get_dark_theme().as_str(), preferences.get_syntax_theme().as_str()), ("cachemire-dark", "cachemire"));
     assert_eq!(state.settings.lock().theme(), "from-the-future", "what was saved is left as it is");
 }
 
@@ -74,9 +74,9 @@ fn picking_a_theme_recolors_the_window_and_saves_it() {
     // emptied, to see the key's rows made again
     h.window.global::<KeyPanel>().set_all_values_rows(Default::default());
 
-    h.window.global::<Preferences>().invoke_theme_selected("dracula".into());
-    assert_eq!(state.settings.lock().theme(), "dracula", "saved");
-    assert_eq!(h.window.global::<Preferences>().get_theme(), "dracula", "ticked in the list");
+    h.window.global::<Preferences>().invoke_dark_theme_selected("dracula".into());
+    assert_eq!(state.settings.lock().dark_theme(), "dracula", "saved");
+    assert_eq!(h.window.global::<Preferences>().get_dark_theme(), "dracula", "ticked in the list");
     assert_eq!(h.window.global::<Preferences>().get_error(), "");
     let theme = h.window.global::<Theme>();
     assert_eq!(

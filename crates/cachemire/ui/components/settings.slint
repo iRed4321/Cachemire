@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { LanguageSetting, OpeningView, SettingsCategory, InstallKind, ProfileTint, SshProfileRowData, SshProfileForm, ConnProfileForm, ThemeChoice } from "types.slint";
+import { LanguageSetting, OpeningView, SettingsCategory, InstallKind, ProfileTint, SshProfileRowData, SshProfileForm, ConnProfileForm, ThemeChoice, ThemeMode } from "types.slint";
 import { VScrollBar, ModalButton, CheckRow, SegmentedToggle, IconButton, PastePopup, BackdropArea, DisabledHint, KeyActivation, FocusRing } from "widgets.slint";
 import { IconPlus, IconPencil, IconSettings, IconKey, IconPalette, IconSliders, IconInfo, IconKeyboard, IconDisplay, IconUndo, IconSearch, IconClose } from "icons.slint";
 import { ConnectionModalField, ConnProfileRowData, TintDot } from "connection-picker.slint";
@@ -620,7 +620,7 @@ component SettingsPage inherits HorizontalLayout {
 // the explanations under the settings, which the search reads too
 global SettingTexts {
     out property <string> zoom-hint: @tr("The zoom the app starts at, and Ctrl+0 returns to. Ctrl with + or -, or the mouse wheel, still zooms for the session.");
-    out property <string> theme-hint: @tr("Each theme is four colors: background, text, accent and highlight. Every other color of the app is worked out from them, except those of the connection profiles.");
+    out property <string> theme-hint: @tr("Following the system, Cachemire takes the dark or the light theme as the system's mode changes. Each theme is four colors: background, text, accent and highlight. Every other color of the app is worked out from them, except those of the connection profiles.");
     out property <string> fonts-hint: @tr("The fonts installed on this computer; values and queries take monospaced ones only. A character a font lacks is drawn in another one.");
     out property <string> syntax-hint: @tr("The colors of JSON, YAML, XML and Redisql text. One that would be hard to read on the theme's background is brought closer to its text color.");
     out property <string> depth-hint: @tr("How many entries of each key (hash fields, list items, set members...) the global search reads. Fewer is faster, but a match deeper inside a big key is missed.");
@@ -825,6 +825,48 @@ component ThemeChoices inherits Rectangle {
                 overflow: elide;
             }
         }
+    }
+}
+
+// a list of themes under its name ("Dark theme"), marked while its theme is the one in use
+component ThemeGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <bool> in-use;
+    in property <[ThemeChoice]> choices;
+    in property <string> current;
+    callback picked(id: string);
+
+    spacing: Theme.px(6px);
+    padding-top: Theme.px(4px);
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.px(8px);
+        Text {
+            text: root.title;
+            font-size: Theme.pt(12px);
+            font-weight: 600;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+        if root.in-use: Rectangle {
+            width: in-use-label.preferred-width + Theme.px(12px);
+            height: Theme.px(18px);
+            border-radius: self.height / 2;
+            background: Theme.accent-blue.with-alpha(0.15);
+            in-use-label := Text {
+                text: @tr("In use");
+                font-size: Theme.pt(11px);
+                font-weight: 600;
+                color: Theme.accent-blue;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+        }
+    }
+    ThemeChoices {
+        choices: root.choices;
+        current: root.current;
+        picked(id) => { root.picked(id); }
     }
 }
 
@@ -1133,13 +1175,30 @@ component DisplaySettings inherits VerticalLayout {
         }
         SettingHint { text: SettingTexts.fonts-hint; }
     }
+    // the mode, then a theme for each: following the system, the window switches between them
     if root.show-theme: VerticalLayout {
         spacing: Theme.px(6px);
         SettingTitle { text: @tr("Theme"); }
-        ThemeChoices {
-            choices: Preferences.themes;
-            current: Preferences.theme;
-            picked(id) => { Preferences.theme-selected(id); }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.px(6px);
+            SegmentButton { text: @tr("Follow the system"); selected: Preferences.theme-mode == ThemeMode.system; clicked => { Preferences.theme-mode-selected(ThemeMode.system); } }
+            SegmentButton { text: @tr("Dark"); selected: Preferences.theme-mode == ThemeMode.dark; clicked => { Preferences.theme-mode-selected(ThemeMode.dark); } }
+            SegmentButton { text: @tr("Light"); selected: Preferences.theme-mode == ThemeMode.light; clicked => { Preferences.theme-mode-selected(ThemeMode.light); } }
+        }
+        ThemeGroup {
+            title: @tr("Dark theme");
+            in-use: Preferences.dark-in-use;
+            choices: Preferences.dark-themes;
+            current: Preferences.dark-theme;
+            picked(id) => { Preferences.dark-theme-selected(id); }
+        }
+        ThemeGroup {
+            title: @tr("Light theme");
+            in-use: !Preferences.dark-in-use;
+            choices: Preferences.light-themes;
+            current: Preferences.light-theme;
+            picked(id) => { Preferences.light-theme-selected(id); }
         }
         SettingHint { text: SettingTexts.theme-hint; }
     }
@@ -1638,7 +1697,7 @@ export component SettingsModal inherits Rectangle {
     // each setting is found by its page's name and its own texts
     property <bool> found-language: root.hit(@tr("Display") + " " + @tr("Language") + " " + @tr("Automatic") + " English Français");
     property <bool> found-zoom: root.hit(@tr("Display") + " " + @tr("Zoom") + " " + SettingTexts.zoom-hint);
-    property <bool> found-theme: root.hit(@tr("Display") + " " + @tr("Theme") + " " + SettingTexts.theme-hint);
+    property <bool> found-theme: root.hit(@tr("Display") + " " + @tr("Theme") + " " + @tr("Follow the system") + " " + @tr("Dark theme") + " " + @tr("Light theme") + " " + SettingTexts.theme-hint);
     property <bool> found-syntax: root.hit(@tr("Display") + " " + @tr("Syntax highlighting") + " " + SettingTexts.syntax-hint);
     property <bool> found-fonts: root.hit(@tr("Display") + " " + @tr("Fonts") + " " + @tr("Interface font") + " " + @tr("Font of values and queries") + " " + SettingTexts.fonts-hint);
     // the preview: on the Display page, and over the search's results when they hold a setting it shows

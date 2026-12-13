@@ -128,10 +128,10 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-/// Gives the window the colors of the theme and syntax theme the settings hold.
+/// Gives the window the colors of the themes and syntax theme the settings hold.
 fn apply_theme(window: &MainWindow, state: &AppState) {
     let settings = state.settings.lock();
-    crate::theme::apply(window, settings.theme(), settings.syntax_theme());
+    crate::theme::apply(window, &crate::theme::picked(&settings), settings.syntax_theme());
 }
 
 /// Gives the interface and the values the fonts the settings hold.
@@ -316,14 +316,50 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
         }
     });
 
-    // the theme and syntax theme lists: saved, and applied at once to all that is shown
-    window.global::<Preferences>().on_theme_selected({
+    // the theme mode, the dark and light themes and the syntax theme: saved, and applied at
+    // once to all that is shown
+    window.global::<Preferences>().on_theme_mode_selected({
+        let weak = window.as_weak();
+        let state = state.clone();
+        move |mode| {
+            let Some(window) = weak.upgrade() else { return };
+            let result = state.settings.lock().set_theme_mode(crate::theme::from_slint(mode));
+            saved(&window, result, |window| repaint(window, &state));
+        }
+    });
+    window.global::<Preferences>().on_dark_theme_selected({
         let weak = window.as_weak();
         let state = state.clone();
         move |id| {
             let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_theme(&id);
+            let result = state.settings.lock().set_dark_theme(&id);
             saved(&window, result, |window| repaint(window, &state));
+        }
+    });
+    window.global::<Preferences>().on_light_theme_selected({
+        let weak = window.as_weak();
+        let state = state.clone();
+        move |id| {
+            let Some(window) = weak.upgrade() else { return };
+            let result = state.settings.lock().set_light_theme(&id);
+            saved(&window, result, |window| repaint(window, &state));
+        }
+    });
+    // the system went dark or light: a window following it takes its other theme
+    window.global::<Preferences>().on_system_scheme_changed({
+        let weak = window.as_weak();
+        let state = state.clone();
+        move |dark, known| {
+            let Some(window) = weak.upgrade() else { return };
+            if !known {
+                return;
+            }
+            crate::theme::system_changed(dark);
+            let following = crate::theme::picked(&state.settings.lock()).mode == cachemire_core::settings::ThemeMode::System;
+            let shown = window.global::<Preferences>().get_dark_in_use();
+            if following && shown != dark {
+                repaint(&window, &state);
+            }
         }
     });
     window.global::<Preferences>().on_syntax_theme_selected({

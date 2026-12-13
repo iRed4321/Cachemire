@@ -1,4 +1,5 @@
 import { Theme } from "components/theme.slint";
+import { Palette } from "std-widgets.slint";
 import { TitleBar, ConnectionDetails, ConnectionMenu } from "components/title-bar.slint";
 import { AwsProfileDropdown } from "components/cloud-picker.slint";
 import { ValueEditor, ValueEditorModal } from "components/value-editor.slint";
@@ -20,7 +21,7 @@ import { Notifications, NotificationData, NotificationStack } from "components/n
 import { BackdropArea, FloatingCard, Hint, HResizeHandle, SquareIconButton } from "components/widgets.slint";
 import { IconSidebar } from "components/icons.slint";
 import { SettingsModal, SshProfileRowData, SshProfileForm, ConnProfileForm } from "components/settings.slint";
-import { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ShortcutRow, ThemeChoice, AwsProfileRow } from "components/types.slint";
+import { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ShortcutRow, ThemeChoice, ThemeMode, AwsProfileRow } from "components/types.slint";
 import { ConnectionView, ConnectionState, ConnectionEditor, AwsAccount, About, Preferences, Shortcuts, KeyTree, SavedQueries, TabStrip, SearchTab, QueryTab, KeyPanel } from "globals.slint";
 
 // the notifications at the bottom right
@@ -29,7 +30,7 @@ export { Notifications, NotificationData }
 // (Rust tints the background: see Theme.env-tint)
 export { KeyScroll, ExportPrefs, Theme, About, CloudSettings, ConnectionTransfer, LineSelection, ValueLine, ValueEditor, KeyNameDialog, KeyNameAction, FolderDeleteDialog, KeyringDialog, SecretsPrompt, HostKeyDialog, ClusterBrowser }
 // the enumerations Rust shares with the UI
-export { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ThemeChoice }
+export { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ThemeChoice, ThemeMode }
 // a row of the settings' Key bindings page
 export { ShortcutRow }
 // a profile of the title bar's AWS list
@@ -87,6 +88,11 @@ export component MainWindow inherits Window {
 
     // the display's scale factor, kept up to date by Rust
     in-out property <float> device-scale: 1.0;
+    // the system's light or dark mode, as Slint follows it: Rust reads it, and is told of a change
+    out property <bool> system-dark: Palette.color-scheme == ColorScheme.dark;
+    out property <bool> system-scheme-known: Palette.color-scheme != ColorScheme.unknown;
+    property <ColorScheme> system-scheme: Palette.color-scheme;
+    changed system-scheme => { Preferences.system-scheme-changed(self.system-dark, self.system-scheme-known); }
     // A connection has been picked: connected, or tried and failed (the
     // reason is then set). Until then the keyspace panel is hidden; a
     // failure keeps it, so the reason and retry stay reachable.

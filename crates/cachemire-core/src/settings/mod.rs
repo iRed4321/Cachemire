@@ -49,6 +49,18 @@ pub enum OpeningView {
     Fields,
 }
 
+/// Which of its dark and light themes the window takes: the system's mode's, or always one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeMode {
+    Dark,
+    Light,
+    // also what a value this version doesn't know reads as
+    #[default]
+    #[serde(other)]
+    System,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredSettings {
@@ -99,11 +111,19 @@ struct StoredSettings {
     // the interface zoom the app starts at, in percent (0: not chosen yet)
     #[serde(default)]
     zoom: u32,
-    // the theme and the syntax theme, by the names the app gives them ("": its default ones)
+    // the theme and the syntax theme, by the names the app gives them ("": its default ones);
+    // `theme` is the one theme of versions before the dark and light ones
     #[serde(default)]
     theme: String,
     #[serde(default)]
     syntax_theme: String,
+    // the mode picked (none yet: the app reads it from `theme`), and the dark and light themes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    theme_mode: Option<ThemeMode>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    dark_theme: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    light_theme: String,
     // the fonts of the interface and of values and queries, by family name ("": the app's own)
     #[serde(default)]
     ui_font: String,
@@ -297,7 +317,7 @@ impl SettingsStore {
         self.commit(next, false)
     }
 
-    /// The theme picked, by the name the app gives it ("" until one is).
+    /// The one theme versions before the dark and light ones picked ("" if none did).
     pub fn theme(&self) -> &str {
         &self.state.theme
     }
@@ -305,6 +325,39 @@ impl SettingsStore {
     pub fn set_theme(&mut self, theme: &str) -> Result<(), Error> {
         let mut next = self.state.clone();
         next.theme = theme.to_string();
+        self.commit(next, false)
+    }
+
+    /// Whether the window follows the system's mode or is always dark or light (`None` until picked).
+    pub fn theme_mode(&self) -> Option<ThemeMode> {
+        self.state.theme_mode
+    }
+
+    pub fn set_theme_mode(&mut self, mode: ThemeMode) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.theme_mode = Some(mode);
+        self.commit(next, false)
+    }
+
+    /// The theme for a dark mode, by the name the app gives it ("" until one is picked).
+    pub fn dark_theme(&self) -> &str {
+        &self.state.dark_theme
+    }
+
+    pub fn set_dark_theme(&mut self, theme: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.dark_theme = theme.to_string();
+        self.commit(next, false)
+    }
+
+    /// The theme for a light mode, by the name the app gives it ("" until one is picked).
+    pub fn light_theme(&self) -> &str {
+        &self.state.light_theme
+    }
+
+    pub fn set_light_theme(&mut self, theme: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.light_theme = theme.to_string();
         self.commit(next, false)
     }
 

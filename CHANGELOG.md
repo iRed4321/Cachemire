@@ -16,7 +16,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Windows**: Settings, About can switch between an install for every user and one for you only, which needs no administrator to update
 - **Windows**: with an install for you only, or the portable version, updates can download and install themselves in the background
 - **Table view**: edit a cell with the pencil shown on the selected one, or F2; only that cell changes in the value
-- **Theme**: on its first start, Cachemire is dark or light like the system (Windows and Linux)
+- **Theme**: pick a dark and a light theme; following the system (the default), Cachemire switches between them as its mode changes, or stays dark or light
 
 ### Changed
 

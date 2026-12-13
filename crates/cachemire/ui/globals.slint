@@ -1,6 +1,6 @@
 // What Rust reads and writes, grouped by feature: each global is one feature's
 // state and the callbacks Rust answers. `main.slint` binds the components to them.
-import { ConnectionStatus, LanguageSetting, SettingsCategory, InstallKind, ShortcutAction, ShortcutRow, ProfileTint, KeyView, OpeningView, SearchScope, ExportFormat, ExportTarget, ThemeChoice } from "components/types.slint";
+import { ConnectionStatus, LanguageSetting, SettingsCategory, InstallKind, ShortcutAction, ShortcutRow, ProfileTint, KeyView, OpeningView, SearchScope, ExportFormat, ExportTarget, ThemeChoice, ThemeMode } from "components/types.slint";
 import { AwsChip, AwsProfileRow, PickerRow, ConnectionRowData, ConnProfileRowData, ConnectionForm, SshProfileRowData, SshProfileForm, ConnProfileForm, KeyspaceRowData, SavedQueryRowData, TabData, SearchRowData, HistoryRow } from "components/types.slint";
 import { AllValuesRowData, FindResult, LineSelection, ValueLine, TableRowData, SuggestionRow, CompletionEdit, BadgeData } from "components/key-detail-types.slint";
 
@@ -318,10 +318,18 @@ export global Preferences {
     // Windows: a shutdown or restart waits for the user while the app is open
     in-out property <bool> hold-shutdown: false;
     callback hold-shutdown-toggled(enabled: bool);
-    // the themes and the syntax themes (src/theme/mod.rs), and the `id` of the one in use
-    in property <[ThemeChoice]> themes;
-    in property <string> theme;
-    callback theme-selected(id: string);
+    // the dark and the light themes (src/theme/mod.rs), the `id` of each mode's, the mode picked,
+    // and whether the dark one is in use; the system's mode once Slint knows it (`known`)
+    in property <[ThemeChoice]> dark-themes;
+    in property <[ThemeChoice]> light-themes;
+    in property <string> dark-theme;
+    in property <string> light-theme;
+    in property <ThemeMode> theme-mode;
+    in property <bool> dark-in-use: true;
+    callback dark-theme-selected(id: string);
+    callback light-theme-selected(id: string);
+    callback theme-mode-selected(mode: ThemeMode);
+    callback system-scheme-changed(dark: bool, known: bool);
     in property <[ThemeChoice]> syntax-themes;
     in property <string> syntax-theme;
     callback syntax-theme-selected(id: string);

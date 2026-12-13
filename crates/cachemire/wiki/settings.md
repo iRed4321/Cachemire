@@ -61,6 +61,7 @@ Key points of this design:
 | check updates at startup | `set_check_updates_at_startup` | read at the next start by [`updates::init`](crate::updates::init) |
 | accept new SSH host keys | `AppState::set_accept_new_ssh_host_keys` | also updates the live host-key checker at once |
 | restore session | `set_restore_session` | turning it off calls [`last_session::forget`](crate::last_session::forget) |
+| theme mode, dark and light themes, syntax theme | `set_theme_mode`, `set_dark_theme`, `set_light_theme`, `set_syntax_theme` | [`theme::apply`](crate::theme::apply) and the tab shown again; the system's mode changing does the same when followed |
 | pinned AWS connections by profile | `set_pins_by_cloud_profile` | read by `connections::picker::list` each time the list fills |
 | hold shutdown (Windows) | `set_hold_shutdown` | `shutdown::set_hold` (Windows only, not linked), read when Windows ends the session |
 | SSH profiles | create / update / remove / set active | drops the pooled connections that used the active profile (`drop_profile_pools`) |
@@ -97,7 +98,7 @@ hand-written table, not Unicode normalisation). Slint calls it through `Preferen
 
 ## Keyboard shortcuts
 
-`shortcuts.rs` has a `SPECS` table of twelve actions: Slint `ShortcutAction`, a `code` (the name stored
+`shortcuts.rs` has a `SPECS` table of thirteen actions: Slint `ShortcutAction`, a `code` (the name stored
 in `settings.json`), a `Scope` (window, query box, value editor) and default key parts.
 Only a *change* from the defaults is stored (`SettingsStore::set_shortcut(code, Some(keys))`;
 `None` restores the default). Two actions may not share keys inside one scope nor with a window-wide
