@@ -285,8 +285,9 @@ Settings are stored in the settings and applied by `set_keys` to the `Shortcuts`
 `keys` values.
 
 - Window-wide actions are `KeyBinding { keys: Shortcuts.zoom-in; activated => ..}` elements in
-  `main.slint`'s `root-scope` `FocusScope`; the query box (which must see keys before its text input)
-  asks the pure callback `Shortcuts.pressed(keys, event)`, which Rust answers by matching a `Chord`.
+  `main.slint`'s `root-scope` `FocusScope`. Every dialog sits under it, so the keys a dialog leaves
+  reach them: all but zoom are `enabled: !modal-open`, and so is the Esc handling below. The query
+  box (which must see keys before its text input) asks the pure callback `Shortcuts.pressed(keys, event)`, which Rust answers by matching a `Chord`.
 - Recording: the settings page sets `Shortcuts.recording`; the next key press reaches the `recorded`
   callback, `bind` refuses chords that overlap another in the same or the window scope, or are
   function keys, and says why via `Refused::message`.

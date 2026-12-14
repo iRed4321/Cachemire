@@ -51,6 +51,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Tunnels**: one failed incoming connection no longer cuts a cluster node off for the rest of the session
 - **Value editor**: a number field changed to text is saved without quotes; Windows line ends survive editing as text
 - **Window**: tooltips and short messages raised from a dialog now show above it, not behind
+- **Window**: Ctrl+W, Ctrl+F, F5 and Ctrl+P no longer act on the window behind an open dialog
 - **Windows**: uninstalling with "delete my data" also removes the saved passwords from the Credential Manager
 
 ## 3.4.1 - 2026-12-13

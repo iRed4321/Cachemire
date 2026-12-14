@@ -105,6 +105,10 @@ export component MainWindow inherits Window {
 
     // the title bar's dropdowns: open or not, and where; whether the form edits a connection
     property <bool> connections-open: false;
+    // a dialog covers the window: the window's shortcuts and Esc are left to it
+    property <bool> modal-open: Preferences.open || ValueEditor.open || KeyNameDialog.open || FolderDeleteDialog.open
+        || ConnectionTransfer.open || CloudSettings.open || ConnectionEditor.open || ClusterBrowser.open || KeyringDialog.open
+        || HostKeyDialog.open || SecretsPrompt.open;
     // the title bar's "more" menu, which ends where its button does
     property <bool> connection-menu-open: false;
     property <length> connection-menu-right: 0px;
@@ -196,7 +200,7 @@ export component MainWindow inherits Window {
             if (event.text == Key.Control) {
                 ctrl-held = true;
             }
-            if (event.text == Key.Escape) {
+            if (event.text == Key.Escape && !root.modal-open) {
                 collapse-tick += 1;
                 if (KeyTree.export-mode && !KeyTree.export-busy) {
                     KeyTree.export-mode-toggled();
@@ -217,6 +221,7 @@ export component MainWindow inherits Window {
         KeyBinding { keys: Shortcuts.zoom-reset; activated => { zoom-reset(); } }
         KeyBinding {
             keys: Shortcuts.search;
+            enabled: !root.modal-open;
             activated => {
                 if (KeyPanel.loaded && !TabStrip.active-is-search) {
                     key-search-focus-tick += 1;
@@ -225,9 +230,10 @@ export component MainWindow inherits Window {
                 }
             }
         }
-        KeyBinding { keys: Shortcuts.close-tab; activated => { TabStrip.close-active(); } }
+        KeyBinding { keys: Shortcuts.close-tab; enabled: !root.modal-open; activated => { TabStrip.close-active(); } }
         KeyBinding {
             keys: Shortcuts.refresh;
+            enabled: !root.modal-open;
             activated => {
                 if (root.connection-chosen) {
                     KeyTree.refresh-requested();
@@ -236,6 +242,7 @@ export component MainWindow inherits Window {
         }
         KeyBinding {
             keys: Shortcuts.connection-list;
+            enabled: !root.modal-open;
             activated => {
                 root.aws-profiles-open = false;
                 root.connection-menu-open = false;
