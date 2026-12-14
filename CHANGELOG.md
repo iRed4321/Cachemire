@@ -37,6 +37,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Key tabs**: editing or renaming a hash field keeps the field's expiry (Redis 7.4+, Valkey 9)
 - **Key tabs**: listing a big hash's fields on Redis before 7.4 no longer downloads every value
 - **Key tree**: the right-click menu's delete confirmation fits in French too
+- **Linux**: the .deb names the system libraries it needs, so it no longer installs where it can't start
 - **Redisql**: picking a completion right after an edit, or on names like `İstanbul`, no longer crashes the app
 - **Redisql**: `SELECT *, id` lists every field instead of an empty `*.*` column
 - **Title bar**: a long address no longer runs out of the connection's details

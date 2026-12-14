@@ -392,7 +392,7 @@ The same builds the workflow runs, for trying a package before releasing it. Eac
 |---|---|---|---|
 | `cargo xtask build-windows` | exe, MSI, portable zip | `target/windows/` | Windows, the WiX CLI (installed as a .NET tool if missing, needs the .NET SDK) |
 | `cargo xtask build-linux` | .deb and AppImage, from one build | `target/debian/`, `target/appimage/` | Linux, `cargo-deb` (installed if missing) |
-| `cargo xtask build-deb` | .deb only | `target/debian/` | Linux, `cargo-deb` |
+| `cargo xtask build-deb` | .deb only | `target/debian/` | Linux, `cargo-deb`; `dpkg-shlibdeps` (dpkg-dev) for the library versions, required in CI |
 | `cargo xtask build-appimage` | AppImage only | `target/appimage/` | Linux; `appimagetool` (a pinned release, its SHA-256 checked) is downloaded into `target/tools/` if missing; every library the app opens installed (the AppImage carries them) |
 
 The AppImage carries the build machine's glibc, its loader and every library the app links or opens at run time (found with `ldd`, `ldconfig` and the sonames written in the binary); its `AppRun` starts the app through that loader, so it runs on distributions with an older glibc than the build's. Build it on an old, plain distribution (the workflow's Ubuntu 24.04): one built on a distribution with CPU-tuned packages (x86-64-v3, as on GitHub's Ubuntu 26.04 runners) may only run on such CPUs.
