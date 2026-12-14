@@ -254,6 +254,8 @@ flowchart LR
 3. [`Tunnel::start`](crate::connection::tunnel::Tunnel::start) binds `127.0.0.1:0` (a free port) and
    spawns `forward_loop`, which accepts local connections and forwards each through its own stream of
    the dialer (`copy_bidirectional`). The loop owns a `JoinSet` of forwarders, so aborting it closes them all.
+   A failed `accept` is logged and retried after `ACCEPT_RETRY` (100 ms): the port, and a cluster
+   node's extra port, only ends with the tunnel.
 
 Why TLS is done by the tunnel: the Redis client sees plain TCP on localhost, so the
 certificate would otherwise be checked against `127.0.0.1`. The tunnel connects the TLS

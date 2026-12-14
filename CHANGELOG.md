@@ -45,6 +45,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Search**: a key that changes type mid-search no longer hides its 49 neighbours; searches work through cluster proxies
 - **Security**: on Linux the data and log folders are now readable by their owner only
 - **Title bar**: a long address no longer runs out of the connection's details
+- **Tunnels**: one failed incoming connection no longer cuts a cluster node off for the rest of the session
 - **Value editor**: a number field changed to text is saved without quotes; Windows line ends survive editing as text
 - **Window**: tooltips and short messages raised from a dialog now show above it, not behind
 - **Windows**: uninstalling with "delete my data" also removes the saved passwords from the Credential Manager
