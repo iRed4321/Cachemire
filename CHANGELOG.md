@@ -30,6 +30,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Connection form**: the buttons no longer run out of the window when confirming a deletion
 - **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
 - **Connection list**: an AWS profile's connections show as soon as they're listed, without reopening the list
+- **Key tabs**: a hash whose fields expire or are deleted while scrolling no longer repeats or skips fields
 - **Key tree**: the right-click menu's delete confirmation fits in French too
 - **Redisql**: picking a completion right after an edit, or on names like `İstanbul`, no longer crashes the app
 - **Title bar**: a long address no longer runs out of the connection's details

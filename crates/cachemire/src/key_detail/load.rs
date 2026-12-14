@@ -222,10 +222,15 @@ impl Ctx {
 /// What the panel keeps of a key just read: its fields (a hash's first page of them), its
 /// type's badge and the meta line.
 fn fetched_key(details: KeyDetails, descending: bool) -> FetchedKey {
+    let mut all_names = details.all_field_names.map(Arc::new);
     let fields: Fields = if details.key_type == RedisValueType::Hash {
-        let names = details.all_field_names.as_deref().unwrap_or_default();
-        let page = &names[details.page_start.min(names.len())..(details.page_start + HASH_PAGE_SIZE).min(names.len())];
-        build_fields(details.value, details.oversized, &details.binary_fields, page)
+        let names = all_names.as_deref().map(Vec::as_slice).unwrap_or_default();
+        let page = names[details.page_start.min(names.len())..(details.page_start + HASH_PAGE_SIZE).min(names.len())].to_vec();
+        let fields = build_fields(details.value, details.oversized, &details.binary_fields, &page);
+        if let Some(names) = all_names.as_mut() {
+            super::paging::drop_vanished(names, &page, &fields);
+        }
+        fields
     } else {
         vec![Arc::new(single_value_field(details.value, details.binary_value))]
     };
@@ -235,7 +240,7 @@ fn fetched_key(details: KeyDetails, descending: bool) -> FetchedKey {
         key_type: Some(details.key_type.clone()),
         meta: String::new(),
         fields,
-        all_names: details.all_field_names.map(Arc::new),
+        all_names,
         start: details.page_start,
         field_count: details.field_count,
         ttl: details.ttl,

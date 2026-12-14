@@ -72,6 +72,17 @@ fn hash_page(fetch: &FetchedKey, dir: PageDir) -> Option<Vec<String>> {
     }
 }
 
+/// Drops from `names` those of `asked` that `fields` (read for them) lacks: gone from the hash
+/// since they were listed. Keeps the loaded fields at `names[start..start + fields.len()]`.
+pub(super) fn drop_vanished(names: &mut Arc<Vec<String>>, asked: &[String], fields: &Fields) {
+    if fields.len() == asked.len() {
+        return;
+    }
+    let read: FxHashSet<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    let vanished: FxHashSet<&str> = asked.iter().map(String::as_str).filter(|name| !read.contains(name)).collect();
+    Arc::make_mut(names).retain(|name| !vanished.contains(name.as_str()));
+}
+
 /// Whether the loaded fields of `fetch` include `field`, or it isn't a hash field
 /// at all (so a different page wouldn't help); a name not read yet may still be one.
 pub(super) fn holds_field(fetch: &FetchedKey, field: &str) -> bool {
@@ -113,17 +124,20 @@ impl Ctx {
     /// A hash page just landed: merges it into the reuse cache and, if the contents it
     /// was read for (`epoch`) are still shown, into `loaded`, then adds its rows (under
     /// the applied path and the search bar) before or after those shown, off the UI thread.
-    fn on_hash_page_loaded(&self, connection: &str, key: &str, epoch: u64, dir: PageDir, new_fields: Fields) {
+    fn on_hash_page_loaded(&self, connection: &str, key: &str, epoch: u64, dir: PageDir, asked: &[String], new_fields: Fields) {
         let shared = &self.shared;
         let Some(window) = self.weak.upgrade().filter(|_| shared.shows(epoch)) else {
             self.page_done();
             return;
         };
         if let Some(fetch) = shared.fetched.lock().get_mut(&(connection.to_string(), key.to_string())) {
+            if let Some(names) = fetch.all_names.as_mut() {
+                drop_vanished(names, asked, &new_fields);
+            }
             match dir {
                 PageDir::Next => fetch.fields.extend(new_fields.iter().cloned()),
                 PageDir::Previous => {
-                    fetch.start = fetch.start.saturating_sub(new_fields.len());
+                    fetch.start = fetch.start.saturating_sub(asked.len());
                     fetch.fields.splice(0..0, new_fields.iter().cloned());
                 }
             }
@@ -373,13 +387,14 @@ impl Ctx {
             return;
         };
         let (state, asked, name) = (self.state.clone(), connection.clone(), KeyName::from_id(&key));
+        let page_names = names.clone();
         let page = async move {
             let HashValues { values, oversized, binary } = explorer::hash_field_page(&state, Some(&asked), &name, &names).await?;
             Ok(tokio::task::spawn_blocking(move || build_fields(Value::Object(values), oversized, &binary, &names)).await?)
         };
         let ctx = self.clone();
         crate::app::spawn(&self.rt, page, move |_, _, page| match page.flatten() {
-            Ok(fields) => ctx.on_hash_page_loaded(&connection, &key, epoch, dir, fields),
+            Ok(fields) => ctx.on_hash_page_loaded(&connection, &key, epoch, dir, &page_names, fields),
             // not retried right away: the next scroll near the end asks again
             Err(_) => ctx.page_failed(epoch),
         });
