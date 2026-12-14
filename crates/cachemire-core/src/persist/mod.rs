@@ -60,6 +60,19 @@ pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
+/// [`create_private_dir`], and on Unix `dir` itself made owner-only if an earlier run made it open.
+pub fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
+    create_private_dir(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if fs::metadata(dir)?.permissions().mode() & 0o077 != 0 {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    Ok(())
+}
+
 /// A store's file read at startup: what it holds (`None` with no file), and whether the
 /// store may save over it. A file that can't be used is moved aside first (see
 /// [`set_aside`]); one that can't be moved is never written over this run.

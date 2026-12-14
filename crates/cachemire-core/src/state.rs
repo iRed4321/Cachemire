@@ -45,7 +45,7 @@ pub fn lock_instance() -> InstanceLock {
     let path = resolve_data_file().with_file_name(LOCK_FILE);
     let file = path
         .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
+        .map_or(Ok(()), crate::persist::ensure_private_dir)
         .and_then(|()| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path));
     match file {
         Ok(file) => match file.try_lock() {
@@ -80,7 +80,7 @@ pub fn is_portable() -> bool {
 /// Copies the `files` an earlier version kept in `legacy` into `dir`, but only while
 /// `dir` has no saved connections of its own yet. Whether it copied every one there was.
 fn migrate_legacy_data(legacy: &Path, dir: &Path, files: &[&str]) -> bool {
-    if dir.join(DATA_FILE).exists() || !legacy.join(DATA_FILE).exists() || std::fs::create_dir_all(dir).is_err() {
+    if dir.join(DATA_FILE).exists() || !legacy.join(DATA_FILE).exists() || crate::persist::ensure_private_dir(dir).is_err() {
         return false;
     }
     let mut all_copied = true;
@@ -97,13 +97,16 @@ pub fn resolve_data_file() -> PathBuf {
     static DATA_FILE_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
         if is_portable() {
             let dir = exe_dir().join("data");
-            let _ = std::fs::create_dir_all(&dir);
+            let _ = crate::persist::ensure_private_dir(&dir);
             return dir.join(DATA_FILE);
         }
         let Some(data) = dirs::data_dir() else {
             return exe_dir().join(DATA_FILE);
         };
         let dir = data.join("Cachemire");
+        if let Err(e) = crate::persist::ensure_private_dir(&dir) {
+            tracing::warn!("couldn't make {} private: {e}", dir.display());
+        }
         let former = data.join("Redust");
         if migrate_legacy_data(&former, &dir, &[DATA_FILE, KNOWN_HOSTS_FILE, SETTINGS_FILE, HISTORY_FILE]) {
             let _ = std::fs::remove_dir_all(&former);

@@ -223,6 +223,8 @@ its entry in the list of installed apps, its shortcuts and its uninstaller.
   `windows_subsystem` attribute at the top of `main.rs`).
 - Filter: `warn,cachemire=info` by default, overridden by `CACHEMIRE_LOG` (e.g. `warn,cachemire=debug`).
 - Panics are logged with a forced backtrace, then the previous hook runs.
+- On Unix the folder is made `0700` and the files already in it `0600`, even if an older version made
+  them open: the log holds host and key names. A link that can't be parsed is logged without its text.
 
 The About page's "Open the log folder" ([`logging::open_dir`](crate::logging::open_dir)) shows it in the file explorer.
 

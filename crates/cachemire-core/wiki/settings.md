@@ -128,7 +128,8 @@ flowchart TD
 old content or the whole new one. On failure the temp file is removed and a
 [`FileError`](crate::error::FileError) comes back (see [errors](crate::wiki::errors)).
 Directories it creates are `0700` on Unix ([`create_private_dir`](crate::persist::create_private_dir)),
-because the files may hold passwords when the keyring was refused.
+because the files may hold passwords when the keyring was refused. The data directory itself goes
+through [`ensure_private_dir`](crate::persist::ensure_private_dir), which also closes one an older version left open.
 
 Windows has no mode bits there: the files rely on the per-user directory.
 

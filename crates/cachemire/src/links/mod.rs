@@ -55,7 +55,7 @@ pub fn open(app: &App, window: &MainWindow, text: &str) {
             follow(app, window, link, true);
         }
         Err(e) => {
-            tracing::warn!("a link can't be opened ({e}): {text}");
+            tracing::warn!("a link can't be opened: {e}");
             crate::notifications::failed(t!("This link can't be opened"), describe(&e));
         }
     }
@@ -202,7 +202,7 @@ pub fn inbox() -> PathBuf {
 
 /// Hands `link` to the app running, through `dir`: written whole before it shows there.
 pub fn send(dir: &Path, link: &str) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
+    cachemire_core::persist::create_private_dir(dir)?;
     let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos();
     let name = format!("{stamp:032}-{}", uuid::Uuid::new_v4().simple());
     let partial = dir.join(format!("{name}.partial"));
