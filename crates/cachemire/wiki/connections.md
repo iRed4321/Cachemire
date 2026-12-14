@@ -309,9 +309,13 @@ exhaustive matches, so a colour added on one side fails to compile.
 [`transfer`](crate::connections::transfer) is the `ConnectionTransfer` window.
 
 - **File format**: `{exportedAtUtc, includesPasswords, count, connections: [...]}`; each
-  connection has `id, name, connectionUrl, host, port, db, username, password, readOnly` and an
-  optional `ssh` object. `host/port/db` are also written for older versions. A file that is just an array
-  is accepted. A draft needs a name and a URL or host.
+  connection has `id, name, connectionUrl, host, port, db, username, password, readOnly` and
+  optional `ssh`, `kubernetes` and `profile` (`name, color, readOnly, lightTint`) objects. `host/port/db`
+  are also written for older versions. A file that is just an array is accepted. A draft needs a name
+  and a URL or host. A connection whose profile is gone is exported `readOnly`, as it is read here.
+- **Profiles**: on import a profile is matched by name (case-insensitive) and made from the file's if
+  none has it (`import_profile`); a read-only one in the file over a writable one here makes the
+  connection itself read-only, so an import never turns a read-only connection writable.
 - **Passwords**: exported as `null` unless "include passwords" is ticked; then
   `staged(unlock_secrets)` reads them first.
 - **Import**: parsing happens off the UI thread; drafts are listed with "added as a copy" when the

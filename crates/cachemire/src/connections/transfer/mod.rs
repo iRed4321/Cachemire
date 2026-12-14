@@ -1,6 +1,6 @@
-//! The import / export window for connections: reads and writes a JSON file (`exportedAtUtc`,
-//! `includesPasswords`, `count`, `connections`), plus an `ssh` object on
-//! a connection with a tunnel and its own `readOnly` flag. Importing never activates, overwrites or merges with a saved one.
+//! The import / export window for connections: a JSON file (`exportedAtUtc`, `includesPasswords`, `count`,
+//! `connections`, each with its `readOnly` flag and maybe `ssh`, `kubernetes` and `profile` objects).
+//! Importing never activates, overwrites or merges with a saved one.
 
 use rustc_hash::FxHashSet;
 use std::path::Path;
@@ -13,10 +13,11 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use crate::app::App;
 use crate::error::{Error, Localize};
 use crate::{ConnectionTransfer, MainWindow, TransferRow};
-use cachemire_core::connection::ConnectionPayloadInput;
+use cachemire_core::connection::{ConnectionPayloadInput, KubeSettings};
 use cachemire_core::connection::store::build_connection_string;
 use cachemire_core::secret::Secret;
 use cachemire_core::secret_vault::{SecretsPolicy, staged};
+use cachemire_core::settings::{ProfileColor, SettingsStore};
 use cachemire_core::state::AppState;
 use cachemire_core::{now_ms, persist};
 
@@ -30,6 +31,15 @@ struct SshDraft {
     passphrase: Option<Secret>,
 }
 
+/// The connection profile of an imported connection, matched by name on import (made if missing).
+#[derive(Clone, Debug, PartialEq)]
+struct ProfileDraft {
+    name: String,
+    color: ProfileColor,
+    read_only: bool,
+    light_tint: bool,
+}
+
 /// One connection of an import file.
 struct Draft {
     name: String,
@@ -37,7 +47,46 @@ struct Draft {
     username: String,
     password: Option<Secret>,
     ssh: Option<SshDraft>,
+    kube: Option<KubeSettings>,
+    profile: Option<ProfileDraft>,
     read_only: bool,
+}
+
+fn kube_draft_of(item: &Value) -> Option<KubeSettings> {
+    let kube = item.get("kubernetes").filter(|kube| kube.is_object())?;
+    let text = |key: &str| kube.get(key).and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    Some(KubeSettings {
+        context: text("context"),
+        eks_cluster: text("eksCluster"),
+        aws_profile: text("awsProfile"),
+        namespace: text("namespace"),
+        relay_pod: text("relayPod"),
+        temporary_relay: kube.get("temporaryRelay").and_then(Value::as_bool).unwrap_or(false),
+        relay_image: text("relayImage"),
+        password_secret: text("passwordSecret"),
+        password_key: text("passwordKey"),
+    })
+}
+
+fn profile_draft_of(item: &Value) -> Option<ProfileDraft> {
+    let profile = item.get("profile").filter(|profile| profile.is_object())?;
+    let name = profile.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    (!name.is_empty()).then(|| ProfileDraft {
+        name,
+        color: ProfileColor::from_code(profile.get("color").and_then(Value::as_str).unwrap_or_default()),
+        read_only: profile.get("readOnly").and_then(Value::as_bool).unwrap_or(false),
+        light_tint: profile.get("lightTint").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+/// The id of the profile named as `draft` is (made as it says if there is none), and whether
+/// the connection must be read-only itself: the file's profile was, the one found here isn't.
+fn import_profile(settings: &mut SettingsStore, draft: &ProfileDraft) -> Result<(String, bool), cachemire_core::error::Error> {
+    let found = settings.connection_profiles().into_iter().find(|p| p.name.to_lowercase() == draft.name.to_lowercase());
+    match found {
+        Some(found) => Ok((found.id, draft.read_only && !found.read_only)),
+        None => Ok((settings.create_connection_profile(&draft.name, draft.color, draft.read_only, draft.light_tint)?, false)),
+    }
 }
 
 /// What the import list shows, and the saved connection behind each row of the export list.
@@ -79,6 +128,8 @@ fn draft_of(item: &Value) -> Option<Draft> {
         username: text("username"),
         password: item.get("password").and_then(Value::as_str).map(Secret::from),
         ssh: ssh_draft_of(item),
+        kube: kube_draft_of(item),
+        profile: profile_draft_of(item),
         read_only: item.get("readOnly").and_then(Value::as_bool).unwrap_or(false),
     })
 }
@@ -274,6 +325,7 @@ impl Draft {
     /// The draft as what saving a connection takes.
     fn payload(&self) -> ConnectionPayloadInput {
         let ssh = self.ssh.as_ref();
+        let kube = self.kube.as_ref();
         ConnectionPayloadInput {
             name: Some(self.name.clone()),
             connection_url: Some(self.connection_url.clone()),
@@ -286,6 +338,16 @@ impl Draft {
             ssh_private_key: ssh.map(|s| s.private_key.clone()),
             ssh_password: ssh.and_then(|s| s.password.clone()),
             ssh_passphrase: ssh.and_then(|s| s.passphrase.clone()),
+            kube_enabled: Some(kube.is_some()),
+            kube_context: kube.map(|k| k.context.clone()),
+            kube_namespace: kube.map(|k| k.namespace.clone()),
+            kube_relay_pod: kube.map(|k| k.relay_pod.clone()),
+            kube_temporary_relay: kube.map(|k| k.temporary_relay),
+            kube_relay_image: kube.map(|k| k.relay_image.clone()),
+            kube_eks_cluster: kube.map(|k| k.eks_cluster.clone()),
+            kube_aws_profile: kube.map(|k| k.aws_profile.clone()),
+            kube_password_secret: kube.map(|k| k.password_secret.clone()),
+            kube_password_key: kube.map(|k| k.password_key.clone()),
             read_only: Some(self.read_only),
             ..Default::default()
         }
@@ -296,8 +358,15 @@ impl Draft {
 fn run_import(app: &Rc<App>, window: &MainWindow) {
     let global = window.global::<ConnectionTransfer>();
     let ticks: Vec<bool> = global.get_import_rows().iter().map(|row| row.ticked).collect();
-    let chosen: Vec<ConnectionPayloadInput> =
-        app.transfer.borrow().drafts.iter().zip(&ticks).filter(|(_, ticked)| **ticked).map(|(d, _)| d.payload()).collect();
+    let chosen: Vec<Chosen> = app
+        .transfer
+        .borrow()
+        .drafts
+        .iter()
+        .zip(&ticks)
+        .filter(|(_, ticked)| **ticked)
+        .map(|(d, _)| (d.payload(), d.profile.clone()))
+        .collect();
     if chosen.is_empty() {
         return;
     }
@@ -305,22 +374,28 @@ fn run_import(app: &Rc<App>, window: &MainWindow) {
     import_drafts(app, chosen, SecretsPolicy::VaultOrFail);
 }
 
+/// A connection to import, and the profile its file gives it.
+type Chosen = (ConnectionPayloadInput, Option<ProfileDraft>);
+
 /// Saves `chosen` as new connections, all or none; if the keyring is unavailable, the user is
 /// asked what to do with the passwords.
-fn import_drafts(app: &Rc<App>, chosen: Vec<ConnectionPayloadInput>, policy: SecretsPolicy) {
+fn import_drafts(app: &Rc<App>, chosen: Vec<Chosen>, policy: SecretsPolicy) {
     let state = app.state.clone();
     let retry_with = chosen.clone();
     let import = move || {
         // the names are chosen once, so the rehearsal and the real run save the same thing
         let mut taken: FxHashSet<String> =
             state.connections.lock().list_state().connections.iter().map(|c| c.name.to_lowercase()).collect();
-        let items: Vec<(String, ConnectionPayloadInput)> = chosen
-            .into_iter()
-            .map(|mut payload| {
-                payload.name = payload.name.map(|name| free_name(&name, &mut taken));
-                (uuid::Uuid::new_v4().to_string(), payload)
-            })
-            .collect();
+        let mut items: Vec<(String, ConnectionPayloadInput)> = Vec::with_capacity(chosen.len());
+        for (mut payload, profile) in chosen {
+            payload.name = payload.name.map(|name| free_name(&name, &mut taken));
+            if let Some(profile) = profile {
+                let (id, read_only) = import_profile(&mut state.settings.lock(), &profile)?;
+                payload.profile_id = Some(id);
+                payload.read_only = payload.read_only.map(|own| own || read_only);
+            }
+            items.push((uuid::Uuid::new_v4().to_string(), payload));
+        }
         let result = staged(&state.connections, |store| store.import_all(&items, policy));
         tracing::info!(count = items.len(), ok = result.is_ok(), "imported connections");
         result.map(|()| items.len())
@@ -406,16 +481,32 @@ fn write_export(state: &AppState, ids: &[String], passwords: bool, now: i64, pat
     }
     let items: Vec<Value> = {
         let store = state.connections.lock();
+        let settings = state.settings.lock();
         ids.iter()
             .filter_map(|id| store.get(id))
             .map(|c| {
                 let secret = |text: Secret| if passwords { Value::String(text.expose().to_string()) } else { Value::Null };
                 // host, port and db as well, for a version that reads them
                 let (host, port, db) = c.endpoint().map_or((String::new(), 6379, 0), |e| (e.host, e.port, e.db));
+                // a profile named but gone counts as read-only (see `is_read_only`): the export says so
+                let profile = (!c.profile_id.is_empty()).then(|| settings.connection_profile(&c.profile_id));
+                let read_only = c.read_only || matches!(profile, Some(None));
                 let mut item = json!({
                     "id": c.id, "name": c.name, "connectionUrl": c.connection_url, "host": host, "port": port,
-                    "db": db, "username": c.username, "password": secret(c.password), "readOnly": c.read_only,
+                    "db": db, "username": c.username, "password": secret(c.password), "readOnly": read_only,
                 });
+                if let Some(Some(profile)) = profile {
+                    item["profile"] = json!({
+                        "name": profile.name, "color": profile.color.code(), "readOnly": profile.read_only, "lightTint": profile.light_tint,
+                    });
+                }
+                if let Some(kube) = c.kubernetes {
+                    item["kubernetes"] = json!({
+                        "context": kube.context, "eksCluster": kube.eks_cluster, "awsProfile": kube.aws_profile,
+                        "namespace": kube.namespace, "relayPod": kube.relay_pod, "temporaryRelay": kube.temporary_relay,
+                        "relayImage": kube.relay_image, "passwordSecret": kube.password_secret, "passwordKey": kube.password_key,
+                    });
+                }
                 if let Some(ssh) = c.ssh {
                     item["ssh"] = json!({
                         "host": ssh.host, "port": ssh.port, "username": ssh.username, "privateKey": ssh.private_key,
