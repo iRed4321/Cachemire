@@ -185,6 +185,10 @@ pool share a single open. Behaviour worth knowing:
 - Timeouts: 20 s to connect, 60 s per response, **zero retries**: a failed (re)connect is
   reported at once and the next command tries again. The
   [`ConnectionManager`](redis::aio::ConnectionManager) reopens its socket by itself after a drop.
+- With RESP2 a connection the server closed (its idle `timeout`, a sleep) is only noticed by the next
+  command. So [`ServerConnection`](crate::connection::pool::ServerConnection) sends a PING first after
+  60 s without an answer (`IDLE_CHECK`, wall clock), and sends a read-only command (`READ_COMMANDS`)
+  once more after a dropped connection. A write is never sent twice: it may have run.
 - Through a tunnel, the client talks plain TCP to `127.0.0.1:<local port>` (see below).
 
 ## Clusters
@@ -192,13 +196,15 @@ pool share a single open. Behaviour worth knowing:
 A connection to any node of a cluster (or to an ElastiCache configuration endpoint) is a connection
 to the whole cluster; nothing in the saved connection says so, the pool finds out on opening.
 
-- [`RedisConnection`](crate::connection::pool::RedisConnection) is `Server(ConnectionManager)` or
+- [`RedisConnection`](crate::connection::pool::RedisConnection) is `Server(ServerConnection)` or
   `Cluster(ClusterConnection)` and implements `redis::aio::ConnectionLike` for both, so the
   [session](crate::wiki::session) builds commands the same way; it handles what a cluster needs.
 - `build_cluster_client` starts from the endpoint (its login, database, TLS and certificates, RESP2,
   the same TCP settings and timeouts) and finds the other nodes from it (`CLUSTER SLOTS`). redis-rs
   sends each command to the node serving its key, follows `MOVED`/`ASK` (3 quick retries, 100 ms to
-  1 s apart, unlike a single server's zero) and reopens what drops.
+  1 s apart, unlike a single server's zero) and reopens what drops. Those retries also resend a command
+  whose node connection dropped, so a write that ran may run again; redis-rs offers no way to follow
+  redirects without that. The 60 s response timeout also bounds the whole request, retries included.
 - The pool keeps the split of a single server: connection 0 for long reads, the other two in turn.
   Each cluster connection holds one socket per node.
 - The nodes are reached at the addresses they announce: a client that can reach the endpoint but not
