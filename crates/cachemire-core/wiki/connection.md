@@ -108,7 +108,7 @@ Then the pool is checked, and built when needed:
 ```mermaid
 flowchart LR
     C["2. resolve_connection(state, id)"] --> D{"3. already pooled?"}
-    D -->|yes| P["PING every connection (3 s)"]
+    D -->|yes| P["PING each click connection (3 s)"]
     P -->|stale| I[invalidate]
     D --> E["4. ConnectionCache::pool(&item)<br/>one OnceCell per id, OPEN_TIMEOUT 30 s"]
     I --> E
@@ -140,9 +140,10 @@ Then [`resolve_connection`](crate::state::resolve_connection) builds the final i
 ### Step 3: stale pools
 
 A pool that is already open may have gone silently stale (laptop sleep, dropped NAT
-mapping). `connect_connection` PINGs each of its connections with a 3 second timeout
+mapping). `connect_connection` PINGs each of its click connections with a 3 second timeout
 ([`ConnectionCache::responds`](crate::connection::pool::ConnectionCache::responds)); if one does
-not answer, the pool is invalidated and rebuilt. The result type is a
+not answer, the pool is invalidated and rebuilt. The background connection is left out: a PING
+queued behind a long read on it (an export, a search) would look stale and rebuild the pool for nothing. The result type is a
 [`ConnectionItem`](crate::connection::ConnectionItem); the connection is **not** made active
 here (the app does that, see the app's connections chapter).
 

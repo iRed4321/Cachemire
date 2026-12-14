@@ -224,11 +224,11 @@ impl ConnectionCache {
         self.entries.lock().get(connection_id).is_some_and(|cell| cell.initialized())
     }
 
-    /// Whether every connection of the id's open pool answers a PING within
-    /// `timeout`; false when no pool is open.
+    /// Whether every click connection of the id's open pool answers a PING within `timeout`
+    /// (not the background one, which may be busy with a long read); false when no pool is open.
     pub async fn responds(&self, connection_id: &str, timeout: Duration) -> bool {
         let cell = self.entries.lock().get(connection_id).cloned();
-        let Some(connections) = cell.as_ref().and_then(|cell| cell.get()).map(|pool| pool.connections.clone()) else {
+        let Some(connections) = cell.as_ref().and_then(|cell| cell.get()).map(|pool| pool.connections[1..].to_vec()) else {
             return false;
         };
         let mut pings = JoinSet::new();

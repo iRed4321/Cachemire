@@ -27,6 +27,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ### Fixes
 
+- **Connection**: going back to a connection during a long export or search no longer reopens it, stopping that work
 - **Connection form**: the buttons no longer run out of the window when confirming a deletion
 - **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
 - **Connection list**: an AWS profile's connections show as soon as they're listed, without reopening the list
