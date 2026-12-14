@@ -174,8 +174,8 @@ setting asks and the build is not a dev build, looks for a release at startup.
   HTTP 403/429 (rate limit) it falls back to the releases Atom feed, inventing the MSI name by
   convention (`Cachemire-<v>-x64.msi`). Drafts are ignored; the newest offered version above the
   running one wins. The MSI's SHA-256 comes from the API's `digest` field when present (never from the feed).
-- Off the UI thread: `rt.spawn` then `spawn_blocking` (ureq is blocking); the result returns with
-  `upgrade_in_event_loop`. At startup only a found update is shown: on the About page and in a notification,
+- Off the UI thread: [`app::spawn_blocking`](crate::app::spawn_blocking) (ureq is blocking), a panic
+  ending as a failed check or download. At startup only a found update is shown: on the About page and in a notification,
   whose button (Windows) calls `About.download` and whose link opens the release page; other outcomes stay
   silent, and nothing waits for the check. The download a notification started reports its failure in
   another (`DOWNLOADING`). The result is kept in the thread-local `FOUND`; changing the channel clears it.

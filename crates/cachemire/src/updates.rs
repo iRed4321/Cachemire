@@ -37,11 +37,6 @@ enum Asked {
     InBackground,
 }
 
-/// Runs `f` on the UI thread with the window.
-fn on_ui(weak: slint::Weak<MainWindow>, f: impl FnOnce(&MainWindow) + Send + 'static) {
-    let _ = weak.upgrade_in_event_loop(move |window| f(&window));
-}
-
 fn say(about: &About, status: String, busy: bool) {
     about.set_status(status.into());
     about.set_busy(busy);
@@ -115,12 +110,12 @@ pub(crate) fn show_found(window: &MainWindow, release: Release, at_startup: bool
 fn update(window: &MainWindow, rt: &tokio::runtime::Handle, release: Release, restart: bool) {
     let version = release.version.clone();
     say(&window.global::<About>(), t!("Downloading version %{version}...", version = version.to_string()).into_owned(), true);
-    let weak = window.as_weak();
-    rt.spawn(async move {
-        let installed = tokio::task::spawn_blocking(move || replace_executable(&version)).await.map_err(|e| e.to_string()).and_then(|r| r);
-        on_ui(weak, move |window| {
+    crate::app::spawn_blocking(
+        rt,
+        move || replace_executable(&version),
+        move |_, window, installed| {
             let about = window.global::<About>();
-            match installed {
+            match installed.map_err(|e| e.to_string()).flatten() {
                 Ok(()) => {
                     let version = release.version;
                     tracing::info!(%version, restart, "the update is in place");
@@ -142,8 +137,8 @@ fn update(window: &MainWindow, rt: &tokio::runtime::Handle, release: Release, re
                     }
                 }
             }
-        });
-    });
+        },
+    );
 }
 
 fn ready(version: &Version) -> String {
@@ -186,38 +181,31 @@ pub fn restart_if_updated() {
 
 /// Looks for a newer release on `channel` off the UI thread, and shows what it found on the
 /// About page. At startup, only a newer release is shown, and it's offered in a notification or installs itself.
-fn look_for_update(weak: slint::Weak<MainWindow>, rt: &tokio::runtime::Handle, channel: Channel, asked: Asked) {
+fn look_for_update(rt: &tokio::runtime::Handle, channel: Channel, asked: Asked) {
     let current = installed_version();
     let handle = rt.clone();
-    rt.spawn(async move {
-        let check = async move {
-            tokio::task::spawn_blocking(move || updates::newer_release(&current, channel))
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()))
-        };
-        let found = check.await;
+    let check = move || updates::newer_release(&current, channel);
+    crate::app::spawn_blocking(rt, check, move |_, window, found| {
+        let found = found.map_err(|e| e.to_string()).and_then(|r| r.map_err(|e| e.to_string()));
         match &found {
             Ok(Some(release)) => tracing::info!(version = %release.version, ?asked, "an update is available"),
             Ok(None) => tracing::info!(?asked, "no update available"),
             Err(error) => tracing::warn!(?asked, "the update check failed: {error}"),
         }
-        on_ui(weak, move |window| {
-            let about = window.global::<About>();
-            match (asked, found) {
-                // unless the About page is at work by now: the next start does it
-                (Asked::InBackground, Ok(Some(release))) if !about.get_busy() => update(window, &handle, release, false),
-                (Asked::InBackground, _) => {}
-                (_, Ok(Some(release))) => show_found(window, release, asked == Asked::AtStartup),
-                // nothing to say unasked
-                (Asked::AtStartup, _) => {}
-                (_, Ok(None)) => {
-                    let text = UPDATED.with_borrow(|updated| updated.as_ref().map(ready));
-                    say(&about, text.unwrap_or_else(|| t!("Cachemire is up to date.").into_owned()), false);
-                }
-                (_, Err(error)) => say(&about, t!("Couldn't check for updates: %{error}", error = error).into_owned(), false),
+        let about = window.global::<About>();
+        match (asked, found) {
+            // unless the About page is at work by now: the next start does it
+            (Asked::InBackground, Ok(Some(release))) if !about.get_busy() => update(window, &handle, release, false),
+            (Asked::InBackground, _) => {}
+            (_, Ok(Some(release))) => show_found(window, release, asked == Asked::AtStartup),
+            // nothing to say unasked
+            (Asked::AtStartup, _) => {}
+            (_, Ok(None)) => {
+                let text = UPDATED.with_borrow(|updated| updated.as_ref().map(ready));
+                say(&about, text.unwrap_or_else(|| t!("Cachemire is up to date.").into_owned()), false);
             }
-        });
+            (_, Err(error)) => say(&about, t!("Couldn't check for updates: %{error}", error = error).into_owned(), false),
+        }
     });
 }
 
@@ -233,7 +221,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
         } else {
             Asked::AtStartup
         };
-        look_for_update(window.as_weak(), &rt, channel(&state), asked);
+        look_for_update(&rt, channel(&state), asked);
     }
 
     // the title bar's button, once an update is in place: closes, then opens as the new version
@@ -283,7 +271,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
                 return say(&about, t!("This is the development version: it doesn't look for updates.").into_owned(), false);
             }
             say(&about, t!("Checking for updates...").into_owned(), true);
-            look_for_update(weak.clone(), &rt, channel(&state), Asked::ByButton);
+            look_for_update(&rt, channel(&state), Asked::ByButton);
         }
     });
 
@@ -303,20 +291,14 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
                 return;
             };
             say(&about, t!("Downloading version %{version}...", version = release.version.to_string()).into_owned(), true);
-            let weak = weak.clone();
-            rt.spawn(async move {
-                let sha256 = release.installer_sha256;
-                let installed = tokio::task::spawn_blocking(move || launch(&installer, sha256.as_deref()))
-                    .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|r| r);
-                on_ui(weak, move |window| match installed {
-                    // the installer replaces the app's files: it must not be running
-                    Ok(()) => {
-                        let _ = slint::quit_event_loop();
-                    }
-                    Err(error) => download_failed(&window.global::<About>(), error),
-                });
+            let sha256 = release.installer_sha256;
+            let download = move || launch(&installer, sha256.as_deref());
+            crate::app::spawn_blocking(&rt, download, |_, window, installed| match installed.map_err(|e| e.to_string()).flatten() {
+                // the installer replaces the app's files: it must not be running
+                Ok(()) => {
+                    let _ = slint::quit_event_loop();
+                }
+                Err(error) => download_failed(&window.global::<About>(), error),
             });
         }
     });

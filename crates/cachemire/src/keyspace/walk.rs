@@ -80,12 +80,12 @@ pub(super) fn apply_walk_batch(window: &MainWindow, tree: &mut Tree, batch: Walk
 /// Starts walking the keyspace into a fresh index, its pages taken in on the UI thread.
 pub(super) fn start_walk(ctx: &ScanContext) {
     let generation = ctx.generation.fetch_add(1, Ordering::Relaxed) + 1;
-    let (weak, state, tree, latest) = (ctx.weak.clone(), ctx.state.clone(), ctx.tree.clone(), ctx.generation.clone());
+    let (state, tree, latest) = (ctx.state.clone(), ctx.tree.clone(), ctx.generation.clone());
     let reveal_ctx = ctx.clone();
     let connection = ctx.weak.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
-    ctx.rt.spawn(async move {
-        let result = {
-            let (weak, tree, latest) = (weak.clone(), tree.clone(), latest.clone());
+    let walk = {
+        let latest = latest.clone();
+        async move {
             let still_wanted = latest.clone();
             explorer::walk_keyspace(
                 &state,
@@ -93,25 +93,25 @@ pub(super) fn start_walk(ctx: &ScanContext) {
                 MAX_INDEXED_KEYS,
                 move || still_wanted.load(Ordering::Relaxed) == generation,
                 move |batch| {
-                    let (weak, tree, latest, reveal_ctx) = (weak.clone(), tree.clone(), latest.clone(), reveal_ctx.clone());
-                    let _ = weak.upgrade_in_event_loop(move |window| {
+                    let (tree, latest, reveal_ctx) = (tree.clone(), latest.clone(), reveal_ctx.clone());
+                    crate::app::later(move |_, window| {
                         if latest.load(Ordering::Relaxed) != generation {
                             return;
                         }
-                        apply_walk_batch(&window, &mut tree.lock(), batch);
+                        apply_walk_batch(window, &mut tree.lock(), batch);
                         continue_reveal(&reveal_ctx);
                         continue_pending_expand(&reveal_ctx);
                     });
                 },
             )
             .await
-        };
-        if let Err(e) = result {
-            let _ = weak.upgrade_in_event_loop(move |window| {
-                if latest.load(Ordering::Relaxed) == generation {
-                    window.global::<KeyTree>().set_footer(t!("scan failed: %{error}", error = e.localized()).as_ref().into());
-                }
-            });
+        }
+    };
+    crate::app::spawn(&ctx.rt, walk, move |_, window, result| {
+        if let Err(e) = result.flatten()
+            && latest.load(Ordering::Relaxed) == generation
+        {
+            window.global::<KeyTree>().set_footer(t!("scan failed: %{error}", error = e.localized()).as_ref().into());
         }
     });
 }

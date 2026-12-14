@@ -9,14 +9,12 @@ use std::time::Duration;
 use slint::ComponentHandle;
 use tokio::runtime::Handle;
 
-use crate::MainWindow;
 use cachemire_core::server_info::{self, format_bytes};
 use cachemire_core::state::AppState;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 
-pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
-    let weak = window.as_weak();
+pub fn init(state: Arc<AppState>, rt: Handle) {
     rt.spawn(async move {
         // what the window currently shows, so an unchanged reading never
         // wakes the UI thread
@@ -37,10 +35,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
                 && memory != shown
             {
                 shown.clone_from(&memory);
-                let weak = weak.clone();
-                let _ = weak.upgrade_in_event_loop(move |window| {
-                    window.global::<ConnectionState>().set_memory(memory.into());
-                });
+                crate::app::later(move |_, window| window.global::<ConnectionState>().set_memory(memory.into()));
             }
             tokio::time::sleep(REFRESH_INTERVAL).await;
         }

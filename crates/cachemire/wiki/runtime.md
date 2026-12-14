@@ -78,9 +78,16 @@ Details that matter:
   [`SystemError::Panicked`](cachemire_core::error::SystemError::Panicked) with the panic message when it is a string.
 - `then` receives `Result<T, Error>` where the `Error` is only the *runtime's* failure (panic).
   The task's own result is usually itself a `Result`, hence the `.flatten()` seen in callers.
-- Some modules call `slint::invoke_from_event_loop` or `Weak::upgrade_in_event_loop` directly
-  (the key panel's table builds, the keyspace walk, `server_stats`). They capture a
-  `slint::Weak<MainWindow>` and plain data instead of going through `App`.
+- These are the only way back to the UI thread: no module calls `slint::invoke_from_event_loop`
+  or `Weak::upgrade_in_event_loop` itself. A task's or a blocking job's work goes through `spawn` or
+  `spawn_blocking`, so a panic in it still reaches `then`, whose `Err` arm undoes what the success
+  arm would have (a busy flag, a spinner, the key panel's `paging_in_flight`), logs the panic with
+  `tracing::error!` and, where the user waits on it, says it failed.
+- `later` alone is for what a running task reports along the way (the keyspace walk's pages, an
+  export's progress, the `server_stats` loop) and for helpers called from any thread (the key
+  panel's `copy_text` and `show_failure`).
+- A task that awaits `tokio::task::spawn_blocking` inside `spawn` turns its `JoinError` into an
+  [`Error`](cachemire_core::error::Error) and handles it as the task's own failure.
 
 ## Plain-data contexts
 
@@ -99,7 +106,8 @@ contention. Slint models (`VecModel`, the tree's row model) are touched on the U
 
 1. **Never block the UI thread** on network, disk-heavy work, the keyring or a long parse. Use
    [`app::spawn`](crate::app::spawn) for async work and
-   [`app::spawn_blocking`](crate::app::spawn_blocking) (or `rt.spawn_blocking`) for blocking work.
+   [`app::spawn_blocking`](crate::app::spawn_blocking) for blocking work (a bare `rt.spawn_blocking`
+   only for work nothing waits on, like a vault cleanup).
 2. **Never `.await` or `block_on` from a Slint callback.** The runtime is the only place to await.
 3. **Keyring access is blocking and may wait for the user** (an unlock prompt). The core does it
    inside `spawn_blocking`, outside the store lock (see
@@ -120,7 +128,7 @@ contention. Slint models (`VecModel`, the tree's row model) are touched on the U
 - `slint::Timer`s run on the UI thread: [`last_session::keep_saved`](crate::last_session::keep_saved)
   saves every 30 seconds.
 - [`server_stats::init`](crate::server_stats::init) spawns a Tokio loop that polls memory use every
-  3 seconds and uses `upgrade_in_event_loop` to update `ConnectionState` only when the text changed.
+  3 seconds and uses `app::later` to update `ConnectionState` only when the text changed.
 - The link inbox ([`links::watch`](crate::links)) feeds links from other launches into the UI thread.
 - `thread_local!` is also used for small UI-thread-only values: the pointer position in `toast.rs`,
   the written session in `last_session.rs`, plus state in `shortcuts.rs`, `links/mod.rs` and

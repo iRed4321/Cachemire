@@ -304,8 +304,8 @@ Hashes load in pages: `get_key_details` returns all the field *names* known so f
 - Past the names read so far, `fetch_more_names` reads the next batch with
   [`explorer::hash_more_names`](cachemire_core::explorer::hash_more_names) (de-duplicating, since a scan
   may repeat a name) and then pages values.
-- `paging_in_flight` allows one fetch at a time; `page_done`/`page_failed` release it. A failed page is not
-  retried until the next scroll.
+- `paging_in_flight` allows one fetch at a time; `page_done`/`page_failed` release it. A failed page (a
+  failed read, or a panic while its rows are built) is not retried until the next scroll.
 - While a search badge or the JSON path is active (`search_or_filter_active`), each landed page chains on
   (`kick_off_scan_if_active` -> `fetch_more`: Next, then Previous once the end is reached) until the whole
   hash is read, so the filter can find matches beyond the first page.
@@ -521,6 +521,7 @@ stateDiagram-v2
 |---|---|
 | connect, reload | `load_root` clears nodes, index and walk; the footer reads "scanning..." |
 | a page arrives | the walk's batches add rows, and the footer grows with them |
+| walk failed | an error or a panic of the walk's task: the footer reads "scan failed: ..." |
 | search | the search text was submitted: rows come from the matching sub-index, later pages join in while scanning |
 | walk done | the footer reads "N keys scanned" and `KeyTree.export-ready = true` |
 | empty text, while searching | the browse listing is shown again, folders closed |

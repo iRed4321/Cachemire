@@ -155,13 +155,20 @@ impl Ctx {
         let search = current_search_filter(&window);
         let expanded = current_expanded_fields(&window);
         let ctx = self.clone();
-        self.rt.spawn_blocking(move || {
+        let build = move || {
             let (shown, matches) = filter_fields(&new_fields, path.as_ref());
             let (field_chars, rows) = build_all_values_table(&shown, &search, &expanded);
-            let _ = slint::invoke_from_event_loop(move || {
-                ctx.show_page(dir, epoch, BuiltPage { shown, matches, search, field_chars, rows });
+            BuiltPage { shown, matches, search, field_chars, rows }
+        };
+        crate::app::spawn_blocking(&self.rt, build, move |_, _, built| match built {
+            Ok(page) => {
+                ctx.show_page(dir, epoch, page);
                 ctx.page_done();
-            });
+            }
+            Err(e) => {
+                tracing::error!("building a page's rows failed: {e}");
+                ctx.page_failed(epoch);
+            }
         });
     }
 

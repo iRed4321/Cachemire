@@ -253,19 +253,18 @@ impl Ctx {
         let sort = self.weak.upgrade().and_then(|window| table_sort(&window));
         let build = {
             let (filter, sort) = (filter.clone(), sort.clone());
-            self.rt.spawn_blocking(move || {
+            move || {
                 // the search bar's badges narrow the table the same way they narrow
                 // the field/value list, and highlight the same way in its cells
                 let needles = filter.highlight_needles();
                 let fields = table_fields(&fields, &filter);
                 build_table(&fields, &needles, filter.case_sensitive, sort)
-            })
+            }
         };
         let ctx = self.clone();
-        self.rt.spawn(async move {
-            let table = build.await.ok();
-            let built = TableBuilt { generation, epoch, filter, sort, scroll, table };
-            let _ = slint::invoke_from_event_loop(move || ctx.table_built(built));
+        crate::app::spawn_blocking(&self.rt, build, move |_, _, table| {
+            let table = table.inspect_err(|e| tracing::error!("building the table failed: {e}")).ok();
+            ctx.table_built(TableBuilt { generation, epoch, filter, sort, scroll, table });
         });
     }
 

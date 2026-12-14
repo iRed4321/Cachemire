@@ -198,9 +198,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     editor.on_kube_lists_requested(|| crate::app::with(|app, window| kube_lists::follow(app, &window.global::<ConnectionEditor>())));
     // "Browse…" beside the SSH private key
     editor.on_browse_key(|| {
-        crate::app::with(|app, window| {
-            browse_ssh_key(&app.rt, window.as_weak(), |window, path| window.global::<ConnectionEditor>().set_ssh_key(path.into()))
-        });
+        crate::app::with(|app, _| browse_ssh_key(&app.rt, |window, path| window.global::<ConnectionEditor>().set_ssh_key(path.into())));
     });
 }
 
@@ -354,17 +352,25 @@ fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
 fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, policy: SecretsPolicy) {
     // off the UI thread: storing the secrets can wait on the OS credential
     // store (a first-time setup, an unlock prompt)
-    let state = app.state.clone();
-    app.rt.spawn_blocking(move || {
+    let (state, edited, input) = (app.state.clone(), id.clone(), payload.clone());
+    let save = move || {
         let new_id = uuid::Uuid::new_v4().to_string();
         let result = staged(&state.connections, |store| {
-            if id.is_empty() { store.create_with_id(&new_id, payload.clone(), policy) } else { store.update(&id, payload.clone(), policy) }
+            if edited.is_empty() {
+                store.create_with_id(&new_id, input.clone(), policy)
+            } else {
+                store.update(&edited, input.clone(), policy)
+            }
         });
         // an open pool still reaches the server as it was before the edit
-        if result.is_ok() && !id.is_empty() {
-            state.redis_connections.invalidate(&id);
+        if result.is_ok() && !edited.is_empty() {
+            state.redis_connections.invalidate(&edited);
         }
-        crate::app::later(move |app, window| match result {
+        result
+    };
+    crate::app::spawn_blocking(&app.rt, save, move |app, window, saved| {
+        let result = saved.inspect_err(|e| tracing::error!("saving the connection failed: {e}")).flatten();
+        match result {
             Ok(_) => {
                 // a connection created is made the active one in the store: the one in use stays
                 keep_active_in_step(app, window);
@@ -381,22 +387,24 @@ fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, poli
                 crate::keyring_dialogs::ask_keyring(app, window, true, retry);
             }
             Err(e) => window.global::<ConnectionEditor>().set_error(e.localized().into()),
-        });
+        }
     });
 }
 
 /// Opens a native file dialog for an SSH private key, on ~/.ssh when there is one, off the UI
 /// thread; `set` puts the chosen path into the window.
-pub(crate) fn browse_ssh_key(rt: &Handle, weak: slint::Weak<MainWindow>, set: fn(&MainWindow, &str)) {
-    rt.spawn(async move {
+pub(crate) fn browse_ssh_key(rt: &Handle, set: fn(&MainWindow, &str)) {
+    let pick = async move {
         let mut dialog = rfd::AsyncFileDialog::new().set_title(t!("Select the SSH private key"));
         if let Some(ssh_dir) = dirs::home_dir().map(|home| home.join(".ssh")).filter(|dir| dir.is_dir()) {
             dialog = dialog.set_directory(ssh_dir);
         }
-        let Some(file) = dialog.pick_file().await else { return };
-        let _ = weak.upgrade_in_event_loop(move |window| {
-            set(&window, file.path().to_string_lossy().as_ref());
-        });
+        dialog.pick_file().await.map(|file| file.path().to_string_lossy().into_owned())
+    };
+    crate::app::spawn(rt, pick, move |_, window, picked| match picked {
+        Ok(Some(path)) => set(window, &path),
+        Ok(None) => {}
+        Err(e) => tracing::error!("the SSH key's file dialog failed: {e}"),
     });
 }
 

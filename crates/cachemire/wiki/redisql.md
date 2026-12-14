@@ -224,7 +224,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    C["cachemire_core::redisql::complete::complete (off the UI thread: may SCAN)"] --> D["app::later: stale or box text changed? drop, else fill QueryTab.suggestions, suggest_open"]
+    C["cachemire_core::redisql::complete::complete (off the UI thread: may SCAN)"] --> D["app::spawn then: stale or box text changed? drop, else fill QueryTab.suggestions, suggest_open"]
     D --> E["accept(index): QueryTab.complete(text, cursor, index)"]
     E --> F["CompletionEdit { text, cursor }"]
 ```

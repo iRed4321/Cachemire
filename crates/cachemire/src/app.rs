@@ -88,7 +88,7 @@ pub fn wire(app: &Rc<App>, window: &MainWindow) {
     crate::keyring_dialogs::init(window);
     crate::host_key_dialog::init(window);
     crate::cluster_browser::init(window);
-    crate::server_stats::init(window, state.clone(), rt.clone());
+    crate::server_stats::init(state.clone(), rt.clone());
     crate::redisql::saved::init(window, state.clone());
     crate::shortcuts::init(window, state.clone());
     crate::settings::init(window, state.clone(), rt.clone());

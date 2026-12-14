@@ -256,25 +256,17 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
 
     {
         let (id, run_counter, done) = (id.clone(), run_counter.clone(), done.clone());
-        rt.spawn(async move {
-            tokio::time::sleep(LOADING_DELAY).await;
-            if done.load(Ordering::Relaxed) {
+        crate::app::spawn(rt, async { tokio::time::sleep(LOADING_DELAY).await }, move |app, window, _| {
+            if done.load(Ordering::Relaxed) || run_counter.load(Ordering::Relaxed) != run_number {
                 return;
             }
-            let _ = slint::invoke_from_event_loop(move || {
-                if done.load(Ordering::Relaxed) || run_counter.load(Ordering::Relaxed) != run_number {
-                    return;
-                }
-                crate::app::with(|app, window| {
-                    let mut queries = app.queries.borrow_mut();
-                    if let Some(tab) = queries.tabs.get_mut(&id) {
-                        tab.loading = true;
-                    }
-                    if queries.active.as_deref() == Some(id.as_str()) {
-                        window.global::<QueryTab>().set_loading(true);
-                    }
-                });
-            });
+            let mut queries = app.queries.borrow_mut();
+            if let Some(tab) = queries.tabs.get_mut(&id) {
+                tab.loading = true;
+            }
+            if queries.active.as_deref() == Some(id.as_str()) {
+                window.global::<QueryTab>().set_loading(true);
+            }
         });
     }
 
@@ -435,38 +427,44 @@ const SUGGEST_DELAY: std::time::Duration = std::time::Duration::from_millis(150)
 fn suggest(app: &App, caches: &Arc<Caches>, text: String, cursor: usize, force: bool) {
     let latest = app.queries.borrow().suggest_generation.clone();
     let generation = latest.fetch_add(1, Ordering::SeqCst) + 1;
-    let (state, caches) = (app.state.clone(), caches.clone());
-    app.rt.spawn(async move {
+    let (state, caches, asked, typed) = (app.state.clone(), caches.clone(), latest.clone(), text.clone());
+    // `None`: a newer edit asked again during the pause
+    let work = async move {
         if !force {
             tokio::time::sleep(SUGGEST_DELAY).await;
-            if latest.load(Ordering::SeqCst) != generation {
-                return;
+            if asked.load(Ordering::SeqCst) != generation {
+                return None;
             }
         }
-        let found = complete(&state, &caches, &text, cursor, force).await;
-        crate::app::later(move |app, window| {
-            if latest.load(Ordering::SeqCst) != generation || window.global::<QueryTab>().get_text().as_str() != text {
-                return;
-            }
-            let rows: Vec<SuggestionRow> = found
-                .as_ref()
-                .map(|found| {
-                    found
-                        .items
-                        .iter()
-                        .map(|(item, hit)| SuggestionRow {
-                            before: item[..hit.start].into(),
-                            matched: item[hit.clone()].into(),
-                            after: item[hit.end..].into(),
-                            ..Default::default()
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            window.global::<QueryTab>().set_suggest_open(!rows.is_empty());
-            window.global::<QueryTab>().set_suggestions(ModelRc::new(VecModel::from(rows)));
-            app.queries.borrow_mut().offered = found;
-        });
+        Some(complete(&state, &caches, &typed, cursor, force).await)
+    };
+    crate::app::spawn(&app.rt, work, move |app, window, found| {
+        let found = match found {
+            Ok(Some(found)) => found,
+            Ok(None) => return,
+            Err(e) => return tracing::error!("working out the completions failed: {e}"),
+        };
+        if latest.load(Ordering::SeqCst) != generation || window.global::<QueryTab>().get_text().as_str() != text {
+            return;
+        }
+        let rows: Vec<SuggestionRow> = found
+            .as_ref()
+            .map(|found| {
+                found
+                    .items
+                    .iter()
+                    .map(|(item, hit)| SuggestionRow {
+                        before: item[..hit.start].into(),
+                        matched: item[hit.clone()].into(),
+                        after: item[hit.end..].into(),
+                        ..Default::default()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        window.global::<QueryTab>().set_suggest_open(!rows.is_empty());
+        window.global::<QueryTab>().set_suggestions(ModelRc::new(VecModel::from(rows)));
+        app.queries.borrow_mut().offered = found;
     });
 }
 

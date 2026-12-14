@@ -80,9 +80,9 @@ one side does not compile until the other is done. `OpeningView` is mirrored in 
 ### SSH profile save: the one slow path
 
 Saving a profile may store its password in the OS credential store, which can block (first-time
-setup, an unlock prompt). So `save_profile_off_thread` runs on `spawn_blocking`, and calls
-[`staged`](cachemire_core::secret_vault::staged) so that the settings mutex is not held across the vault calls.
-It returns to the UI thread with [`app::later`](crate::app::later). If the keyring is unavailable
+setup, an unlock prompt). So `save_profile_off_thread` runs on [`app::spawn_blocking`](crate::app::spawn_blocking),
+and calls [`staged`](cachemire_core::secret_vault::staged) so that the settings mutex is not held across the vault calls;
+a panic there shows as the form's error. If the keyring is unavailable
 ([`is_unavailable`](crate::keyring_dialogs::is_unavailable)) the user is asked
 ([`ask_keyring`](crate::keyring_dialogs::ask_keyring)) whether to keep the password in the file or leave
 it out, and the save is retried with the chosen

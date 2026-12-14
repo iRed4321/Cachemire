@@ -72,28 +72,26 @@ mod windows {
             about.set_busy(true);
             about.set_install_status(text.as_ref().into());
             allow_foreground();
-            let (weak, state, version) = (weak.clone(), state.clone(), crate::updates::installed_version());
-            rt.spawn_blocking(move || {
-                let started = match kind {
-                    Kind::System => install::close_then_switch_to_user(),
-                    _ => install::close_then_switch_to_system(&version),
-                };
-                let _ = weak.upgrade_in_event_loop(move |window| match started {
-                    // the helper waits for the app to close
-                    Ok(()) => {
-                        tracing::info!(?kind, "closing to switch to the other install");
-                        if kind == Kind::User {
-                            let _ = state.settings.lock().set_background_updates(false);
-                        }
-                        let _ = slint::quit_event_loop();
+            let (state, version) = (state.clone(), crate::updates::installed_version());
+            let switch = move || match kind {
+                Kind::System => install::close_then_switch_to_user().map_err(|e| e.to_string()),
+                _ => install::close_then_switch_to_system(&version).map_err(|e| e.to_string()),
+            };
+            crate::app::spawn_blocking(&rt, switch, move |_, window, started| match started.map_err(|e| e.to_string()).flatten() {
+                // the helper waits for the app to close
+                Ok(()) => {
+                    tracing::info!(?kind, "closing to switch to the other install");
+                    if kind == Kind::User {
+                        let _ = state.settings.lock().set_background_updates(false);
                     }
-                    Err(e) => {
-                        tracing::warn!("can't switch to the other install: {e}");
-                        let about = window.global::<About>();
-                        about.set_busy(false);
-                        about.set_install_status(t!("Couldn't switch: %{error}", error = e.to_string()).as_ref().into());
-                    }
-                });
+                    let _ = slint::quit_event_loop();
+                }
+                Err(error) => {
+                    tracing::warn!("can't switch to the other install: {error}");
+                    let about = window.global::<About>();
+                    about.set_busy(false);
+                    about.set_install_status(t!("Couldn't switch: %{error}", error = error).as_ref().into());
+                }
             });
         });
     }

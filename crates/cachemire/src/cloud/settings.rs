@@ -67,10 +67,8 @@ pub fn init(window: &MainWindow) {
     });
     // "Browse…" beside the private key
     global.on_browse_key(|| {
-        crate::app::with(|app, window| {
-            crate::connections::browse_ssh_key(&app.rt, window.as_weak(), |window, path| {
-                window.global::<CloudSettings>().set_ssh_key(path.into())
-            })
+        crate::app::with(|app, _| {
+            crate::connections::browse_ssh_key(&app.rt, |window, path| window.global::<CloudSettings>().set_ssh_key(path.into()))
         });
     });
 }
@@ -205,26 +203,30 @@ fn save(app: &Rc<App>, window: &MainWindow, Open { scope, label }: Open) {
 fn save_values(app: &Rc<App>, scope: CloudScope, label: String, profile: Option<String>, ssh: Option<CloudSsh>, policy: SecretsPolicy) {
     // off the UI thread: the secrets go through the OS credential store
     let state = app.state.clone();
-    app.rt.spawn_blocking(move || {
-        let saved = staged(&state.settings, |settings| settings.set_cloud_scope(&scope, &label, profile.clone(), ssh.clone(), policy));
-        let result = saved.map(|cleanup| {
+    let (saved_scope, saved_label, saved_profile, saved_ssh) = (scope.clone(), label.clone(), profile.clone(), ssh.clone());
+    let save = move || {
+        let saved = staged(&state.settings, |settings| {
+            settings.set_cloud_scope(&saved_scope, &saved_label, saved_profile.clone(), saved_ssh.clone(), policy)
+        });
+        saved.map(|cleanup| {
             if let Some(cleanup) = cleanup {
                 cleanup.run();
             }
-        });
-        crate::app::later(move |app, window| {
-            let global = window.global::<CloudSettings>();
-            match result {
-                Ok(()) => {
-                    reapply(app, window);
-                    global.set_open(false);
-                }
-                Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
-                    let retry = Box::new(move |app: &Rc<App>, _: &MainWindow, policy| save_values(app, scope, label, profile, ssh, policy));
-                    crate::keyring_dialogs::ask_keyring(app, window, false, retry);
-                }
-                Err(e) => global.set_error(e.localized().into()),
+        })
+    };
+    crate::app::spawn_blocking(&app.rt, save, move |app, window, saved| {
+        let result = saved.inspect_err(|e| tracing::error!("saving the cloud settings failed: {e}")).flatten();
+        let global = window.global::<CloudSettings>();
+        match result {
+            Ok(()) => {
+                reapply(app, window);
+                global.set_open(false);
             }
-        });
+            Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
+                let retry = Box::new(move |app: &Rc<App>, _: &MainWindow, policy| save_values(app, scope, label, profile, ssh, policy));
+                crate::keyring_dialogs::ask_keyring(app, window, false, retry);
+            }
+            Err(e) => global.set_error(e.localized().into()),
+        }
     });
 }

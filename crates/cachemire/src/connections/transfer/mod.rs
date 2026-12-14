@@ -214,16 +214,17 @@ fn set_all(window: &MainWindow, tab: i32, all: bool) {
 
 /// "Choose a file…": reads it off the UI thread and lists its connections, all ticked.
 fn choose_file(app: &Rc<App>) {
-    app.rt.spawn(async move {
-        let Some(file) =
-            rfd::AsyncFileDialog::new().set_title(t!("Select a connections file")).add_filter("JSON", &["json"]).pick_file().await
-        else {
-            return;
-        };
+    // `None`: no file was picked
+    let read = async move {
+        let file = rfd::AsyncFileDialog::new().set_title(t!("Select a connections file")).add_filter("JSON", &["json"]).pick_file().await?;
         let path = file.path();
         let parsed = std::fs::read_to_string(path).map_err(Error::ReadFile).and_then(|text| parse_drafts(&text));
-        let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        crate::app::later(move |app, window| show_drafts(app, window, parsed, file));
+        Some((parsed, path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
+    };
+    crate::app::spawn(&app.rt, read, |app, window, read| match read {
+        Ok(Some((parsed, file))) => show_drafts(app, window, parsed, file),
+        Ok(None) => {}
+        Err(e) => show_drafts(app, window, Err(e.into()), String::new()),
     });
 }
 

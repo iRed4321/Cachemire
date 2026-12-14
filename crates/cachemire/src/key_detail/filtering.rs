@@ -30,23 +30,24 @@ impl Ctx {
         };
         let expanded = current_expanded_fields(&window);
         let ctx = self.clone();
-        self.rt.spawn_blocking(move || {
-            let (av_field_chars, av_rows) = build_all_values_table(&fields, &filter, &expanded);
-
-            let _ = slint::invoke_from_event_loop(move || {
-                let Some(window) = ctx.weak.upgrade() else { return };
-                // other contents, or newer badges, are shown since: their own rebuild has the last word
-                if !ctx.shared.shows(epoch) || current_search_filter(&window) != filter {
-                    return;
-                }
-                // a page landed while building: the rows are built again with it
-                if ctx.shared.content.lock().current.len() != fields.len() {
-                    ctx.on_search_changed();
-                    return;
-                }
-                window.global::<KeyPanel>().set_all_values_field_chars(av_field_chars);
-                window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(av_rows)));
-            });
+        let (built_filter, count) = (filter.clone(), fields.len());
+        let build = move || build_all_values_table(&fields, &built_filter, &expanded);
+        crate::app::spawn_blocking(&self.rt, build, move |_, window, built| {
+            let (av_field_chars, av_rows) = match built {
+                Ok(built) => built,
+                Err(e) => return tracing::error!("building the rows under the search failed: {e}"),
+            };
+            // other contents, or newer badges, are shown since: their own rebuild has the last word
+            if !ctx.shared.shows(epoch) || current_search_filter(window) != filter {
+                return;
+            }
+            // a page landed while building: the rows are built again with it
+            if ctx.shared.content.lock().current.len() != count {
+                ctx.on_search_changed();
+                return;
+            }
+            window.global::<KeyPanel>().set_all_values_field_chars(av_field_chars);
+            window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(av_rows)));
         });
         // the table view, if that's what's shown, needs the same badges applied
         self.show_view(&window, None);
@@ -109,34 +110,42 @@ impl Ctx {
         let loaded: Fields = self.shared.content.lock().loaded.clone();
         let expanded = current_expanded_fields(&window);
         let ctx = self.clone();
-        self.rt.spawn_blocking(move || {
+        let build = move || {
             let (fields, matches) = filter_fields(&loaded, path.as_ref());
             let status = filter_status(path.as_ref(), matches, fields.len());
             let (av_field_chars, av_rows) = build_all_values_table(&fields, &filter, &expanded);
-            let _ = slint::invoke_from_event_loop(move || {
-                let Some(window) = ctx.weak.upgrade() else { return };
-                let shared = &ctx.shared;
-                if shared.view_epoch.load(Ordering::Relaxed) != epoch {
-                    return;
+            (fields, matches, path, status, av_field_chars, av_rows)
+        };
+        crate::app::spawn_blocking(&self.rt, build, move |_, window, built| {
+            let shared = &ctx.shared;
+            if shared.view_epoch.load(Ordering::Relaxed) != epoch {
+                return;
+            }
+            // reported under the header like a path that doesn't parse: the display stays
+            let (fields, matches, path, status, av_field_chars, av_rows) = match built {
+                Ok(built) => built,
+                Err(e) => {
+                    tracing::error!("applying the path filter failed: {e}");
+                    return window.global::<KeyPanel>().set_json_filter_error(e.localized().into());
                 }
-                // a jump armed for the previous contents must not fire on these
-                disarm_scroll(&window);
-                {
-                    let mut content = shared.content.lock();
-                    content.epoch = epoch;
-                    content.current = fields;
-                    content.path = AppliedPath { path, matches };
-                    // the cached renderings are of the previous contents
-                    shared.pretty_cache.lock().clear();
-                }
-                window.global::<KeyPanel>().set_json_filter_status(status.into());
-                window.global::<KeyPanel>().set_all_values_field_chars(av_field_chars);
-                window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(av_rows)));
-                ctx.show_view(&window, None);
-                // a hash not fully loaded yet: keep paging through the rest of it
-                // now that the path filter might match further into it
-                ctx.kick_off_scan_if_active();
-            });
+            };
+            // a jump armed for the previous contents must not fire on these
+            disarm_scroll(window);
+            {
+                let mut content = shared.content.lock();
+                content.epoch = epoch;
+                content.current = fields;
+                content.path = AppliedPath { path, matches };
+                // the cached renderings are of the previous contents
+                shared.pretty_cache.lock().clear();
+            }
+            window.global::<KeyPanel>().set_json_filter_status(status.into());
+            window.global::<KeyPanel>().set_all_values_field_chars(av_field_chars);
+            window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(av_rows)));
+            ctx.show_view(window, None);
+            // a hash not fully loaded yet: keep paging through the rest of it
+            // now that the path filter might match further into it
+            ctx.kick_off_scan_if_active();
         });
     }
 }

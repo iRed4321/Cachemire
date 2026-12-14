@@ -153,7 +153,7 @@ to them.
   at the top of the file, unless the Display settings picked installed ones (`ui_font`, `mono_font`,
   "" for these; [`fonts::apply`](crate::fonts::apply) sets them). The menus' lists come from
   [`fonts::request`](crate::fonts::request): the families fontique finds (as Slint does), read once on a
-  thread of their own, started when the Fonts section shows (`fonts-shown`, [`fonts::prepare`](crate::fonts::prepare)); a family is monospaced when its `i`, `M`, `W` and `a` take one width, one lacking
+  thread of their own (a blocking thread of the runtime when a menu waits on them), started when the Fonts section shows (`fonts-shown`, [`fonts::prepare`](crate::fonts::prepare)); a family is monospaced when its `i`, `M`, `W` and `a` take one width, one lacking
   them is left out. The list floats over the Settings window: its button writes where it is in the
   `FontMenu` global (`settings.slint`), and `SettingsModal` draws it under the button, or above it. Roboto has no 600 weight, so 600 renders as Bold.
 - **Zoom**: `Theme.zoom` (1.0 = 100%, bounds 0.6..2.0, step 0.1 in `main.slint`). The Display setting

@@ -348,7 +348,7 @@ fn start(ctx: &ScanContext, plan: Plan) {
     let sole_file = plan.sole_file();
     global.set_export_progress(if sole_file.is_some() { t!("Choose a file...") } else { t!("Choose a folder...") }.as_ref().into());
     ctx.export_cancel.store(false, Ordering::Relaxed);
-    let (weak, state, cancel, rt) = (ctx.weak.clone(), ctx.state.clone(), ctx.export_cancel.clone(), ctx.rt.clone());
+    let (state, cancel, rt) = (ctx.state.clone(), ctx.export_cancel.clone(), ctx.rt.clone());
     // `None`: no file or folder was picked
     let export = async move {
         let (dir, file_name) = match &sole_file {
@@ -362,14 +362,12 @@ fn start(ctx: &ScanContext, plan: Plan) {
         };
         let dir = dir?;
         let mut last = Instant::now();
-        let progress_weak = weak.clone();
         let result = export_files::run(&state, &connection_id, plan, &dir, file_name.as_deref(), &cancel, |done, total| {
             if done != total && last.elapsed() < Duration::from_millis(100) {
                 return;
             }
             last = Instant::now();
-            let weak = progress_weak.clone();
-            let _ = weak.upgrade_in_event_loop(move |window| {
+            crate::app::later(move |_, window| {
                 window
                     .global::<KeyTree>()
                     .set_export_progress(t!("Exporting %{done} of %{total}...", done = done, total = total).as_ref().into());

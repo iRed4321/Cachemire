@@ -38,6 +38,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Key tabs**: a hash whose fields expire or are deleted while scrolling no longer repeats or skips fields
 - **Key tabs**: editing or renaming a hash field keeps the field's expiry (Redis 7.4+, Valkey 9)
 - **Key tabs**: listing a big hash's fields on Redis before 7.4 no longer downloads every value
+- **Key tabs**: an internal error while showing a hash page no longer stops the rest of the hash from loading
 - **Key tree**: the right-click menu's delete confirmation fits in French too
 - **Kubernetes**: after the computer sleeps, EKS and relay pod connections work again at once instead of failing for minutes
 - **Linux**: the .deb names the system libraries it needs, so it no longer installs where it can't start

@@ -3,6 +3,7 @@
 //! copied.
 
 use parking_lot::Mutex;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::t;
@@ -10,6 +11,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 use slint::{Model, Weak};
 use tokio::runtime::Handle;
+use tokio::task::JoinError;
 
 use crate::error::Localize;
 use crate::value_actions::sanitize_filename;
@@ -70,23 +72,27 @@ fn all_fields_json(fields: &[Arc<Field>], escaped: bool) -> String {
 /// Copies to the clipboard and raises the window's transient "Copied" toast
 /// so every copy pill in the UI gives the same visible confirmation. Fine to
 /// call from any thread.
-fn copy_text(weak: &Weak<MainWindow>, text: &str) {
+fn copy_text(text: &str) {
     match crate::value_actions::copy_to_clipboard(text) {
-        Ok(()) => {
-            let weak = weak.clone();
-            let _ = weak.upgrade_in_event_loop(move |window| {
-                crate::toast::show_copied(&window);
-            });
-        }
-        Err(e) => show_failure(weak, t!("Copying failed"), e.localized()),
+        Ok(()) => crate::app::later(|_, window| crate::toast::show_copied(window)),
+        Err(e) => show_failure(t!("Copying failed"), e.localized()),
     }
 }
 
 /// Notifies that `what` failed, and why, once the event loop gets to it.
-fn show_failure(weak: &Weak<MainWindow>, what: std::borrow::Cow<'static, str>, error: String) {
-    let _ = weak.upgrade_in_event_loop(move |_| {
-        crate::notifications::failed(what, error);
-    });
+fn show_failure(what: Cow<'static, str>, error: String) {
+    crate::app::later(move |_, _| crate::notifications::failed(what, error));
+}
+
+/// What a step of an export run on a blocking thread gave; its panic is logged and
+/// notified as `what` failing.
+fn finished<T>(joined: Result<T, JoinError>, what: Cow<'static, str>) -> Option<T> {
+    joined
+        .map_err(|e| {
+            tracing::error!("an export step failed: {e}");
+            show_failure(what, Error::from(e).localized());
+        })
+        .ok()
 }
 
 /// What to do with an export's text once it's built.
@@ -94,6 +100,17 @@ enum ExportAction {
     Open(&'static str),
     Download(String),
     Copy,
+}
+
+impl ExportAction {
+    /// What its failure is notified as.
+    fn failed(&self) -> Cow<'static, str> {
+        match self {
+            ExportAction::Open(_) => t!("Opening failed"),
+            ExportAction::Download(_) => t!("Saving failed"),
+            ExportAction::Copy => t!("Copying failed"),
+        }
+    }
 }
 
 /// `fields` with the full values `read` (by name) in place of those left out for
@@ -124,20 +141,20 @@ enum Source {
 
 /// `key` read whole from `connection` as the panel's fields, narrowed by `path`; `None` if it
 /// couldn't be read, which is notified, as is a key cut at the entries an export reads.
-async fn whole_key(weak: &Weak<MainWindow>, state: &AppState, connection: &str, key: &str, path: Option<JsonPath>) -> Option<Fields> {
+async fn whole_key(state: &AppState, connection: &str, key: &str, path: Option<JsonPath>) -> Option<Fields> {
     let exported = match explorer::read_key_for_export(state, Some(connection), &KeyName::from_id(key)).await {
         Ok(Some(exported)) => exported,
         Ok(None) => {
-            show_failure(weak, t!("Loading failed"), Error::from(NotFound::Key).localized());
+            show_failure(t!("Loading failed"), Error::from(NotFound::Key).localized());
             return None;
         }
         Err(e) => {
-            show_failure(weak, t!("Loading failed"), e.localized());
+            show_failure(t!("Loading failed"), e.localized());
             return None;
         }
     };
     if exported.truncated {
-        let _ = weak.upgrade_in_event_loop(|_| {
+        crate::app::later(|_, _| {
             let text = t!("The export holds the first %{n} entries of the key.", n = explorer::EXPORT_MAX_ITEMS);
             crate::notifications::show(crate::notifications::Notice::new(t!("Export cut short"), text));
         });
@@ -152,7 +169,7 @@ async fn whole_key(weak: &Weak<MainWindow>, state: &AppState, connection: &str, 
         };
         filter_fields(&fields, path.as_ref()).0
     });
-    built.await.ok()
+    finished(built.await, t!("Loading failed"))
 }
 
 /// Builds an export's text from `source` (narrowed by `search` to the table's) as shown and
@@ -179,57 +196,52 @@ fn run_export(
         };
         let fields = match source {
             Source::Loaded(fields) => fields,
-            Source::Whole(path) => match whole_key(&weak, &state, &connection, &key, path).await {
+            Source::Whole(path) => match whole_key(&state, &connection, &key, path).await {
                 Some(fields) => fields,
                 None => return,
             },
         };
         let fields = match search {
-            Some(filter) => match tokio::task::spawn_blocking(move || table_fields(&fields, &filter)).await {
-                Ok(fields) => fields,
-                Err(_) => return,
+            Some(filter) => match finished(tokio::task::spawn_blocking(move || table_fields(&fields, &filter)).await, action.failed()) {
+                Some(fields) => fields,
+                None => return,
             },
             None => fields,
         };
         let unread: Vec<String> = fields.iter().filter(|f| f.too_long.is_some()).map(|f| f.name.clone()).collect();
-        let Some(read) = read_in_full(&weak, &state, &connection, &key, unread).await else { return };
-        let _ = tokio::task::spawn_blocking(move || {
+        let Some(read) = read_in_full(&state, &connection, &key, unread).await else { return };
+        let failed = action.failed();
+        let done = tokio::task::spawn_blocking(move || {
             let text = build(&fields, with_full_values(fields.clone(), read));
             match (action, save_to) {
                 (ExportAction::Open(extension), _) => {
                     if let Err(e) = crate::value_actions::open_in_external_editor(&text, extension) {
-                        show_failure(&weak, t!("Opening failed"), e.localized());
+                        show_failure(t!("Opening failed"), e.localized());
                     }
                 }
                 (ExportAction::Download(_), Some(path)) => {
                     if let Err(e) = std::fs::write(&path, text) {
-                        show_failure(&weak, t!("Saving failed"), e.to_string());
+                        show_failure(t!("Saving failed"), e.to_string());
                     }
                 }
                 (ExportAction::Download(_), None) => {}
-                (ExportAction::Copy, _) => copy_text(&weak, &text),
+                (ExportAction::Copy, _) => copy_text(&text),
             }
-        })
-        .await;
+        });
+        finished(done.await, failed);
     });
 }
 
 /// The values of `key`'s fields named `unread` read in full from `connection`, by name
 /// (`None` for one gone since); `None` if reading them failed, which is toasted.
-async fn read_in_full(
-    weak: &Weak<MainWindow>,
-    state: &AppState,
-    connection: &str,
-    key: &str,
-    unread: Vec<String>,
-) -> Option<Vec<(String, Option<String>)>> {
+async fn read_in_full(state: &AppState, connection: &str, key: &str, unread: Vec<String>) -> Option<Vec<(String, Option<String>)>> {
     if unread.is_empty() {
         return Some(Vec::new());
     }
     match explorer::hash_full_values(state, Some(connection), &KeyName::from_id(key), &unread).await {
         Ok(values) => Some(unread.into_iter().zip(values.into_iter().map(|value| value.map(|(text, _)| text))).collect()),
         Err(e) => {
-            show_failure(weak, t!("Loading failed"), e.localized());
+            show_failure(t!("Loading failed"), e.localized());
             None
         }
     }
@@ -313,9 +325,8 @@ impl Exporter {
     fn table_cell(&self, row: usize, column: usize) {
         let (fields, search, key) = self.table_source();
         let sort = self.weak.upgrade().and_then(|window| table_sort(&window));
-        let weak = self.weak.clone();
         let state = self.state.clone();
-        let connection = weak.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
+        let connection = self.weak.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
         self.rt.spawn(async move {
             let picked = tokio::task::spawn_blocking({
                 let sort = sort.clone();
@@ -325,15 +336,15 @@ impl Exporter {
                     (fields, unread)
                 }
             });
-            let Ok((fields, unread)) = picked.await else { return };
-            let Some(read) = read_in_full(&weak, &state, &connection, &key, unread.into_iter().collect()).await else { return };
-            let _ = tokio::task::spawn_blocking(move || {
+            let Some((fields, unread)) = finished(picked.await, t!("Copying failed")) else { return };
+            let Some(read) = read_in_full(&state, &connection, &key, unread.into_iter().collect()).await else { return };
+            let copied = tokio::task::spawn_blocking(move || {
                 let full = with_full_values(fields.clone(), read);
                 if let Some(text) = table_cell_copy_text(&fields, &full, row, column, sort).filter(|text| !text.is_empty()) {
-                    copy_text(&weak, &text);
+                    copy_text(&text);
                 }
-            })
-            .await;
+            });
+            finished(copied.await, t!("Copying failed"));
         });
     }
 
@@ -432,12 +443,9 @@ pub(super) fn init(window: &MainWindow, ctx: &Ctx) {
 
     // Right-click → "Copy": the text comes straight from the
     // StyledText's own `selected-text` (same plain text Ctrl+C would copy).
-    panel.on_copy_selection({
-        let weak = ctx.weak.clone();
-        move |text| {
-            if !text.is_empty() {
-                copy_text(&weak, &text);
-            }
+    panel.on_copy_selection(move |text| {
+        if !text.is_empty() {
+            copy_text(&text);
         }
     });
 
@@ -451,7 +459,7 @@ pub(super) fn init(window: &MainWindow, ctx: &Ctx) {
             if !window.global::<KeyPanel>().get_loaded() {
                 return;
             }
-            copy_text(&weak, &window.global::<KeyPanel>().get_name());
+            copy_text(&window.global::<KeyPanel>().get_name());
         }
     });
 }

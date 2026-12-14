@@ -189,7 +189,7 @@ impl Tree {
 }
 
 /// Plain data only (no Slint handles), so the walk's task can hold it; mutation
-/// still only happens on the UI thread, inside `invoke_from_event_loop`
+/// still only happens on the UI thread, in what `crate::app::later` runs
 /// (see [`with_model`] for the row model itself).
 type SharedTree = Arc<Mutex<Tree>>;
 

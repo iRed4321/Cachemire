@@ -64,13 +64,16 @@ fn save_profile(state: &AppState, form: &SshProfileForm, policy: SecretsPolicy) 
 /// store (a first-time setup, an unlock prompt). If the keyring is unavailable, the user is
 /// asked whether to keep the password in the settings file.
 fn save_profile_off_thread(app: &Rc<App>, form: SshProfileForm, policy: SecretsPolicy) {
-    let state = app.state.clone();
-    app.rt.spawn_blocking(move || {
-        let result = save_profile(&state, &form, policy);
+    let (state, saved) = (app.state.clone(), form.clone());
+    let save = move || {
+        let result = save_profile(&state, &saved, policy);
         if result.is_ok() {
             drop_profile_pools(&state);
         }
-        crate::app::later(move |app, window| match result {
+        result
+    };
+    crate::app::spawn_blocking(&app.rt, save, move |app, window, saved| {
+        match saved.inspect_err(|e| tracing::error!("saving the SSH profile failed: {e}")).flatten() {
             Ok(()) => {
                 window.global::<Preferences>().set_ssh_profile_editing(false);
                 refresh(window, &app.state);
@@ -80,7 +83,7 @@ fn save_profile_off_thread(app: &Rc<App>, form: SshProfileForm, policy: SecretsP
                 crate::keyring_dialogs::ask_keyring(app, window, false, retry);
             }
             Err(e) => window.global::<Preferences>().set_error(e.localized().into()),
-        });
+        }
     });
 }
 
@@ -374,10 +377,10 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
 
     // the two font menus: their lists, and the font picked, saved and applied at once
     window.global::<Preferences>().on_fonts_requested({
-        let weak = window.as_weak();
+        let (weak, rt) = (window.as_weak(), rt.clone());
         move |mono, filter| {
             let Some(window) = weak.upgrade() else { return };
-            crate::fonts::request(&window, mono, filter.to_string());
+            crate::fonts::request(&window, &rt, mono, filter.to_string());
         }
     });
     window.global::<Preferences>().on_fonts_shown(crate::fonts::prepare);
