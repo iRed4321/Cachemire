@@ -12,7 +12,7 @@ mod redisql;
 mod search;
 
 use crate::key_name::KeyName;
-use crate::test_support::TestRedis;
+use crate::test_support::{E2E, TestRedis};
 
 thread_local! {
     static RUNTIME: tokio::runtime::Runtime =

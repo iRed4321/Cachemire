@@ -3,9 +3,9 @@ use crate::error::Error;
 use crate::session::Session;
 use crate::state::AppState;
 
-/// What the server of `connection_id` is (the active connection's when `None`): Redis or
+/// What the server of `connection_id` is: Redis or
 /// Valkey, its version, and how many primaries it has if it is a cluster.
-pub async fn server_kind(state: &AppState, connection_id: Option<&str>) -> Result<ServerKind, Error> {
+pub async fn server_kind(state: &AppState, connection_id: &str) -> Result<ServerKind, Error> {
     let mut session = Session::open(state, connection_id).await?;
     let info = session.info("server").await?;
     let primaries = if session.is_cluster() { session.primaries().await?.len() as u32 } else { 0 };
@@ -24,7 +24,7 @@ pub(crate) fn kind_of_info(info: &str, primaries: u32) -> ServerKind {
 
 /// Bytes of memory the server reports using (a cluster: its primaries together) — just
 /// the `memory` section of `INFO`, not the whole (several KB) reply.
-pub async fn used_memory(state: &AppState, connection_id: Option<&str>) -> Result<i64, Error> {
+pub async fn used_memory(state: &AppState, connection_id: &str) -> Result<i64, Error> {
     let raw = Session::open(state, connection_id).await?.info("memory").await?;
     Ok(raw.lines().filter_map(|line| line.strip_prefix("used_memory:")).filter_map(|v| v.trim().parse::<i64>().ok()).sum())
 }

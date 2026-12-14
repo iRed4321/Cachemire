@@ -200,7 +200,7 @@ pub fn init(window: &MainWindow) {
 
 /// Opens the window: every saved connection listed for export, all ticked, and nothing to import yet.
 fn open(app: &Rc<App>, window: &MainWindow) {
-    let connections = app.state.connections.lock().list_state().connections;
+    let connections = app.state.connections.lock().list();
     {
         let mut lists = app.transfer.borrow_mut();
         lists.exportable = connections.iter().map(|c| c.id.clone()).collect();
@@ -284,8 +284,7 @@ fn show_drafts(app: &Rc<App>, window: &MainWindow, parsed: Result<Vec<Draft>, Er
     let global = window.global::<ConnectionTransfer>();
     match parsed {
         Ok(drafts) => {
-            let taken: FxHashSet<String> =
-                app.state.connections.lock().list_state().connections.iter().map(|c| c.name.to_lowercase()).collect();
+            let taken: FxHashSet<String> = app.state.connections.lock().list().iter().map(|c| c.name.to_lowercase()).collect();
             let rows: Vec<TransferRow> = drafts
                 .iter()
                 .map(|d| TransferRow {
@@ -384,8 +383,7 @@ fn import_drafts(app: &Rc<App>, chosen: Vec<Chosen>, policy: SecretsPolicy) {
     let retry_with = chosen.clone();
     let import = move || {
         // the names are chosen once, so the rehearsal and the real run save the same thing
-        let mut taken: FxHashSet<String> =
-            state.connections.lock().list_state().connections.iter().map(|c| c.name.to_lowercase()).collect();
+        let mut taken: FxHashSet<String> = state.connections.lock().list().iter().map(|c| c.name.to_lowercase()).collect();
         let mut items: Vec<(String, ConnectionPayloadInput)> = Vec::with_capacity(chosen.len());
         for (mut payload, profile) in chosen {
             payload.name = payload.name.map(|name| free_name(&name, &mut taken));

@@ -24,7 +24,6 @@ fn without_keyring() -> Running {
         let payload =
             ConnectionPayloadInput { name: Some("End-to-end".into()), connection_url: Some(given.borrow().clone()), ..Default::default() };
         store.create_with_id("e2e", payload, SecretsPolicy::PlainText).unwrap();
-        store.set_active("e2e").unwrap();
         *state.connections.lock() = store;
     };
     Running::launch(
@@ -58,7 +57,7 @@ fn save_new(r: &mut Running, name: &str, username: &str, password: &str) {
 }
 
 fn saved(r: &Running, name: &str) -> Option<cachemire_core::connection::ConnectionItem> {
-    r.app.state.connections.lock().list_state().connections.into_iter().find(|c| c.name == name)
+    r.app.state.connections.lock().list().into_iter().find(|c| c.name == name)
 }
 
 #[test]

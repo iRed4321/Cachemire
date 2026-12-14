@@ -82,12 +82,13 @@ memory and writes them through to a JSON file (`databases.json` in the data dire
 - A password typed into the URL is moved to the password field (`finish`), so a URL on disk
   never carries one. [`connection_string`](crate::connection::store::ConnectionStore::connection_string)
   puts credentials back for the "copy connection string" button.
-- `import_all` saves several connections all-or-none; an import never makes one active.
+- `import_all` saves several connections all-or-none.
 - **Cloud connections** (AWS endpoints) live in the store only for the run
   ([`set_cloud_connections`](crate::connection::store::ConnectionStore::set_cloud_connections)),
-  and `cloud_active` can make one of them the active connection without ever being saved.
-- [`set_active`](crate::connection::store::ConnectionStore::set_active) records
-  `last_connected_at` and saves; [`remove`](crate::connection::store::ConnectionStore::remove)
+  never saved. The store has no "active" connection: the app knows which one it shows, and every
+  core call takes that id.
+- [`mark_used`](crate::connection::store::ConnectionStore::mark_used) records
+  `last_connected_at` and saves (a cloud connection's, for the run only); [`remove`](crate::connection::store::ConnectionStore::remove)
   hands back a [`SecretsCleanup`](crate::secret_vault::SecretsCleanup) so the keyring is
   cleaned off the UI thread.
 

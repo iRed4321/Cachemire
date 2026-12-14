@@ -86,7 +86,7 @@ Details that matter:
   arm would have (a busy flag, a spinner, the key panel's `paging_in_flight`), logs the panic with
   `tracing::error!` and, where the user waits on it, says it failed.
 - `later` alone is for what a running task reports along the way (the keyspace walk's pages, an
-  export's progress, the `server_stats` loop) and for helpers called from any thread (the key
+  export's progress) and for helpers called from any thread (the key
   panel's `copy_text` and `show_failure`).
 - A task that awaits `tokio::task::spawn_blocking` inside `spawn` turns its `JoinError` into an
   [`Error`](cachemire_core::error::Error) and handles it as the task's own failure.
@@ -157,8 +157,8 @@ contention. Slint models (`VecModel`, the tree's row model) are touched on the U
 
 - `slint::Timer`s run on the UI thread: [`last_session::keep_saved`](crate::last_session::keep_saved)
   saves every 30 seconds.
-- [`server_stats::init`](crate::server_stats::init) spawns a Tokio loop that polls memory use every
-  3 seconds and uses `app::later` to update `ConnectionState` only when the text changed.
+- [`server_stats::init`](crate::server_stats::init) starts a timer that reads the memory used by the
+  connection shown every 3 seconds (one reading at a time, under the connection's ticket).
 - The link inbox ([`links::watch`](crate::links)) feeds links from other launches into the UI thread.
 - `thread_local!` is also used for small UI-thread-only values: the pointer position in `toast.rs`,
   the written session in `last_session.rs`, plus state in `shortcuts.rs`, `links/mod.rs` and

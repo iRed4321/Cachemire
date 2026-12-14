@@ -119,7 +119,7 @@ async fn level_names(state: &Arc<AppState>, caches: &Caches, connection: &str, p
     // the prefix is what's typed in the query, and so are the names offered
     let _ = scan_namespaces(
         state,
-        None,
+        connection,
         &KeyName::from(prefix),
         ":",
         {
@@ -148,21 +148,27 @@ async fn field_candidates(state: &Arc<AppState>, caches: &Caches, connection: &s
     if let Some(names) = cached(&caches.fields, &cache_key) {
         return names;
     }
-    let names = field_names(state, None, key).await.unwrap_or_default();
+    let names = field_names(state, connection, key).await.unwrap_or_default();
     caches.fields.lock().insert(cache_key, (Instant::now(), names.clone()));
     names
 }
 
-/// What could replace the token at `cursor` in `text`, or `None` for nothing to offer. Fewer
-/// than two characters are only completed when `force` (Ctrl+Space).
-pub async fn complete(state: &Arc<AppState>, caches: &Caches, text: &str, cursor: usize, force: bool) -> Option<Completion> {
+/// What could replace the token at `cursor` in `text`, on `connection` ("" for none), or `None`
+/// for nothing to offer. Fewer than two characters are only completed when `force` (Ctrl+Space).
+pub async fn complete(
+    state: &Arc<AppState>,
+    caches: &Caches,
+    connection: &str,
+    text: &str,
+    cursor: usize,
+    force: bool,
+) -> Option<Completion> {
     if cursor > text.len() || !text.is_char_boundary(cursor) {
         return None;
     }
     let (start, end, quote) = token_bounds(text, cursor);
     let token = &text[start..cursor];
     let lower = token.to_lowercase();
-    let connection = state.connections.lock().active_connection_id().to_string();
     if connection.is_empty() {
         return None;
     }
@@ -176,7 +182,7 @@ pub async fn complete(state: &Arc<AppState>, caches: &Caches, text: &str, cursor
     if let Some((alias, field_prefix)) = alias_field {
         let key = alias_keys(text).get(&alias.to_lowercase())?.clone();
         let wanted = field_prefix.to_lowercase();
-        for field in field_candidates(state, caches, &connection, &key).await {
+        for field in field_candidates(state, caches, connection, &key).await {
             if let Some(at) = field.to_lowercase().find(&wanted) {
                 let hit = in_original(&field, at..at + wanted.len());
                 let from = alias.len() + 1;
@@ -192,7 +198,7 @@ pub async fn complete(state: &Arc<AppState>, caches: &Caches, text: &str, cursor
             items.extend(KEYWORDS.iter().filter(|k| k.to_lowercase().starts_with(&lower)).map(|k| (k.to_string(), 0..lower.len())));
         }
         let parent = token.rfind(':').map_or("", |i| &token[..=i]);
-        let mut names = level_names(state, caches, &connection, parent).await;
+        let mut names = level_names(state, caches, connection, parent).await;
         names.retain(|name| name.to_lowercase().starts_with(&lower) && !(token.ends_with(':') && name.to_lowercase() == lower));
         // folders before keys, each in order
         names.sort_by_key(|name| (!name.ends_with(':'), name.clone()));

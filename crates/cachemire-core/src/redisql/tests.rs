@@ -4,7 +4,7 @@ use crate::test_support::{block_on, temp_dir};
 // every script here fails before a query would reach the server
 fn run(script: &str) -> Vec<StatementResult> {
     let state = AppState::for_tests(&temp_dir("redisql"));
-    block_on(run_script(&state, None, script))
+    block_on(run_script(&state, "", script))
 }
 
 #[test]

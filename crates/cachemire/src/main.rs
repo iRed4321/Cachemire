@@ -232,8 +232,6 @@ fn main() -> Result<(), slint::PlatformError> {
     // back (see last_session): otherwise the user picks a connection
     let app = app::install(app::App::new(&window, state, rt));
     app::wire(&app, &window);
-    // nothing is connected yet: no connection stays active from the last run
-    connections::keep_active_in_step(&app, &window);
     // a link launched with goes where it leads instead of the last session
     match link {
         Some(link) => links::open(&app, &window, &link),

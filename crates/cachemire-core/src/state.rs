@@ -18,8 +18,7 @@ pub struct AppState {
     pub history: Mutex<HistoryStore>,
     pub redis_connections: ConnectionCache,
     /// Numbers the attempts to connect (bumped on the UI thread as each starts): one
-    /// that isn't the latest when it ends was superseded and must not touch the window
-    /// or the active connection.
+    /// that isn't the latest when it ends was superseded and must not touch the window.
     pub connect_attempt: AtomicU64,
 }
 
@@ -177,14 +176,13 @@ impl AppState {
     }
 }
 
-/// The connection `connection_id` names (`None`: the active one) and, for a cloud one, its key.
-fn lookup(state: &AppState, connection_id: Option<&str>) -> Result<(ConnectionItem, Option<CloudKey>), Error> {
+/// The connection `connection_id` names (`""`: none, an error) and, for a cloud one, its key.
+fn lookup(state: &AppState, connection_id: &str) -> Result<(ConnectionItem, Option<CloudKey>), Error> {
     let store = state.connections.lock();
-    // `Some("")`: a window on no connection, which never means the active one
+    // "": a window on no connection
     let connection = match connection_id {
-        Some("") => Err(NotFound::ActiveConnection.into()),
-        Some(id) => store.get(id).ok_or_else(|| NotFound::Connection.into()),
-        None => store.get_active(),
+        "" => Err(Error::from(NotFound::ActiveConnection)),
+        id => store.get(id).ok_or_else(|| NotFound::Connection.into()),
     }?;
     let cloud_key = store.cloud_key(&connection.id);
     Ok((connection, cloud_key))
@@ -193,7 +191,7 @@ fn lookup(state: &AppState, connection_id: Option<&str>) -> Result<(ConnectionIt
 /// Whether no write may be made through the connection: its own setting, or its profile's
 /// (a cloud endpoint has the profile set for it). A profile named but gone, as after the
 /// settings were lost, may have been read-only: the connection is then too.
-pub fn is_read_only(state: &AppState, connection_id: Option<&str>) -> Result<bool, Error> {
+pub fn is_read_only(state: &AppState, connection_id: &str) -> Result<bool, Error> {
     let (connection, cloud_key) = lookup(state, connection_id)?;
     let settings = state.settings.lock();
     let profile = cloud_key.map_or_else(|| connection.profile_id.clone(), |key| settings.cloud_profile_id(&key));
@@ -205,14 +203,14 @@ pub fn is_read_only(state: &AppState, connection_id: Option<&str>) -> Result<boo
 }
 
 /// Refuses with [`Error::ReadOnly`] when the connection is read-only: every write to Redis goes through this.
-pub fn ensure_writable(state: &AppState, connection_id: Option<&str>) -> Result<(), Error> {
+pub fn ensure_writable(state: &AppState, connection_id: &str) -> Result<(), Error> {
     if is_read_only(state, connection_id)? { Err(Error::ReadOnly) } else { Ok(()) }
 }
 
 /// Resolves an explicit connection id if provided (`""` being none), otherwise the
 /// connection marked active. An SSH tunnel with no username of its own comes back
 /// completed with the active SSH profile.
-pub fn resolve_connection(state: &AppState, connection_id: Option<&str>) -> Result<ConnectionItem, Error> {
+pub fn resolve_connection(state: &AppState, connection_id: &str) -> Result<ConnectionItem, Error> {
     let (mut connection, cloud_key) = lookup(state, connection_id)?;
     if let Some(ssh) = connection.ssh.as_mut() {
         let settings = state.settings.lock();
@@ -247,7 +245,7 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_is_the_one_named_or_else_the_active_one_its_tunnel_completed_by_the_ssh_profile() {
+    fn a_connection_is_the_one_named_its_tunnel_completed_by_the_ssh_profile() {
         let dir = crate::test_support::temp_dir("resolve");
         let state = AppState::for_tests(&dir);
         let payload = |name: &str, ssh: bool| crate::connection::ConnectionPayloadInput {
@@ -263,18 +261,17 @@ mod tests {
             .lock()
             .create_with_id("tunnelled", payload("Tunnelled", true), crate::secret_vault::SecretsPolicy::PlainText)
             .unwrap();
-        state.connections.lock().set_active("plain").unwrap();
 
-        assert!(resolve_connection(&state, Some("tunnelled")).is_err(), "no SSH profile to sign in with");
+        assert!(resolve_connection(&state, "tunnelled").is_err(), "no SSH profile to sign in with");
         let profile = state.settings.lock().create_ssh_profile("Work", "deploy", "s3cret").unwrap();
         state.settings.lock().set_active_ssh_profile(&profile).unwrap();
-        let ssh = resolve_connection(&state, Some("tunnelled")).unwrap().ssh.unwrap();
+        let ssh = resolve_connection(&state, "tunnelled").unwrap().ssh.unwrap();
         assert_eq!((ssh.username.as_str(), ssh.password.expose()), ("deploy", "s3cret"));
 
-        assert_eq!(resolve_connection(&state, None).unwrap().id, "plain");
-        let blank = resolve_connection(&state, Some(""));
-        assert!(matches!(blank, Err(Error::NotFound(NotFound::ActiveConnection))), "a window on no connection never gets the active one");
-        assert!(matches!(resolve_connection(&state, Some("gone")), Err(Error::NotFound(NotFound::Connection))));
+        assert_eq!(resolve_connection(&state, "plain").unwrap().id, "plain");
+        let blank = resolve_connection(&state, "");
+        assert!(matches!(blank, Err(Error::NotFound(NotFound::ActiveConnection))), "a window on no connection gets none");
+        assert!(matches!(resolve_connection(&state, "gone"), Err(Error::NotFound(NotFound::Connection))));
         crate::persist::flush(None, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }

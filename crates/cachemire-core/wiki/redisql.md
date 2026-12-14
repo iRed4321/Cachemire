@@ -46,7 +46,7 @@ StatementResult { output: Result<QueryOutput, Error>, error_span: Option<Range<u
 
 Rules of `run_script`:
 
-- Statements run in order against the active connection (or the given id).
+- Statements run in order against the connection given.
 - A `var` declaration produces no result; it sets a variable for the statements after it. A script
   of declarations only returns an empty vector.
 - It stops at the first error; that error is the last (and only failed) result. Nothing after it runs.
@@ -207,8 +207,8 @@ Completion { start, end, quote: Option<char>, items: Vec<(String, Range<usize>)>
 ```
 
 `start..end` is the text a chosen item replaces; each item carries the part that matches what was
-typed (for bold rendering). It returns `None` when there is nothing to offer, no active
-connection, or the cursor is not on a char boundary.
+typed (for bold rendering). It returns `None` when there is nothing to offer, no connection
+(`""`), or the cursor is not on a char boundary.
 
 How the token is found: inside an open quote (quotes before the caret on its line open and close in
 turn) it is the whole quoted key up to the closing quote; otherwise the run of ASCII letters, digits

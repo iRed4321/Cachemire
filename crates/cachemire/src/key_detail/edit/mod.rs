@@ -450,7 +450,7 @@ impl Ctx {
         let added = target.creating.then(|| name.to_string());
         let expected = target.opened.clone().filter(|_| !overwrite && !target.creating);
         self.run_write(target, t!("Saved").into_owned(), move |state, connection, key, field| async move {
-            let connection = Some(connection.as_str());
+            let connection = connection.as_str();
             if let Some(name) = added {
                 return match explorer::write_new_hash_field(&state, connection, &key, &name, &raw).await? {
                     true => Ok(Written::Added(name)),
@@ -500,7 +500,7 @@ impl Ctx {
         };
         self.run_write(target, t!("Saved").into_owned(), move |state, connection, key, field| async move {
             let expected = checked.then_some(base.as_str());
-            match explorer::write_value(&state, Some(&connection), &key, field.as_deref(), &raw, expected).await? {
+            match explorer::write_value(&state, &connection, &key, field.as_deref(), &raw, expected).await? {
                 Checked::Changed(current) => Err(WriteError::Changed(current)),
                 Checked::Done | Checked::Taken => Ok(Written::Value(raw)),
             }
@@ -553,7 +553,7 @@ impl Ctx {
     fn delete_field(&self, target: &RefCell<Option<EditTarget>>) {
         let Some(target) = target.borrow().clone().filter(|t| t.field.is_some()) else { return };
         self.run_write(target, t!("Deleted").into_owned(), |state, connection, key, field| async move {
-            explorer::delete_hash_field(&state, Some(&connection), &key, field.as_deref().unwrap_or_default()).await?;
+            explorer::delete_hash_field(&state, &connection, &key, field.as_deref().unwrap_or_default()).await?;
             Ok(Written::Deleted)
         });
     }

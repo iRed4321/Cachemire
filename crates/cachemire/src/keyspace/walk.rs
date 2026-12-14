@@ -93,7 +93,7 @@ pub(super) fn start_walk(ctx: &ScanContext) {
             let ahead = std::sync::Arc::new(tokio::sync::Semaphore::new(PAGES_AHEAD));
             let walked = explorer::walk_keyspace(
                 &state,
-                Some(&connection),
+                &connection,
                 MAX_INDEXED_KEYS,
                 move || still_wanted.is_latest(),
                 move |batch| {

@@ -256,7 +256,7 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
     let finished = done.clone();
     let run = async move {
         let started = std::time::Instant::now();
-        let results = run_script(&state, Some(&connection_id), &to_run.script).await;
+        let results = run_script(&state, &connection_id, &to_run.script).await;
         let script = to_run.script.clone();
         let error = results.last().and_then(|result| result.error_span.clone()).and_then(|span| to_run.to_box(span));
         done.store(true, Ordering::Relaxed);
@@ -408,12 +408,13 @@ const SUGGEST_DELAY: std::time::Duration = std::time::Duration::from_millis(150)
 fn suggest(app: &App, caches: &Arc<Caches>, text: String, cursor: usize, force: bool) {
     let ticket = app.queries.borrow().suggesting.next();
     let (state, caches, typed, pause) = (app.state.clone(), caches.clone(), text.clone(), ticket.clone());
+    let connection = app.window.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
     // `None`: a newer edit asked again during the pause; the work itself goes on, filling the caches
     let work = async move {
         if !force && pause.run(tokio::time::sleep(SUGGEST_DELAY)).await.is_none() {
             return None;
         }
-        Some(complete(&state, &caches, &typed, cursor, force).await)
+        Some(complete(&state, &caches, &connection, &typed, cursor, force).await)
     };
     crate::app::spawn(&app.rt, work, move |app, window, found| {
         let found = match found {

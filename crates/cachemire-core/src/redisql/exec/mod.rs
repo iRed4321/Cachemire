@@ -308,7 +308,7 @@ const MAX_FIELD_NAMES: usize = 100;
 
 /// The field names the records of `key` have, from its first records only (a hash's first
 /// page of fields, or the object or array a string holds), in the order they appear.
-pub async fn field_names(state: &AppState, connection_id: Option<&str>, key: &str) -> Result<Vec<String>, Error> {
+pub async fn field_names(state: &AppState, connection_id: &str, key: &str) -> Result<Vec<String>, Error> {
     let mut session = Session::open(state, connection_id).await?;
     let name = KeyName::from(key);
     let records: Vec<Map<String, Value>> = match session.key_type(&name).await? {

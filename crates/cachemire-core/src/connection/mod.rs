@@ -141,12 +141,6 @@ impl ConnectionItem {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ConnectionsState {
-    pub active_connection_id: String,
-    pub connections: Vec<ConnectionItem>,
-}
-
 /// Input payload for add/update. All fields optional so the same type can
 /// represent a partial update payload; a field left `None` keeps its current
 /// value (the way a blank password box means "keep the stored one").
@@ -205,7 +199,7 @@ pub async fn connect_connection(state: &Arc<AppState>, connection_id: &str) -> R
         tokio::task::spawn_blocking(move || staged(&state.settings, |settings| settings.unlock_active_ssh_profile())).await??;
     }
 
-    let connection = resolve_connection(state, Some(connection_id))?;
+    let connection = resolve_connection(state, connection_id)?;
 
     // A pool already open may have gone silently stale (sleep, a dropped
     // NAT mapping): sockets that look open but never reply. A short PING of

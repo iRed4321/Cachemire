@@ -27,7 +27,7 @@ fn fill(h: &Harness, id: &str, name: &str, url: &str, password: &str) {
 }
 
 fn saved_names(app: &crate::app::App) -> Vec<String> {
-    app.state.connections.lock().list_state().connections.into_iter().map(|c| c.name).collect()
+    app.state.connections.lock().list().into_iter().map(|c| c.name).collect()
 }
 
 /// Clicks over the form until its Save button has been pressed and the save has landed (`done`).
@@ -60,7 +60,7 @@ fn saving_the_form_adds_the_connection_closes_the_form_and_lists_it() {
     let listed = h.window.global::<ConnectionState>().get_connections();
     let row = (0..listed.row_count()).filter_map(|i| listed.row_data(i)).find(|r| r.name == "Orders cache").expect("the list shows it");
     assert_eq!(row.connection_url, "redis://orders.example:6380/2");
-    let saved = app.state.connections.lock().list_state().connections.into_iter().find(|c| c.name == "Orders cache").unwrap();
+    let saved = app.state.connections.lock().list().into_iter().find(|c| c.name == "Orders cache").unwrap();
     assert_eq!(saved.password.expose(), "s3cret");
 }
 

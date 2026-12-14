@@ -312,9 +312,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// A session on `connection_id`, or on the active connection when `None`;
-    /// the connection's pool is opened on first use.
-    pub async fn open(state: &AppState, connection_id: Option<&str>) -> Result<Self, Error> {
+    /// A session on `connection_id`; the connection's pool is opened on first use.
+    pub async fn open(state: &AppState, connection_id: &str) -> Result<Self, Error> {
         let connection = resolve_connection(state, connection_id)?;
         let pool = state.redis_connections.pool(&connection).await?;
         Ok(Self::on(pool))
@@ -322,7 +321,7 @@ impl Session {
 
     /// `open`, on the connection kept for long reads, so they don't hold up the
     /// short ones a click makes; its siblings stay on it.
-    pub async fn open_background(state: &AppState, connection_id: Option<&str>) -> Result<Self, Error> {
+    pub async fn open_background(state: &AppState, connection_id: &str) -> Result<Self, Error> {
         let connection = resolve_connection(state, connection_id)?;
         let pool = state.redis_connections.pool(&connection).await?;
         Ok(Self { con: pool.background(), pool, background: true })

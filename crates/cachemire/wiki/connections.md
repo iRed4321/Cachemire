@@ -69,7 +69,7 @@ sequenceDiagram
     else unknown SSH host key
         Note over U: host_key_dialog::ask(.., retry), return
     else ok
-        Note over U: remember_server(id, kind) (asked in the task: server_info::server_kind)<br/>connections.set_active(id) (saves last_connected_at)
+        Note over U: remember_server(id, kind) (asked in the task: server_info::server_kind)<br/>connections.mark_used(id) (saves last_connected_at)
     end
     Note over U: build ConnectionView (connected / failed_view), show(): set view, apply_tint<br/>announce? ConnectionState.established() -> refresh list + keyspace::reload<br/>then() (the continuation, if any), tabs::follow_connection
 ```
@@ -80,9 +80,9 @@ Points worth knowing:
   every attempt and checked again on the UI thread when the result lands. A superseded outcome is
   dropped; since the check and the switch to the new active connection both happen on the UI
   thread, nothing can start between them. The cloud "resume" logic compares this counter too.
-- **The store's active connection changes only here**, after success (`set_active`). On failure
-  `show` with an empty id also clears the active one
-  (`clear_active`), so code falling back to "the active connection" finds none.
+- **The connection in use changes only here**, in `show`: the view's `connection_id` is the one
+  record of it (nothing is saved). On success `mark_used` notes the time for the picker; a failed
+  save is only logged, never a failed connect.
 - **`announce`** raises `established`, which refreshes the list and reloads the keyspace tree.
   [`connect_active`](crate::connections::connect_active) and
   [`connect_active_then`](crate::connections::connect_active_then) pass `false`: they re-verify the
@@ -100,8 +100,8 @@ Points worth knowing:
   connected to, in use, or that failed (`with_shown`). While connecting, the connection in use keeps
   its `connection_id`.
 - [`disconnect`](crate::connections::disconnect) (the title bar menu's "Disconnect") clears
-  `picked`, discards the tabs and the remembered last session, clears the active connection,
-  invalidates the pool (closing its tunnel), and refreshes.
+  `picked`, discards the tabs and the remembered last session, invalidates the pool (closing its
+  tunnel), and refreshes.
 - **Reconnect** (in the pill when the connection is lost, and in the menu) is `connect_to` on
   `app.picked`, announcing: the keyspace reloads once it is back.
 
@@ -215,7 +215,7 @@ sequenceDiagram
     Note over T: [rediss] TLS handshake over channel, name check<br/>bind 127.0.0.1:P, spawn forward_loop
     Note over T: create_connection(via P): plain TCP 127.0.0.1:P, first conn,<br/>AUTH/SELECT, cluster check, 2 more conns in parallel<br/>(a cluster: 3 cluster conns, each node through the tunnel)
     T-->>U: Result<ConnectionItem, Error>
-    Note over U: later(): unknown key? dialog -> trust -> connect_then again<br/>else set_active, view = Connected, established, follow_connection
+    Note over U: later(): unknown key? dialog -> trust -> connect_then again<br/>else mark_used, view = Connected, established, follow_connection
 ```
 
 When TLS is on, each forwarded client connection gets its own TLS handshake against the real host
@@ -273,9 +273,7 @@ with no selector (unless a relay pod is named), the password's Secret, and the n
   `save_payload`): runs `create_with_id` or `update` inside
   `staged`, on a blocking thread, since the keyring may prompt. The new id is generated outside
   the closure (the rehearsal and the real run must agree). After an update the pool is
-  invalidated so it does not keep reaching the server as before the edit. On success
-  [`keep_active_in_step`](crate::connections::keep_active_in_step) re-asserts the connection in use
-  (the store makes a *created* connection active, which the title bar did not choose), the form closes,
+  invalidated so it does not keep reaching the server as before the edit. On success the form closes,
   the list refreshes, the tint is applied and [`links::retry_pending`](crate::links::retry_pending) runs
   (a link may have been waiting for a connection to its server). `CantStore` opens the keyring dialog; anything
   else is shown in `ConnectionEditor.error`.
@@ -292,7 +290,7 @@ with no selector (unless a relay pod is named), the password's Secret, and the n
   ([`browse_ssh_key`](crate::connections::browse_ssh_key)), shared with the cloud form.
 
 [`refresh`](crate::connections::refresh) rebuilds the `ConnectionRowData` models (saved and cloud
-rows) from the stores, marking the active one, the ones parked in background tabs, and each row's
+rows) from the stores, marking the one the window shows, the ones parked in background tabs, and each row's
 profile badge. A profile id that no longer exists counts as none.
 
 ## Connection profiles
@@ -375,7 +373,7 @@ the place it appears. The core variants and their translation are covered in [er
 | profile edit | `Preferences.error` |
 | cloud sign-in / listing | `AwsAccount.error` |
 | cloud settings | `CloudSettings.error` |
-| write failure of the active id | a notification (`Saving failed`) |
+| write failure of the last-used time | the log only |
 
 ## Things noticed
 

@@ -225,7 +225,7 @@ pub async fn run(
     mut progress: impl FnMut(usize, usize),
 ) -> Result<Outcome, Error> {
     let total = plan.total();
-    let mut session = Session::open_background(state, Some(connection_id)).await?;
+    let mut session = Session::open_background(state, connection_id).await?;
     tokio::fs::create_dir_all(dir).await.map_err(io_error)?;
     let (mut done, mut skipped) = (0, 0);
     let sole = plan.sole_file().and(file_name);

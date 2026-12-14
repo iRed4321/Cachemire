@@ -152,7 +152,7 @@ fn parse_query(text: &str) -> Result<ast::Query, Located> {
 
 async fn run_statement(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     text: &str,
     vars: &FxHashMap<String, String>,
 ) -> Result<QueryOutput, Located> {
@@ -163,10 +163,10 @@ async fn run_statement(
     exec::execute(&mut session, &query).await
 }
 
-/// Runs the statements of `script` in order against the active (or `connection_id`) connection:
+/// Runs the statements of `script` in order against connection `connection_id`:
 /// a `var` declaration sets a variable for those after it, a query gives a result. It stops at
 /// the first error, which is the last result.
-pub async fn run_script(state: &AppState, connection_id: Option<&str>, script: &str) -> Vec<StatementResult> {
+pub async fn run_script(state: &AppState, connection_id: &str, script: &str) -> Vec<StatementResult> {
     let mut results = Vec::new();
     let mut vars = FxHashMap::default();
     for statement in split_statements(script) {

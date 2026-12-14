@@ -119,8 +119,7 @@ fn updating_keeps_what_the_form_leaves_out_and_reads_the_new_url() {
     p.ssh_host = Some("bastion".into());
     p.ssh_username = Some("u".into());
     p.ssh_password = Some("ssh-secret".into());
-    store.create(p).unwrap();
-    let id = store.active_connection_id().to_string();
+    let id = store.create(p).unwrap();
 
     // a blank password box arrives as None: both stored secrets stay
     let mut edit = payload("t2", "redis://new.host:6400/2");
@@ -140,6 +139,7 @@ fn updating_keeps_what_the_form_leaves_out_and_reads_the_new_url() {
 
     // a file from before SSH tunnels existed still loads
     let old = r#"{"activeConnectionId":"a","connections":[{"id":"a","name":"Old","connectionUrl":"","host":"h","port":6379,"db":0,"username":"","password":"","lastConnectedAt":null}]}"#;
+    std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("old.json"), old).unwrap();
     let store = ConnectionStore::with_vault(dir.join("old.json"), Arc::new(MemoryVault::default()));
     assert!(store.get("a").unwrap().ssh.is_none());
@@ -171,8 +171,7 @@ fn secrets_go_to_the_vault_and_stay_out_of_the_file() {
     let file = temp_file("out");
     let vault = MemoryVault::default();
     let mut store = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
-    store.create(with_secrets()).unwrap();
-    let id = store.active_connection_id().to_string();
+    let id = store.create(with_secrets()).unwrap();
 
     let saved = crate::persist::read_saved(&file).unwrap();
     for secret in ["redis-secret", "ssh-secret", "phrase-secret"] {
@@ -182,7 +181,7 @@ fn secrets_go_to_the_vault_and_stay_out_of_the_file() {
     assert_eq!(store.get(&id).unwrap().password.expose(), "redis-secret");
 
     // unrelated changes keep the file clean
-    store.set_active(&id).unwrap();
+    store.mark_used(&id).unwrap();
     assert!(!crate::persist::read_saved(&file).unwrap().contains("redis-secret"));
 
     // a new run doesn't ask the vault for anything until the connection is used
@@ -202,13 +201,12 @@ fn a_connection_without_secrets_never_touches_the_vault() {
     let file = temp_file("plain");
     let vault = MemoryVault::default();
     let mut store = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
-    store.create(payload("plain", "redis://cache:6379")).unwrap();
-    let id = store.active_connection_id().to_string();
+    let id = store.create(payload("plain", "redis://cache:6379")).unwrap();
     vault.broken.store(true, Ordering::SeqCst);
 
     let mut reopened = ConnectionStore::with_vault(file, Arc::new(vault.clone()));
     reopened.unlock_secrets(&id).unwrap();
-    reopened.set_active(&id).unwrap();
+    reopened.mark_used(&id).unwrap();
     reopened.update(&id, payload("renamed", "redis://cache:6379"), SecretsPolicy::PlainText).unwrap();
     assert_eq!(reads(&vault), 0);
 }
@@ -219,8 +217,7 @@ fn without_a_credential_store_the_secrets_stay_in_the_file_until_a_store_appears
     let vault = MemoryVault::default();
     vault.broken.store(true, Ordering::SeqCst);
     let mut store = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
-    store.create(with_secrets()).unwrap();
-    let id = store.active_connection_id().to_string();
+    let id = store.create(with_secrets()).unwrap();
     assert!(crate::persist::read_saved(&file).unwrap().contains("redis-secret"));
 
     let mut again = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
@@ -242,14 +239,13 @@ fn a_vault_that_cannot_be_read_never_costs_the_stored_secrets() {
     let file = temp_file("locked");
     let vault = MemoryVault::default();
     let mut store = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
-    store.create(with_secrets()).unwrap();
-    let id = store.active_connection_id().to_string();
+    let id = store.create(with_secrets()).unwrap();
 
     vault.broken.store(true, Ordering::SeqCst);
     let mut locked = ConnectionStore::with_vault(file, Arc::new(vault.clone()));
     assert!(locked.unlock_secrets(&id).unwrap_err().to_string().contains("system keyring"));
     // everything that doesn't need the secrets still works, and they stay put
-    locked.set_active(&id).unwrap();
+    locked.mark_used(&id).unwrap();
     locked.update(&id, payload("renamed", "redis://cache:6379"), SecretsPolicy::PlainText).unwrap();
     assert!(
         locked
@@ -274,8 +270,7 @@ fn changing_one_secret_keeps_the_others() {
     let file = temp_file("one");
     let vault = MemoryVault::default();
     let mut store = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
-    store.create(with_secrets()).unwrap();
-    let id = store.active_connection_id().to_string();
+    let id = store.create(with_secrets()).unwrap();
 
     let mut reopened = ConnectionStore::with_vault(file, Arc::new(vault.clone()));
     let edit = ConnectionPayloadInput { password: Some("new".into()), ..payload("t", "redis://cache:6379") };
@@ -292,8 +287,7 @@ fn a_password_typed_into_the_url_is_moved_out_of_it() {
     let file = temp_file("url");
     let vault = MemoryVault::default();
     let mut store = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
-    store.create(payload("t", "redis://app:s3cr%40t@cache:6380/2")).unwrap();
-    let id = store.active_connection_id().to_string();
+    let id = store.create(payload("t", "redis://app:s3cr%40t@cache:6380/2")).unwrap();
 
     let item = store.get(&id).unwrap();
     assert_eq!((item.connection_url.as_str(), item.username.as_str(), item.password.expose()), ("redis://app@cache:6380/2", "", "s3cr@t"));
@@ -312,16 +306,13 @@ fn removing_a_connection_forgets_it_and_its_secrets() {
     let file = temp_file("remove");
     let vault = MemoryVault::default();
     let mut store = ConnectionStore::with_vault(file.clone(), Arc::new(vault.clone()));
-    store.create(payload("keep", "redis://a:6379")).unwrap();
-    let keep = store.active_connection_id().to_string();
-    store.create(with_secrets()).unwrap();
-    let gone = store.active_connection_id().to_string();
+    let keep = store.create(payload("keep", "redis://a:6379")).unwrap();
+    let gone = store.create(with_secrets()).unwrap();
     assert!(vault.entries.lock().contains_key(&gone));
 
     // even with the vault unreachable the connection goes; clearing its entry comes after
     let cleanup = store.remove(&gone).unwrap().expect("it had secrets in the vault");
     assert!(store.get(&gone).is_none());
-    assert_eq!(store.active_connection_id(), "", "the active connection was removed");
     assert!(store.get(&keep).is_some());
     assert!(vault.entries.lock().contains_key(&gone));
     cleanup.run();

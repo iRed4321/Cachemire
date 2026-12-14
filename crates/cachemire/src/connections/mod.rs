@@ -26,15 +26,15 @@ pub(crate) mod picker;
 pub mod profiles;
 pub mod transfer;
 
-pub(crate) use connect::{connect_active, connect_active_then, connect_to, keep_active_in_step};
+pub(crate) use connect::{connect_active, connect_active_then, connect_to};
 
 pub(crate) fn refresh(app: &App, window: &MainWindow) {
     let state = &app.state;
     let (list, cloud) = {
         let store = state.connections.lock();
-        (store.list_state(), store.cloud_connections().to_vec())
+        (store.list(), store.cloud_connections().to_vec())
     };
-    let active_id = list.active_connection_id;
+    let active_id = window.connection_id();
     let background = app.tabs.borrow().parked_connections();
     // a profile that no longer exists counts as none
     let profiles: FxHashMap<String, ConnectionProfile> =
@@ -44,14 +44,13 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
         (profile.map_or_else(String::new, |p| p.name.clone()), profile.map_or(ProfileTint::Red, |p| to_tint(p.color)))
     };
     let rows: Vec<ConnectionRowData> = list
-        .connections
         .into_iter()
         .map(|c| {
             let ssh = c.ssh.as_ref();
             let (profile_name, profile_tint) = badge(&c.profile_id);
             ConnectionRowData {
                 address: c.connection_url.as_str().into(),
-                active: c.id == active_id,
+                active: active_id == c.id.as_str(),
                 in_background: background.contains(&c.id),
                 id: c.id.into(),
                 name: c.name.into(),
@@ -77,7 +76,7 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
             let (profile_name, profile_tint) = badge(&c.profile_id);
             ConnectionRowData {
                 address: c.address().into(),
-                active: c.id == active_id,
+                active: active_id == c.id.as_str(),
                 in_background: background.contains(&c.id),
                 id: c.id.into(),
                 name: c.name.into(),
@@ -131,8 +130,8 @@ pub(crate) fn delete_temporary_relays(app: &App) {
     }
 }
 
-/// Drops the connection in use and returns to "No connection": it stops being
-/// the active one, its pool closes and its tabs are dropped, with the last session.
+/// Drops the connection in use and returns to "No connection": its pool closes and
+/// its tabs are dropped, with the last session.
 pub(crate) fn disconnect(app: &App, window: &MainWindow) {
     let (state, rt) = (&app.state, &app.rt);
     let id = window.connection_id().to_string();
@@ -140,10 +139,6 @@ pub(crate) fn disconnect(app: &App, window: &MainWindow) {
     if !id.is_empty() {
         app.tabs.borrow_mut().discard_on_leave();
         crate::last_session::forget(&app.state);
-    }
-    if let Err(e) = state.connections.lock().clear_active() {
-        crate::notifications::failed(t!("Saving failed"), e.localized());
-        return;
     }
     if !id.is_empty() {
         state.redis_connections.invalidate(&id);
@@ -372,8 +367,6 @@ fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, poli
         let result = saved.inspect_err(|e| tracing::error!("saving the connection failed: {e}")).flatten();
         match result {
             Ok(_) => {
-                // a connection created is made the active one in the store: the one in use stays
-                keep_active_in_step(app, window);
                 window.global::<ConnectionEditor>().set_error("".into());
                 window.global::<ConnectionEditor>().set_open(false);
                 refresh(app, window);

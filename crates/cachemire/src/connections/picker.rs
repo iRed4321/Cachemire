@@ -140,7 +140,7 @@ fn row_of(app: &App, window: &MainWindow, item: &ConnectionItem, cloud: bool, no
     } else {
         used.map(|used| crate::redisql::ago(now, used)).unwrap_or_default()
     };
-    let read_only = cachemire_core::state::is_read_only(state, Some(&item.id)).unwrap_or(false);
+    let read_only = cachemire_core::state::is_read_only(state, &item.id).unwrap_or(false);
     let (tunnel, place) = tunnel_label(item);
     let mut row = PickerRow {
         id: item.id.as_str().into(),
@@ -260,7 +260,7 @@ pub(crate) fn list(app: &App, window: &MainWindow, filter: &str) {
     let now = cachemire_core::now_ms();
     let (saved, cloud, region) = {
         let store = app.state.connections.lock();
-        (store.list_state().connections, store.cloud_connections().to_vec(), store.cloud_account().1.to_string())
+        (store.list(), store.cloud_connections().to_vec(), store.cloud_account().1.to_string())
     };
     let clusters = app.cloud.borrow().eks_clusters().to_vec();
     let mut all: Vec<Entry> = Vec::new();

@@ -31,6 +31,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Connection**: the first click after the server closed an idle connection, or after a sleep, no longer fails
 - **Connection**: switching to another connection stops the key listing still running for the one left
 - **Connection**: switching connection closes the one left, its SSH tunnel or relay pod included, once its work ends
+- **Connection**: connecting or disconnecting no longer fails when the connections file can't be written
 - **Connection form**: the buttons no longer run out of the window when confirming a deletion
 - **Connection import**: connections keep their profile (read-only, tint) and Kubernetes settings through an export and import
 - **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star

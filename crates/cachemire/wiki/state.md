@@ -45,7 +45,7 @@ digraph {
 
 | Field | Type | Persisted in | Notes |
 |---|---|---|---|
-| `connections` | [`ConnectionStore`](cachemire_core::connection::store::ConnectionStore) | `databases.json` | saved connections, the active connection id, cloud connections |
+| `connections` | [`ConnectionStore`](cachemire_core::connection::store::ConnectionStore) | `databases.json` | saved connections (cloud ones for the run only) |
 | `settings` | [`SettingsStore`](cachemire_core::settings::SettingsStore) | `settings.json` | preferences, SSH and connection profiles, saved queries, cloud settings |
 | `history` | [`HistoryStore`](cachemire_core::redisql::history::HistoryStore) | `query_history.json` | queries run from query tabs |
 | `redis_connections` | [`ConnectionCache`](cachemire_core::connection::pool::ConnectionCache) | memory | one lazily opened pool per connection id; owns the SSH host keys |
@@ -195,7 +195,7 @@ flowchart LR
   E -->|"Ok(connection)"| OK["Connected"]
   E -->|"Err(e)"| D["Disconnected<br/>status_detail = e.localized()<br/>ssh_failed = (kind == Tunnel)"]
   OK -->|"Disconnect in the<br/>pill's more menu"| N["none"]
-  N -.- NN["clears the active<br/>connection, drops<br/>its tabs and pool"]
+  N -.- NN["drops its<br/>tabs and pool"]
 ```
 
 Transitions, from `connect.rs`:
@@ -205,19 +205,18 @@ Transitions, from `connect.rs`:
 - **Connecting** sets the flag and shows the connection being connected to; the one in use keeps
   its id until the switch. The attempt gets a number from
   [`connect_attempt`](cachemire_core::state::AppState::connect_attempt).
-- **Success** sets the store's active connection, remembers what its server is, and shows
+- **Success** notes when the connection was used (`mark_used`; a failed save is only logged),
+  remembers what its server is, and shows
   `Connected` with name, address, SSH server, profile and server; the `established` callback then refreshes the list and reloads the keyspace.
 - **Failure** shows `Disconnected`, with the connection's name and the reason. The failure is logged
   with its [`ErrorKind`](cachemire_core::error::ErrorKind).
 - **Host key unknown**: the failed outcome carries the server; the user decides in a dialog. Trusting
   records the key and retries the same attempt.
 - **Disconnect** (the cross in the pill): clears `picked`, discards the connection's tabs and the saved
-  last session, clears the store's active connection, invalidates the pool, resets the view.
-- A view with an empty connection id also clears the active connection in the store (`show`), so
-  whatever falls back to "the active connection" finds none.
+  last session, invalidates the pool, resets the view.
 
-The order on success is fixed in the module's comment: the title bar's view is set, the store's
-active connection follows, then the tabs.
+The view is the one record of the connection in use: nothing else stores it, and core calls are
+given its id. On success the view is set first, then the tabs follow.
 
 ### Connection pool (core side)
 
@@ -249,8 +248,8 @@ stateDiagram-v2
   connection of an already open pool (3 seconds); if one does not answer, the pool is invalidated and
   reopened. A pool whose SSH tunnel died is replaced at the next `pool()` call.
 - [`is_connected`](cachemire_core::connection::pool::ConnectionCache::is_connected) says whether a pool is
-  open *this run*: the store's "active" connection may come from a previous run, and polling it
-  would connect silently at startup (see `server_stats.rs`).
+  open *this run*: the memory figure is only read for a connection with an open pool, so polling
+  never connects by itself (see `server_stats.rs`).
 
 ### Tickets: dropping stale answers
 
@@ -319,7 +318,7 @@ flowchart LR
 
 | When | State change |
 |---|---|
-| start | `AppState::load` reads the three files; the tree and tabs are empty; no pool exists; no connection is "in use" (`keep_active_in_step` clears a stale active id) |
+| start | `AppState::load` reads the three files; the tree and tabs are empty; no pool exists; no connection is "in use" (no connection id is saved between runs) |
 | first connect | pool opens; view becomes `Connected`; tree reload fills the index |
 | every 30 s, and at exit | [`last_session::save`](crate::last_session::save) writes the session if it changed (only with the setting on; with none connected, what was kept stays) |
 | exit | window state saved; the lock is released by the OS |

@@ -102,7 +102,7 @@ impl Ctx {
         let connection = window.connection_id().to_string();
         let (state, asked, name, field) = (self.state.clone(), connection.clone(), KeyName::from_id(&key), old.name.clone());
         let read = async move {
-            let read = explorer::hash_full_values(&state, Some(&asked), &name, std::slice::from_ref(&field)).await;
+            let read = explorer::hash_full_values(&state, &asked, &name, std::slice::from_ref(&field)).await;
             // parsing a big value would hold up the runtime's thread
             tokio::task::spawn_blocking(move || -> Result<Option<Arc<Field>>, Error> {
                 Ok(read?.into_iter().next().flatten().map(|(raw, binary)| Arc::new(Field::hash_value(field, raw, binary))))

@@ -142,7 +142,7 @@ enum Source {
 /// `key` read whole from `connection` as the panel's fields, narrowed by `path`; `None` if it
 /// couldn't be read, which is notified, as is a key cut at the entries an export reads.
 async fn whole_key(state: &AppState, connection: &str, key: &str, path: Option<JsonPath>) -> Option<Fields> {
-    let exported = match explorer::read_key_for_export(state, Some(connection), &KeyName::from_id(key)).await {
+    let exported = match explorer::read_key_for_export(state, connection, &KeyName::from_id(key)).await {
         Ok(Some(exported)) => exported,
         Ok(None) => {
             show_failure(t!("Loading failed"), Error::from(NotFound::Key).localized());
@@ -238,7 +238,7 @@ async fn read_in_full(state: &AppState, connection: &str, key: &str, unread: Vec
     if unread.is_empty() {
         return Some(Vec::new());
     }
-    match explorer::hash_full_values(state, Some(connection), &KeyName::from_id(key), &unread).await {
+    match explorer::hash_full_values(state, connection, &KeyName::from_id(key), &unread).await {
         Ok(values) => Some(unread.into_iter().zip(values.into_iter().map(|value| value.map(|(text, _)| text))).collect()),
         Err(e) => {
             show_failure(t!("Loading failed"), e.localized());

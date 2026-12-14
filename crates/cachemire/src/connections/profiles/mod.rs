@@ -68,7 +68,7 @@ pub(crate) fn apply_tint(window: &MainWindow, state: &AppState) {
     let connection_id = window.connection_id();
     let profile_id = (!connection_id.is_empty()).then(|| state.connections.lock().get(&connection_id).map(|c| c.profile_id)).flatten();
     let profile = profile_id.filter(|id| !id.is_empty()).and_then(|id| state.settings.lock().connection_profile(&id));
-    let read_only = !connection_id.is_empty() && cachemire_core::state::is_read_only(state, Some(&connection_id)).unwrap_or(false);
+    let read_only = !connection_id.is_empty() && cachemire_core::state::is_read_only(state, &connection_id).unwrap_or(false);
     window.global::<ConnectionState>().set_read_only(read_only);
     if read_only {
         window.global::<KeyPanel>().set_editable(false);
@@ -142,7 +142,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
         let app = app.clone();
         move |id| {
             let Some(window) = app.window.upgrade() else { return };
-            let mut names = names_using(&state.connections.lock().list_state().connections, &id);
+            let mut names = names_using(&state.connections.lock().list(), &id);
             names.extend(state.settings.lock().cloud_entries_using(&id));
             if !names.is_empty() {
                 window.global::<Preferences>().set_error(in_use_message(&names).into());

@@ -141,7 +141,7 @@ fn a_link_to_a_server_not_saved_offers_it_and_follows_once_it_is_saved() {
     editor.invoke_saved(editor.invoke_form());
     assert!(wait_for(&mut h, |h| !h.window.global::<ConnectionEditor>().get_open()), "the form closes once saved");
 
-    let id = state.connections.lock().list_state().connections.into_iter().find(|c| c.name == "new.test").unwrap().id;
+    let id = state.connections.lock().list().into_iter().find(|c| c.name == "new.test").unwrap().id;
     assert_eq!(picked(&app), id, "the link goes on to it");
     assert!(app.tabs.borrow().parked_connections().contains(&id));
 }

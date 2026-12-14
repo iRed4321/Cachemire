@@ -89,7 +89,7 @@ code:
 | A notification | `notifications::failed(t!("Saving failed"), e.localized())` | saving, copying, deleting, exporting, loading a key (`key_detail/load.rs`) |
 | A toast at the pointer | `toast::show(window, &t!("This field no longer exists"))` | what a click can't do, confirmations |
 | A dialog that asks | a dialog is opened *instead of* a message | unknown SSH host key, keyring unavailable |
-| The log only | `tracing::warn!` | failures nobody can act on (saving the "active" id) |
+| The log only | `tracing::warn!` | failures nobody can act on (saving when a connection was last used) |
 
 A notification ([`notifications::failed`](crate::notifications::failed), titled with what failed, the reason
 below) stays at the window's bottom right until dismissed, or 5 s without the pointer on it, so a failure is read

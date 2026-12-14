@@ -386,7 +386,7 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
         let mut last_report = Instant::now();
         let scan = explorer::scan_entries(
             &state,
-            Some(&connection),
+            &connection,
             depth,
             server_search.then_some(needle.as_str()),
             || run.is_latest() && !enough.load(Ordering::Relaxed),

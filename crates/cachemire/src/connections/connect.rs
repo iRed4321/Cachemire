@@ -1,5 +1,5 @@
 //! Connecting: the one place the connection the app is on changes. The title bar's view
-//! is set, the store's active connection follows it, then the tabs, in that order.
+//! (`ConnectionState.view`, read by `MainWindow::connection_id`) is set, then the tabs follow.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -58,7 +58,7 @@ fn connect_then(
         let outcome = cachemire_core::connection::connect_connection(&task_state, &id).await;
         // what the server is, for the title bar and the list (not worth failing over)
         let kind = match &outcome {
-            Ok(_) => tokio::time::timeout(SERVER_KIND_TIMEOUT, cachemire_core::server_info::server_kind(&task_state, Some(&id)))
+            Ok(_) => tokio::time::timeout(SERVER_KIND_TIMEOUT, cachemire_core::server_info::server_kind(&task_state, &id))
                 .await
                 .ok()
                 .and_then(Result::ok),
@@ -107,10 +107,11 @@ fn connect_then(
             crate::host_key_dialog::ask(app, window, server, answer);
             return;
         }
-        let outcome = outcome.and_then(|c| {
-            state.connections.lock().set_active(&connection_id)?;
-            Ok(c)
-        });
+        if outcome.is_ok()
+            && let Err(e) = state.connections.lock().mark_used(&connection_id)
+        {
+            tracing::warn!("can't save when the connection was last used: {e}");
+        }
         // ssh_failed marks the SSH tunnel itself as the failure (not the Redis endpoint
         // past it): the SSH badge colors red for that, not the dot
         let view = match outcome {
@@ -184,27 +185,8 @@ fn show(app: &Rc<App>, window: &MainWindow, view: ConnectionView) {
             app.state.redis_connections.invalidate(&left);
         }
     }
-    if view.connection_id.is_empty()
-        && let Err(e) = app.state.connections.lock().clear_active()
-    {
-        tracing::warn!("can't save that no connection is active: {e}");
-    }
     window.global::<ConnectionState>().set_view(view);
     crate::connections::profiles::apply_tint(window, &app.state);
-}
-
-/// Makes the store's active connection the one in use again, after something else
-/// (a connection created from the form) made another one active.
-pub(crate) fn keep_active_in_step(app: &App, window: &MainWindow) {
-    let id = window.connection_id();
-    let mut store = app.state.connections.lock();
-    if store.active_connection_id() == id.as_str() {
-        return;
-    }
-    let synced = if id.is_empty() { store.clear_active() } else { store.set_active(&id) };
-    if let Err(e) = synced {
-        tracing::warn!("can't save which connection is active: {e}");
-    }
 }
 
 /// `user@host` (with `:port` when it isn't 22) of an SSH tunnel's server.

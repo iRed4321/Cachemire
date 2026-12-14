@@ -409,7 +409,7 @@ fn importing_saves_the_ticked_connections_under_free_names_and_says_so() {
     let transfer = h.window.global::<ConnectionTransfer>();
     assert!(transfer.get_message().contains('2'), "{}", transfer.get_message());
     assert_eq!(transfer.get_import_rows().row_count(), 0, "the list is cleared once imported");
-    let names: Vec<String> = app.state.connections.lock().list_state().connections.into_iter().map(|c| c.name).collect();
+    let names: Vec<String> = app.state.connections.lock().list().into_iter().map(|c| c.name).collect();
     assert!(names.contains(&"Prod (2)".to_string()) && names.contains(&"Cache".to_string()), "{names:?}");
     assert!(!names.contains(&"Skipped".to_string()), "an unticked row isn't imported");
     let listed = h.window.global::<crate::ConnectionState>().get_connections().row_count();

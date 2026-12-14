@@ -1,11 +1,14 @@
 use super::*;
 use crate::test_support::{block_on, temp_dir};
 
-/// A state with an active connection, and caches already holding `levels` (by prefix)
+/// The connection the caches are filled for (never asked: the caches answer).
+const CONNECTION: &str = "env-default";
+
+/// A state with a connection, [`CONNECTION`], and caches already holding `levels` (by prefix)
 /// and `fields` (by key), so nothing is asked of a server.
 fn setup(levels: &[(&str, &[&str])], fields: &[(&str, &[&str])]) -> (Arc<AppState>, Caches) {
     let state = Arc::new(AppState::for_tests(&temp_dir("complete")));
-    let connection = state.connections.lock().active_connection_id().to_string();
+    let connection = CONNECTION.to_string();
     let caches = Caches::default();
     let fill = |map: &Listed, entries: &[(&str, &[&str])]| {
         for (at, names) in entries {
@@ -18,7 +21,7 @@ fn setup(levels: &[(&str, &[&str])], fields: &[(&str, &[&str])]) -> (Arc<AppStat
 }
 
 fn offered(state: &Arc<AppState>, caches: &Caches, text: &str, force: bool) -> Option<Completion> {
-    block_on(complete(state, caches, text, text.len(), force))
+    block_on(complete(state, caches, CONNECTION, text, text.len(), force))
 }
 
 fn shown(completion: &Option<Completion>) -> Vec<&str> {
@@ -61,7 +64,7 @@ fn a_key_already_closed_by_its_quote_is_not_closed_twice() {
     let (state, caches) = setup(&[("a:", &["a:bc"])], &[]);
     let text = "FROM KEY 'a:b' AS x";
     let caret = text.find("b'").unwrap() + 1;
-    let completion = block_on(complete(&state, &caches, text, caret, false)).unwrap();
+    let completion = block_on(complete(&state, &caches, CONNECTION, text, caret, false)).unwrap();
     assert_eq!(completion.accept(text, 0).unwrap().0, "FROM KEY 'a:bc' AS x");
 }
 
@@ -96,6 +99,6 @@ fn aliases_are_read_whatever_the_text_around_them() {
 #[test]
 fn a_caret_inside_a_character_offers_nothing() {
     let (state, caches) = setup(&[], &[]);
-    assert!(block_on(complete(&state, &caches, "é", 1, true)).is_none());
-    assert!(block_on(complete(&state, &caches, "ab", 3, true)).is_none());
+    assert!(block_on(complete(&state, &caches, CONNECTION, "é", 1, true)).is_none());
+    assert!(block_on(complete(&state, &caches, CONNECTION, "ab", 3, true)).is_none());
 }

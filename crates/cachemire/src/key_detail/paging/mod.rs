@@ -400,7 +400,7 @@ impl Ctx {
         let (state, asked, name) = (self.state.clone(), connection.clone(), KeyName::from_id(&key));
         let page_names = names.clone();
         let page = async move {
-            let HashValues { values, oversized, binary } = explorer::hash_field_page(&state, Some(&asked), &name, &names).await?;
+            let HashValues { values, oversized, binary } = explorer::hash_field_page(&state, &asked, &name, &names).await?;
             Ok(tokio::task::spawn_blocking(move || build_fields(Value::Object(values), oversized, &binary, &names)).await?)
         };
         let ctx = self.clone();
@@ -419,7 +419,7 @@ impl Ctx {
         }
         let descending = self.weak.upgrade().is_some_and(|w| w.global::<KeyPanel>().get_sort_descending());
         let (state, asked, name) = (self.state.clone(), connection.clone(), KeyName::from_id(&key));
-        let more = async move { explorer::hash_more_names(&state, Some(&asked), &name, cursor, descending).await };
+        let more = async move { explorer::hash_more_names(&state, &asked, &name, cursor, descending).await };
         let ctx = self.clone();
         crate::app::spawn(&self.rt, more, move |_, window, result| {
             let shared = &ctx.shared;

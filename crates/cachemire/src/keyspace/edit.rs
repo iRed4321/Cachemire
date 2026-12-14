@@ -196,7 +196,7 @@ fn submit_add(app: &App, on: On, asked: Ticket, id: String) {
         return finish(&window, &asked, Some(t!("A key with this name already exists").into_owned()));
     }
     let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&id));
-    let exists = async move { explorer::key_exists(&state, Some(&connection), &name).await };
+    let exists = async move { explorer::key_exists(&state, &connection, &name).await };
     crate::app::spawn(&app.rt, exists, move |app, window, exists| match exists.flatten() {
         Ok(true) => finish(window, &asked, Some(t!("A key with this name already exists").into_owned())),
         Ok(false) => {
@@ -224,7 +224,7 @@ fn submit_rename_key(app: &App, on: On, asked: Ticket, from: String, to: String)
         return rename_new_key(app, &window, on, asked, from, to);
     }
     let (state, connection, old, new) = (app.state.clone(), on.id.clone(), KeyName::from_id(&from), KeyName::from_id(&to));
-    let renamed = async move { explorer::rename_key(&state, Some(&connection), &old, &new).await };
+    let renamed = async move { explorer::rename_key(&state, &connection, &old, &new).await };
     crate::app::spawn(&app.rt, renamed, move |app, window, renamed| match renamed.flatten() {
         Ok(true) => {
             finish(window, &asked, None);
@@ -245,7 +245,7 @@ fn rename_new_key(app: &App, window: &MainWindow, on: On, asked: Ticket, from: S
         return finish(window, &asked, Some(t!("A key with this name already exists").into_owned()));
     }
     let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&to));
-    let exists = async move { explorer::key_exists(&state, Some(&connection), &name).await };
+    let exists = async move { explorer::key_exists(&state, &connection, &name).await };
     crate::app::spawn(&app.rt, exists, move |app, window, exists| match exists.flatten() {
         Ok(true) => finish(window, &asked, Some(t!("A key with this name already exists").into_owned())),
         Ok(false) => {
@@ -271,7 +271,7 @@ fn submit_rename_folder(app: &App, on: On, asked: Ticket, from: String, text: &s
         return finish(&window, &asked, None);
     }
     let (state, connection) = (app.state.clone(), on.id.clone());
-    let renamed = async move { explorer::rename_folder(&state, Some(&connection), &KeyName::from_id(&from), &KeyName::from_id(&to)).await };
+    let renamed = async move { explorer::rename_folder(&state, &connection, &KeyName::from_id(&from), &KeyName::from_id(&to)).await };
     crate::app::spawn(&app.rt, renamed, move |app, window, renamed| match renamed.flatten() {
         Ok(FolderMove::Moved { moves, failed }) => {
             match failed {
@@ -300,7 +300,7 @@ fn delete_key(app: &App, window: &MainWindow, row: String) {
         return removed(app, window, &on.id, &row);
     }
     let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&row));
-    let deleted = async move { explorer::delete_key(&state, Some(&connection), &name).await };
+    let deleted = async move { explorer::delete_key(&state, &connection, &name).await };
     crate::app::spawn(&app.rt, deleted, move |app, window, deleted| match deleted.flatten() {
         Ok(()) => {
             crate::toast::show(window, &t!("Deleted"));
@@ -334,7 +334,7 @@ fn ask_delete_folder(app: &App, window: &MainWindow, deletion: &Rc<RefCell<Folde
     let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&row));
     let mut current = deletion.borrow_mut();
     let ticket = current.counting.next_within(&on.shown);
-    let counted = ticket.clone().run(async move { explorer::count_keys_under(&state, Some(&connection), &name).await });
+    let counted = ticket.clone().run(async move { explorer::count_keys_under(&state, &connection, &name).await });
     current.folder = row;
     current.on = Some(on);
     crate::app::spawn(&app.rt, counted, move |_, window, counted| {
@@ -366,7 +366,7 @@ fn delete_folder(app: &App, window: &MainWindow, on: On, row: String) {
     dialog.set_busy(true);
     dialog.set_error("".into());
     let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&row));
-    let deleted = async move { explorer::delete_folder(&state, Some(&connection), &name).await };
+    let deleted = async move { explorer::delete_folder(&state, &connection, &name).await };
     crate::app::spawn(&app.rt, deleted, move |app, window, deleted| {
         let dialog = window.global::<FolderDeleteDialog>();
         dialog.set_busy(false);

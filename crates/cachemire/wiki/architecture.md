@@ -57,17 +57,16 @@ Three rules hold the layers apart:
 | 11 | [`updates::announce_update`](crate::updates::announce_update) | "Cachemire was updated" once after an update |
 | 12 | [`App::new`](crate::app::App::new) (it makes the key panel and the tree), [`app::install`](crate::app::install) | after this, `app::with` works |
 | 13 | [`app::wire`](crate::app::wire): the `init` of every feature module | attach the `on_*` callbacks |
-| 14 | [`connections::keep_active_in_step`](crate::connections::keep_active_in_step) | nothing is connected yet, so no connection stays "active" from the last run |
-| 15 | open the link given, else [`last_session::restore`](crate::last_session::restore) | the only two things that connect at startup |
-| 16 | [`last_session::keep_saved`](crate::last_session::keep_saved), [`links::watch`](crate::links) | timers and the link inbox |
-| 17 | Windows: `shutdown::register_restart`, `shutdown::on_end` (the same saves as step 18, at a Windows shutdown) | a shutdown ends the process without returning from the event loop |
-| 18 | `window.run()` (the Slint event loop), then [`last_session::save`](crate::last_session::save), the window state save, `delete_temporary_relays`, `persist::flush` (up to 5 s for the saves still queued), the instance lock let go, [`updates::restart_if_updated`](crate::updates::restart_if_updated) | exit |
+| 14 | open the link given, else [`last_session::restore`](crate::last_session::restore) | the only two things that connect at startup |
+| 15 | [`last_session::keep_saved`](crate::last_session::keep_saved), [`links::watch`](crate::links) | timers and the link inbox |
+| 16 | Windows: `shutdown::register_restart`, `shutdown::on_end` (the same saves as step 17, at a Windows shutdown) | a shutdown ends the process without returning from the event loop |
+| 17 | `window.run()` (the Slint event loop), then [`last_session::save`](crate::last_session::save), the window state save, `delete_temporary_relays`, `persist::flush` (up to 5 s for the saves still queued), the instance lock let go, [`updates::restart_if_updated`](crate::updates::restart_if_updated) | exit |
 
 [`app::wire`](crate::app::wire) is the one place the handlers are attached, for the app and for the UI
 tests (`ui_tests::install_app`) alike. The `init`s that need the shared [`App`](crate::app::App) take
 `&Rc<App>`: `tabs`, `keyspace`, `search`, `redisql`, `connections`, `cloud`, `connections::profiles`, `links`.
 The others take the window, and some `Arc<AppState>` and the runtime handle: `install`, `updates`,
-`server_stats`, `redisql::saved`, `shortcuts`, `settings`, and the dialogs'.
+`redisql::saved`, `shortcuts`, `settings`, and the dialogs'; `server_stats` takes nothing.
 
 Nothing auto-connects at startup. The user picks a connection, unless the setting "restore the last
 session" is on, in which case [`last_session`](crate::last_session) reconnects. See
@@ -124,7 +123,7 @@ sequenceDiagram
   Note over Tk: core: unlock secrets (blocking pool), resolve,<br/>open pool + SSH tunnel
   Note over Tk: 5. the task ends, and app::spawn<br/>schedules then with app::later
   Tk->>UI: then(app, window, outcome)
-  Note over UI: 6. attempt superseded? drop the outcome<br/>unknown SSH host key? open the host-key dialog,<br/>maybe retry<br/>state.connections.set_active(id)<br/>ConnectionState.view = Connected{..}<br/>or failed_view(error.localized())<br/>tabs::follow_connection, keyspace reload ...
+  Note over UI: 6. attempt superseded? drop the outcome<br/>unknown SSH host key? open the host-key dialog,<br/>maybe retry<br/>state.connections.mark_used(id)<br/>ConnectionState.view = Connected{..}<br/>or failed_view(error.localized())<br/>tabs::follow_connection, keyspace reload ...
   UI->>Sl: 7. bindings re-evaluate: the pill,<br/>the tree, the tabs change on screen
 ```
 

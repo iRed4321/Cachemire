@@ -3,10 +3,9 @@
 The project's terms, in alphabetical order, each with the chapter or item that explains it.
 
 **Active connection**
-: The saved connection the store records as in use ([`ConnectionStore`](cachemire_core::connection::store::ConnectionStore)),
-  persisted. It changes only when a connect succeeds or the user disconnects; at startup it is
-  cleared on purpose ([`keep_active_in_step`](crate::connections::keep_active_in_step)). Core calls with no
-  explicit connection id use it. See [state](crate::wiki::state).
+: The connection the window shows: `ConnectionState.view.connection_id`, read by
+  [`MainWindow::connection_id`](crate::MainWindow::connection_id), never saved. Every core call takes it
+  as a plain `&str` (`""`: none). See [state](crate::wiki::state).
 
 **App**
 : [`App`](crate::app::App): the UI thread's shared state, a `thread_local` `Rc`. Reached with

@@ -36,7 +36,7 @@ fn glob_escape(bytes: &[u8]) -> Vec<u8> {
 /// listing can't be topped up later). `keep_going` stops it quietly if reset.
 pub async fn scan_namespaces(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     prefix: &KeyName,
     delimiter: &str,
     keep_going: impl Fn() -> bool,
@@ -108,7 +108,7 @@ pub struct WalkBatch {
 /// stops it quietly once false (a reload, another connection).
 pub async fn walk_keyspace<F: std::future::Future<Output = ()>>(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     max_keys: usize,
     keep_going: impl Fn() -> bool,
     mut on_batch: impl FnMut(WalkBatch) -> F,
@@ -307,7 +307,7 @@ async fn read_chunk(
 /// (lowercased) has a Redis script drop what can't match; `paused` holds off new reads.
 pub async fn scan_entries(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     depth: usize,
     server_filter: Option<&str>,
     keep_going: impl Fn() -> bool,
@@ -577,8 +577,8 @@ pub async fn read_for_export(session: &mut Session, key: &KeyName) -> Result<Opt
     Ok(Some(ExportedKey { key_type, ttl: ttl.max(-1), value: read.value, truncated: read.truncated }))
 }
 
-/// [`read_for_export`] on a session of `connection_id` (the active one for `None`).
-pub async fn read_key_for_export(state: &AppState, connection_id: Option<&str>, key: &KeyName) -> Result<Option<ExportedKey>, Error> {
+/// [`read_for_export`] on a session of `connection_id`.
+pub async fn read_key_for_export(state: &AppState, connection_id: &str, key: &KeyName) -> Result<Option<ExportedKey>, Error> {
     let mut session = Session::open(state, connection_id).await?;
     read_for_export(&mut session, key).await
 }
@@ -632,7 +632,7 @@ impl KeyDetails {
 /// Type and TTL come in one pipelined round-trip; a missing key is type `none`.
 pub async fn get_key_details(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     key: &KeyName,
     max_items: usize,
     hash_page_size: usize,
@@ -718,7 +718,7 @@ pub async fn get_key_details(
 /// sorted among themselves, and where the scan goes on (`None` at its end).
 pub async fn hash_more_names(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     key: &KeyName,
     cursor: u64,
     descending: bool,
@@ -732,7 +732,7 @@ pub async fn hash_more_names(
 /// The values of exactly `names` (known field names of a hash), those over
 /// [`MAX_FIELD_BYTES`] left out: a page past the first, fetched on scroll, search
 /// or JSON path filter.
-pub async fn hash_field_page(state: &AppState, connection_id: Option<&str>, key: &KeyName, names: &[String]) -> Result<HashValues, Error> {
+pub async fn hash_field_page(state: &AppState, connection_id: &str, key: &KeyName, names: &[String]) -> Result<HashValues, Error> {
     if names.is_empty() {
         return Ok(HashValues { values: Default::default(), oversized: Default::default(), binary: Default::default() });
     }
@@ -744,7 +744,7 @@ pub async fn hash_field_page(state: &AppState, connection_id: Option<&str>, key:
 /// a field that is gone), each with whether it isn't UTF-8 text.
 pub async fn hash_full_values(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     key: &KeyName,
     names: &[String],
 ) -> Result<Vec<Option<(String, bool)>>, Error> {
@@ -758,13 +758,13 @@ fn ensure_text_field(field: Option<&str>) -> Result<(), Error> {
 }
 
 /// A session for a write: refused when the connection is read-only.
-async fn write_session(state: &AppState, connection_id: Option<&str>) -> Result<Session, Error> {
+async fn write_session(state: &AppState, connection_id: &str) -> Result<Session, Error> {
     ensure_writable(state, connection_id)?;
     Session::open(state, connection_id).await
 }
 
 /// [`write_session`] on the connection kept for long reads.
-async fn write_background_session(state: &AppState, connection_id: Option<&str>) -> Result<Session, Error> {
+async fn write_background_session(state: &AppState, connection_id: &str) -> Result<Session, Error> {
     ensure_writable(state, connection_id)?;
     Session::open_background(state, connection_id).await
 }
@@ -774,7 +774,7 @@ async fn write_background_session(state: &AppState, connection_id: Option<&str>)
 /// value the writer saw), nothing is written when the stored value is another one.
 pub async fn write_value(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     key: &KeyName,
     field: Option<&str>,
     value: &str,
@@ -795,7 +795,7 @@ pub async fn write_value(
 /// `expected`, nothing moves when `from` holds another value.
 pub async fn rename_hash_field(
     state: &AppState,
-    connection_id: Option<&str>,
+    connection_id: &str,
     key: &KeyName,
     from: &str,
     to: &str,
@@ -813,36 +813,30 @@ pub async fn rename_hash_field(
 
 /// Writes `value` into a new field `field` of hash `key` (making the hash if there is
 /// none): false, nothing changed, when it has that field already.
-pub async fn write_new_hash_field(
-    state: &AppState,
-    connection_id: Option<&str>,
-    key: &KeyName,
-    field: &str,
-    value: &str,
-) -> Result<bool, Error> {
+pub async fn write_new_hash_field(state: &AppState, connection_id: &str, key: &KeyName, field: &str, value: &str) -> Result<bool, Error> {
     ensure_text_field(Some(field))?;
     write_session(state, connection_id).await?.hash_set_new(key, field, value).await
 }
 
 /// Removes field `field` from hash `key`.
-pub async fn delete_hash_field(state: &AppState, connection_id: Option<&str>, key: &KeyName, field: &str) -> Result<(), Error> {
+pub async fn delete_hash_field(state: &AppState, connection_id: &str, key: &KeyName, field: &str) -> Result<(), Error> {
     ensure_text_field(Some(field))?;
     write_session(state, connection_id).await?.hash_delete(key, field).await
 }
 
 /// Whether `key` exists.
-pub async fn key_exists(state: &AppState, connection_id: Option<&str>, key: &KeyName) -> Result<bool, Error> {
+pub async fn key_exists(state: &AppState, connection_id: &str, key: &KeyName) -> Result<bool, Error> {
     let mut session = Session::open(state, connection_id).await?;
     Ok(session.existing(std::slice::from_ref(key)).await?.first().copied().unwrap_or(false))
 }
 
 /// Removes `key`.
-pub async fn delete_key(state: &AppState, connection_id: Option<&str>, key: &KeyName) -> Result<(), Error> {
+pub async fn delete_key(state: &AppState, connection_id: &str, key: &KeyName) -> Result<(), Error> {
     write_session(state, connection_id).await?.unlink(std::slice::from_ref(key)).await
 }
 
 /// Renames `from` to `to`: false, nothing changed, when a key `to` exists already.
-pub async fn rename_key(state: &AppState, connection_id: Option<&str>, from: &KeyName, to: &KeyName) -> Result<bool, Error> {
+pub async fn rename_key(state: &AppState, connection_id: &str, from: &KeyName, to: &KeyName) -> Result<bool, Error> {
     write_session(state, connection_id).await?.rename_new(from, to).await
 }
 
@@ -858,7 +852,7 @@ async fn keys_under(session: &mut Session, prefix: &KeyName) -> Result<Vec<KeyNa
 }
 
 /// How many keys have a name starting with `prefix` (a folder's keys).
-pub async fn count_keys_under(state: &AppState, connection_id: Option<&str>, prefix: &KeyName) -> Result<usize, Error> {
+pub async fn count_keys_under(state: &AppState, connection_id: &str, prefix: &KeyName) -> Result<usize, Error> {
     let mut session = Session::open_background(state, connection_id).await?;
     Ok(keys_under(&mut session, prefix).await?.len())
 }
@@ -867,7 +861,7 @@ pub async fn count_keys_under(state: &AppState, connection_id: Option<&str>, pre
 const KEYS_PER_WRITE: usize = 500;
 
 /// Removes every key whose name starts with `prefix` (a folder); how many there were.
-pub async fn delete_folder(state: &AppState, connection_id: Option<&str>, prefix: &KeyName) -> Result<usize, Error> {
+pub async fn delete_folder(state: &AppState, connection_id: &str, prefix: &KeyName) -> Result<usize, Error> {
     let mut session = write_background_session(state, connection_id).await?;
     let keys = keys_under(&mut session, prefix).await?;
     for chunk in keys.chunks(KEYS_PER_WRITE) {
@@ -886,7 +880,7 @@ pub enum FolderMove {
 
 /// Moves every key whose name starts with `from` to the same name starting with `to`,
 /// once none of the new names is taken.
-pub async fn rename_folder(state: &AppState, connection_id: Option<&str>, from: &KeyName, to: &KeyName) -> Result<FolderMove, Error> {
+pub async fn rename_folder(state: &AppState, connection_id: &str, from: &KeyName, to: &KeyName) -> Result<FolderMove, Error> {
     let mut session = write_background_session(state, connection_id).await?;
     let renamed = |key: &KeyName| {
         let mut name = to.as_bytes().to_vec();

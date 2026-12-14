@@ -38,8 +38,8 @@ response timeout (see the [connection](crate::wiki::connection) chapter).
 | [`Session::open_background`](crate::session::Session::open_background) | `pool.background()` | long reads: walks, searches, Redisql, exports |
 | [`Session::sibling`](crate::session::Session::sibling) | same kind as the parent, from the same pool | commands run beside another session's |
 
-Both `open` functions take `Option<&str>`: a connection id, or `None` for the active
-connection. They call [`resolve_connection`](crate::state::resolve_connection) (which also
+Both `open` functions take the connection's id (`""` for none, which fails with
+`NotFound::ActiveConnection`); the app gives the one it shows. They call [`resolve_connection`](crate::state::resolve_connection) (which also
 completes an SSH tunnel with the active SSH profile) and then ask the
 [`ConnectionCache`](crate::connection::pool::ConnectionCache) for the pool, which is opened
 on first use. How pools, tunnels and TLS are built is not repeated here.

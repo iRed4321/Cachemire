@@ -90,7 +90,7 @@ fn save_profile_off_thread(app: &Rc<App>, form: SshProfileForm, policy: SecretsP
 /// Drops the open pools of the connections whose SSH tunnel logs in with the
 /// active profile: they'd go on using the profile as it was.
 fn drop_profile_pools(state: &AppState) {
-    let connections = state.connections.lock().list_state().connections;
+    let connections = state.connections.lock().list();
     for connection in connections.iter().filter(|c| c.ssh.as_ref().is_some_and(|ssh| ssh.username.is_empty())) {
         state.redis_connections.invalidate(&connection.id);
     }

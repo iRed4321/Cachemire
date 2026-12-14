@@ -86,7 +86,7 @@ enum Found {
 fn find(app: &App, window: &MainWindow, link: &Link) -> Found {
     let store = app.state.connections.lock();
     let Server::Aws { account, region, name } = &link.server else {
-        let saved = store.list_state().connections;
+        let saved = store.list();
         return link.find_saved(&saved, &window.connection_id()).map_or(Found::NewServer, |c| Found::Connection(c.id.clone()));
     };
     if store.cloud_account() == (account.as_str(), region.as_str()) {

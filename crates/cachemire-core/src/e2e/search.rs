@@ -3,6 +3,7 @@
 use super::*;
 use crate::explorer::{EntriesBatch, scan_entries};
 use crate::redis_value_type::RedisValueType;
+
 use crate::test_support::e2e_state;
 use std::collections::BTreeMap;
 
@@ -12,7 +13,7 @@ type Walked = (BTreeMap<String, (RedisValueType, Vec<(String, String)>)>, Vec<(u
 fn search(state: &crate::state::AppState, filter: Option<&str>) -> Walked {
     let (_pause, paused) = tokio::sync::watch::channel(false);
     let mut batches: Vec<EntriesBatch> = Vec::new();
-    block_on(scan_entries(state, None, 100, filter, || true, paused, |batch| batches.push(batch))).unwrap();
+    block_on(scan_entries(state, E2E, 100, filter, || true, paused, |batch| batches.push(batch))).unwrap();
     let counts = batches.iter().map(|b| (b.scanned, b.total, b.done)).collect();
     let keys = batches.into_iter().flat_map(|b| b.keys).map(|k| (k.key.id(), (k.key_type, k.entries))).collect();
     (keys, counts)
@@ -105,7 +106,7 @@ fn a_paused_search_waits_and_goes_on_once_resumed() {
         let walk = tokio::spawn(async move {
             scan_entries(
                 &state,
-                None,
+                E2E,
                 10,
                 None,
                 || true,

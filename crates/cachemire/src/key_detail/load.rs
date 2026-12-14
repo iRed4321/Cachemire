@@ -96,7 +96,7 @@ impl Ctx {
                 Some(fetch) => Ok(Ok(fetch)),
                 None => explorer::get_key_details(
                     &state,
-                    Some(&read_slot.0),
+                    &read_slot.0,
                     &KeyName::from_id(&asked),
                     MAX_ITEMS,
                     HASH_PAGE_SIZE,

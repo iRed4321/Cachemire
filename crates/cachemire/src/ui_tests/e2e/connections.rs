@@ -31,7 +31,7 @@ fn the_form_tests_a_connection_before_it_is_saved() {
     assert!(!ok && !status.is_empty(), "the reason it failed: {status}");
     let (ok, status) = test_form(&mut r, "http://example.test");
     assert!(!ok && status.contains("valkey://"), "a URL it can't use is refused at once: {status}");
-    let saved: Vec<String> = r.app.state.connections.lock().list_state().connections.into_iter().map(|c| c.name).collect();
+    let saved: Vec<String> = r.app.state.connections.lock().list().into_iter().map(|c| c.name).collect();
     assert!(!saved.contains(&"Tried".to_string()), "testing saves nothing");
 }
 
@@ -47,7 +47,6 @@ fn a_server_that_cant_be_reached_says_why_and_no_connection_stays_in_use() {
     let view = r.h.window.global::<ConnectionState>().get_view();
     assert!(!view.connected && !view.connecting);
     assert_eq!(view.connection_id, "");
-    assert_eq!(r.app.state.connections.lock().active_connection_id(), "", "none is active in the store either");
 }
 
 #[test]

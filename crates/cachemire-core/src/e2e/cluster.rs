@@ -10,6 +10,7 @@ use crate::explorer::{
 use crate::redis_value_type::RedisValueType;
 use crate::server_info::used_memory;
 use crate::session::Session;
+
 use crate::test_support::TestCluster;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -32,13 +33,13 @@ fn a_cluster_is_reached_through_one_node_and_walked_on_every_primary() {
     block_on(async {
         connect_connection(&state, "e2e").await.unwrap();
         assert!(state.redis_connections.responds("e2e", Duration::from_secs(3)).await);
-        let mut session = Session::open(&state, None).await.unwrap();
+        let mut session = Session::open(&state, E2E).await.unwrap();
         assert!(session.is_cluster());
         assert!(session.dbsize().await.unwrap() >= 300, "the keys of every primary are counted");
         let info = session.info("server").await.unwrap();
         assert!(info.matches("redis_version:").count() >= 3, "one INFO per primary:\n{info}");
-        assert!(used_memory(&state, None).await.unwrap() > 0);
-        assert_eq!(count_keys_under(&state, None, &key(&cluster.prefix)).await.unwrap(), 300, "every primary is walked");
+        assert!(used_memory(&state, E2E).await.unwrap() > 0);
+        assert_eq!(count_keys_under(&state, E2E, &key(&cluster.prefix)).await.unwrap(), 300, "every primary is walked");
     });
 }
 
@@ -57,13 +58,13 @@ fn a_level_of_a_cluster_holds_its_folders_and_typed_keys_from_every_slot() {
     let state = cluster.state();
 
     let mut batches: Vec<NamespaceBatch> = Vec::new();
-    block_on(scan_namespaces(&state, None, &key(&cluster.prefix), ":", || true, |batch| batches.push(batch))).unwrap();
+    block_on(scan_namespaces(&state, E2E, &key(&cluster.prefix), ":", || true, |batch| batches.push(batch))).unwrap();
     let folders: Vec<String> = batches.iter().flat_map(|b| &b.folders).map(|f| f.id()).collect();
     let keys: BTreeMap<String, RedisValueType> = batches.into_iter().flat_map(|b| b.keys).map(|k| (k.name.id(), k.key_type)).collect();
     assert_eq!(folders, [cluster.key("dir:")]);
     assert_eq!(keys, BTreeMap::from([(hash, RedisValueType::Hash), (list.clone(), RedisValueType::List), (zset, RedisValueType::Zset)]));
 
-    let details = block_on(get_key_details(&state, None, &key(&list), 100, 100, None, false)).unwrap();
+    let details = block_on(get_key_details(&state, E2E, &key(&list), 100, 100, None, false)).unwrap();
     assert_eq!(details.value, serde_json::json!(["a", "b", "c"]));
 }
 
@@ -71,7 +72,7 @@ fn a_level_of_a_cluster_holds_its_folders_and_typed_keys_from_every_slot() {
 fn search(state: &crate::state::AppState, prefix: &str, filter: Option<&str>) -> BTreeMap<String, Vec<(String, String)>> {
     let (_pause, paused) = tokio::sync::watch::channel(false);
     let mut batches: Vec<EntriesBatch> = Vec::new();
-    block_on(scan_entries(state, None, 100, filter, || true, paused, |batch| batches.push(batch))).unwrap();
+    block_on(scan_entries(state, E2E, 100, filter, || true, paused, |batch| batches.push(batch))).unwrap();
     assert!(batches.last().is_some_and(|b| b.done));
     batches.into_iter().flat_map(|b| b.keys).filter(|k| k.key.id().starts_with(prefix)).map(|k| (k.key.id(), k.entries)).collect()
 }
@@ -109,9 +110,9 @@ fn a_key_is_renamed_to_another_slot_with_its_ttl_unless_the_name_is_taken() {
     let state = cluster.state();
 
     block_on(async {
-        assert!(rename_key(&state, None, &key(&from), &key(&to)).await.unwrap());
-        assert!(!rename_key(&state, None, &key(&to), &key(&taken)).await.unwrap(), "never over another key");
-        let written = write_value(&state, None, &key(&to), None, "new", Some("v")).await.unwrap();
+        assert!(rename_key(&state, E2E, &key(&from), &key(&to)).await.unwrap());
+        assert!(!rename_key(&state, E2E, &key(&to), &key(&taken)).await.unwrap(), "never over another key");
+        let written = write_value(&state, E2E, &key(&to), None, "new", Some("v")).await.unwrap();
         assert_eq!(written, Checked::Done, "the checked write's script runs on the key's node");
     });
     assert_eq!(cluster.query::<i64>(&["EXISTS", &from]), 0);
@@ -121,7 +122,7 @@ fn a_key_is_renamed_to_another_slot_with_its_ttl_unless_the_name_is_taken() {
 
     let hash = cluster.key("h");
     cluster.run(&["HSET", &hash, "a", "1"]);
-    let renamed = block_on(rename_hash_field(&state, None, &key(&hash), "a", "b", "1", None)).unwrap();
+    let renamed = block_on(rename_hash_field(&state, E2E, &key(&hash), "a", "b", "1", None)).unwrap();
     assert_eq!(renamed, Checked::Done);
     assert_eq!(cluster.query::<Option<String>>(&["HGET", &hash, "b"]).as_deref(), Some("1"));
 }
@@ -138,14 +139,14 @@ fn a_folder_spread_over_the_slots_is_moved_then_deleted_whole() {
     let (old, new) = (key(&cluster.key("old:")), key(&cluster.key("new:")));
 
     block_on(async {
-        match rename_folder(&state, None, &old, &new).await.unwrap() {
+        match rename_folder(&state, E2E, &old, &new).await.unwrap() {
             FolderMove::Moved { moves, failed } => assert!(moves.len() == 40 && failed.is_none(), "{} moved, {failed:?}", moves.len()),
             FolderMove::Taken(name) => panic!("{} is taken", name.id()),
         }
-        assert_eq!(count_keys_under(&state, None, &old).await.unwrap(), 0);
-        assert_eq!(count_keys_under(&state, None, &new).await.unwrap(), 40);
-        assert_eq!(delete_folder(&state, None, &new).await.unwrap(), 40);
-        assert_eq!(count_keys_under(&state, None, &new).await.unwrap(), 0);
+        assert_eq!(count_keys_under(&state, E2E, &old).await.unwrap(), 0);
+        assert_eq!(count_keys_under(&state, E2E, &new).await.unwrap(), 40);
+        assert_eq!(delete_folder(&state, E2E, &new).await.unwrap(), 40);
+        assert_eq!(count_keys_under(&state, E2E, &new).await.unwrap(), 0);
     });
     let moved = cluster.key("new:7");
     assert_eq!(cluster.query::<i64>(&["EXISTS", &moved]), 0);
