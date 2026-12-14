@@ -95,7 +95,9 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
             }
         })
         .collect();
-    window.global::<ConnectionState>().set_cloud_connections(ModelRc::new(VecModel::from(cloud_rows)));
+    let ui = window.global::<ConnectionState>();
+    ui.set_cloud_connections(ModelRc::new(VecModel::from(cloud_rows)));
+    ui.set_revision(ui.get_revision().wrapping_add(1));
 }
 
 /// Connects to the connection picked in the list; a pinned cloud one that isn't listed is

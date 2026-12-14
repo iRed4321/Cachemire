@@ -128,6 +128,7 @@ fn update(window: &MainWindow, rt: &tokio::runtime::Handle, release: Release, re
                     about.set_update_available(false);
                     FOUND.take();
                     UPDATED.set(Some(version));
+                    about.set_restart_ready(!restart);
                     if restart {
                         RESTART.set(true);
                         let _ = slint::quit_event_loop();
@@ -234,6 +235,13 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
         };
         look_for_update(window.as_weak(), &rt, channel(&state), asked);
     }
+
+    // the title bar's button, once an update is in place: closes, then opens as the new version
+    about.on_restart_requested(|| {
+        tracing::info!("restarting for the update");
+        RESTART.set(true);
+        let _ = slint::quit_event_loop();
+    });
 
     about.on_open_repo(|| {
         let _ = open::that_detached(updates::repo_url());

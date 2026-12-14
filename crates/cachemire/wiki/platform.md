@@ -203,7 +203,8 @@ its entry in the list of installed apps, its shortcuts and its uninstaller.
 - Updates: `User` and `Portable` replace their own executable. `install::update` downloads the portable zip, checked against
   the release's `SHA256SUMS` (required), runs the new executable with `--check-version`, renames the running one to
   `cachemire-old-….exe` and gives its name to the new one. "Update in the background" does it at startup without holding
-  the last session; the About page's button does it, then restarts the app. Every release must answer `--check-version`.
+  the last session, then shows "Restart to update" in the title bar (`About.restart-ready`); the About page's button does
+  it, then restarts the app. Every release must answer `--check-version`.
 - Switching: the app starts the user folder's executable as a helper (`--switch-to-user`, `--switch-to-system`) and closes.
   The helper waits for it, holds the instance lock, runs `msiexec` (the administrator prompt) and reopens the app, which
   shows how it went (`CACHEMIRE_SWITCHED`). To a user install, keys and shortcuts are written before the MSI's removal

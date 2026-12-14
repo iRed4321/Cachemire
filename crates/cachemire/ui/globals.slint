@@ -69,6 +69,8 @@ export global ConnectionState {
     in-out property <string> chip: "";
     // fills the list with the connections matching `filter`, under the source and chip picked
     callback list-requested(filter: string);
+    // bumped when the connections change (a cloud listing came in): the open list fills again
+    in-out property <int> revision: 0;
     callback source-picked(key: string);
     callback chip-picked(key: string);
     // pins `id` at the end of the pinned ones, or unpins it
@@ -257,6 +259,9 @@ export global About {
     in property <bool> busy: false;
     in property <bool> update-available: false;
     in property <string> download-label: "";
+    // an update is in place, put there in the background: the title bar offers to restart for it
+    in property <bool> restart-ready: false;
+    callback restart-requested();
     // the releases the check looks among: 0 stable only, 1 betas too
     in property <int> channel: 0;
     callback channel-picked(index: int);

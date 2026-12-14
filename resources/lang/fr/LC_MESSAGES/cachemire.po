@@ -219,90 +219,90 @@ msgstr "Paramètres de la connexion"
 msgid "Edit connection"
 msgstr "Modifier la connexion"
 
-#: crates/cachemire/ui/components/connection-picker.slint:465
+#: crates/cachemire/ui/components/connection-picker.slint:470
 msgid "Search a name, host or profile..."
 msgstr "Chercher un nom, un hôte ou un profil..."
 
-#: crates/cachemire/ui/components/connection-picker.slint:571
+#: crates/cachemire/ui/components/connection-picker.slint:576
 msgid "PINNED"
 msgstr "ÉPINGLÉES"
 
-#: crates/cachemire/ui/components/connection-picker.slint:589
+#: crates/cachemire/ui/components/connection-picker.slint:594
 msgid "No saved connections yet"
 msgstr "Aucune connexion enregistrée"
 
-#: crates/cachemire/ui/components/connection-picker.slint:589
+#: crates/cachemire/ui/components/connection-picker.slint:594
 msgid "No connection matches"
 msgstr "Aucune connexion ne correspond"
 
-#: crates/cachemire/ui/components/connection-picker.slint:703
-#: crates/cachemire/ui/components/connection-picker.slint:703
+#: crates/cachemire/ui/components/connection-picker.slint:708
+#: crates/cachemire/ui/components/connection-picker.slint:708
 msgid "read-only"
 msgstr "lecture seule"
 
-#: crates/cachemire/ui/components/connection-picker.slint:773
-#: crates/cachemire/ui/components/connection-picker.slint:773
-#: crates/cachemire/ui/components/connection-picker.slint:773
+#: crates/cachemire/ui/components/connection-picker.slint:778
+#: crates/cachemire/ui/components/connection-picker.slint:778
+#: crates/cachemire/ui/components/connection-picker.slint:778
 msgid "New connection"
 msgstr "Nouvelle connexion"
 
-#: crates/cachemire/ui/components/connection-picker.slint:806
-#: crates/cachemire/ui/components/connection-picker.slint:806
+#: crates/cachemire/ui/components/connection-picker.slint:811
+#: crates/cachemire/ui/components/connection-picker.slint:811
 msgid "Import / Export"
 msgstr "Importer / Exporter"
 
-#: crates/cachemire/ui/components/connection-picker.slint:824
+#: crates/cachemire/ui/components/connection-picker.slint:829
 msgid "↑↓ to move, Enter to connect"
 msgstr "↑↓ pour se déplacer, Entrée pour se connecter"
 
-#: crates/cachemire/ui/components/connection-picker.slint:956
+#: crates/cachemire/ui/components/connection-picker.slint:961
 msgid "Show the list"
 msgstr "Afficher la liste"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1153
+#: crates/cachemire/ui/components/connection-picker.slint:1158
 msgid "SSH host"
 msgstr "Hôte SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1160
+#: crates/cachemire/ui/components/connection-picker.slint:1165
 msgid "SSH port"
 msgstr "Port SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1170
-#: crates/cachemire/ui/components/connection-picker.slint:1170
+#: crates/cachemire/ui/components/connection-picker.slint:1175
+#: crates/cachemire/ui/components/connection-picker.slint:1175
 msgid "SSH username"
 msgstr "Utilisateur SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1171
+#: crates/cachemire/ui/components/connection-picker.slint:1176
 msgid "Active SSH profile"
 msgstr "Profil SSH actif"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1176
-#: crates/cachemire/ui/components/connection-picker.slint:1176
-#: crates/cachemire/ui/components/connection-picker.slint:1176
+#: crates/cachemire/ui/components/connection-picker.slint:1181
+#: crates/cachemire/ui/components/connection-picker.slint:1181
+#: crates/cachemire/ui/components/connection-picker.slint:1181
 msgid "SSH password"
 msgstr "Mot de passe SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1177
-#: crates/cachemire/ui/components/connection-picker.slint:1177
-#: crates/cachemire/ui/components/connection-picker.slint:1177
-#: crates/cachemire/ui/components/connection-picker.slint:1177
+#: crates/cachemire/ui/components/connection-picker.slint:1182
+#: crates/cachemire/ui/components/connection-picker.slint:1182
+#: crates/cachemire/ui/components/connection-picker.slint:1182
+#: crates/cachemire/ui/components/connection-picker.slint:1182
 msgid "Leave blank to keep current"
 msgstr "Laisser vide pour conserver l'actuel"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1186
+#: crates/cachemire/ui/components/connection-picker.slint:1191
 msgid "Private key file (optional)"
 msgstr "Fichier de clé privée (facultatif)"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1202
-#: crates/cachemire/ui/components/connection-picker.slint:1202
+#: crates/cachemire/ui/components/connection-picker.slint:1207
+#: crates/cachemire/ui/components/connection-picker.slint:1207
 msgid "Browse…"
 msgstr "Parcourir…"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1224
+#: crates/cachemire/ui/components/connection-picker.slint:1229
 msgid "Key passphrase (if the key has one)"
 msgstr "Phrase secrète de la clé (si elle en a une)"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1230
+#: crates/cachemire/ui/components/connection-picker.slint:1235
 msgid ""
 "Log in with a password, a private key, or both (the key is tried first). "
 "Leave the username empty to log in with the active SSH profile from Settings."
@@ -311,83 +311,83 @@ msgstr ""
 "essayée en premier). Laissez l'utilisateur vide pour utiliser le profil SSH "
 "actif des Paramètres."
 
-#: crates/cachemire/ui/components/connection-picker.slint:1340
-#: crates/cachemire/ui/components/connection-picker.slint:1340
-#: crates/cachemire/ui/components/connection-picker.slint:1340
+#: crates/cachemire/ui/components/connection-picker.slint:1345
+#: crates/cachemire/ui/components/connection-picker.slint:1345
+#: crates/cachemire/ui/components/connection-picker.slint:1345
 msgid "Name"
 msgstr "Nom"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1343
+#: crates/cachemire/ui/components/connection-picker.slint:1348
 msgid "Connection URL"
 msgstr "URL de connexion"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1350
+#: crates/cachemire/ui/components/connection-picker.slint:1355
 msgid "Username (optional)"
 msgstr "Nom d'utilisateur (facultatif)"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1353
-#: crates/cachemire/ui/components/connection-picker.slint:1353
+#: crates/cachemire/ui/components/connection-picker.slint:1358
+#: crates/cachemire/ui/components/connection-picker.slint:1358
 msgid "Password"
 msgstr "Mot de passe"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1362
+#: crates/cachemire/ui/components/connection-picker.slint:1367
 msgid "Enable SSH Tunnel"
 msgstr "Activer le tunnel SSH"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1384
+#: crates/cachemire/ui/components/connection-picker.slint:1389
 msgid "Inside a Kubernetes cluster"
 msgstr "Dans un cluster Kubernetes"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1399
+#: crates/cachemire/ui/components/connection-picker.slint:1404
 msgid "EKS cluster, signed in with an AWS profile"
 msgstr "Cluster EKS, connecté avec un profil AWS"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1408
+#: crates/cachemire/ui/components/connection-picker.slint:1413
 msgid "Context"
 msgstr "Contexte"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1418
+#: crates/cachemire/ui/components/connection-picker.slint:1423
 msgid "AWS profile"
 msgstr "Profil AWS"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1426
+#: crates/cachemire/ui/components/connection-picker.slint:1431
 msgid "EKS cluster"
 msgstr "Cluster EKS"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1438
+#: crates/cachemire/ui/components/connection-picker.slint:1443
 msgid "the context's namespace"
 msgstr "l'espace de noms du contexte"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1446
+#: crates/cachemire/ui/components/connection-picker.slint:1451
 msgid "Find Redis…"
 msgstr "Trouver Redis…"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1453
+#: crates/cachemire/ui/components/connection-picker.slint:1458
 msgid "Start a temporary relay pod"
 msgstr "Démarrer un pod relais temporaire"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1459
+#: crates/cachemire/ui/components/connection-picker.slint:1464
 msgid "Relay image"
 msgstr "Image du relais"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1465
+#: crates/cachemire/ui/components/connection-picker.slint:1470
 msgid "Relay pod"
 msgstr "Pod relais"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1466
-#: crates/cachemire/ui/components/connection-picker.slint:1466
+#: crates/cachemire/ui/components/connection-picker.slint:1471
+#: crates/cachemire/ui/components/connection-picker.slint:1471
 msgid "none"
 msgstr "aucun"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1473
+#: crates/cachemire/ui/components/connection-picker.slint:1478
 msgid "Password from the Secret"
 msgstr "Mot de passe du Secret"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1479
+#: crates/cachemire/ui/components/connection-picker.slint:1484
 msgid "Its key"
 msgstr "Sa clé"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1486
+#: crates/cachemire/ui/components/connection-picker.slint:1491
 msgid ""
 "Cachemire starts a small pod in the namespace while connected and deletes it "
 "once disconnected. Your account needs to create, delete and exec into pods "
@@ -398,7 +398,7 @@ msgstr ""
 "supprimer des pods, et y exécuter des commandes. Une autre image doit avoir "
 "sh avec socat, nc ou bash."
 
-#: crates/cachemire/ui/components/connection-picker.slint:1487
+#: crates/cachemire/ui/components/connection-picker.slint:1492
 msgid ""
 "For a Service with no pods behind it, or a server outside the cluster: a pod "
 "with socat, nc or bash connects for Cachemire."
@@ -406,45 +406,45 @@ msgstr ""
 "Pour un Service sans pod derrière lui, ou un serveur hors du cluster : un "
 "pod disposant de socat, nc ou bash se connecte pour Cachemire."
 
-#: crates/cachemire/ui/components/connection-picker.slint:1496
+#: crates/cachemire/ui/components/connection-picker.slint:1501
 msgid "Add a connection profile"
 msgstr "Ajouter un profil de connexion"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1521
-#: crates/cachemire/ui/components/connection-picker.slint:1521
-#: crates/cachemire/ui/components/connection-picker.slint:1521
+#: crates/cachemire/ui/components/connection-picker.slint:1526
+#: crates/cachemire/ui/components/connection-picker.slint:1526
+#: crates/cachemire/ui/components/connection-picker.slint:1526
 msgid "Read-only"
 msgstr "Lecture seule"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1528
+#: crates/cachemire/ui/components/connection-picker.slint:1533
 msgid "Its profile is read-only."
 msgstr "Son profil est en lecture seule."
 
-#: crates/cachemire/ui/components/connection-picker.slint:1528
+#: crates/cachemire/ui/components/connection-picker.slint:1533
 msgid "No key or value can be changed through this connection."
 msgstr "Aucune clé ni valeur ne peut être modifiée via cette connexion."
 
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
 msgid "Click again to delete"
 msgstr "Cliquez à nouveau pour supprimer"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
-#: crates/cachemire/ui/components/connection-picker.slint:1561
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
+#: crates/cachemire/ui/components/connection-picker.slint:1566
 msgid "Delete"
 msgstr "Supprimer"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1574
+#: crates/cachemire/ui/components/connection-picker.slint:1579
 msgid "Testing…"
 msgstr "Test en cours…"
 
-#: crates/cachemire/ui/components/connection-picker.slint:1574
+#: crates/cachemire/ui/components/connection-picker.slint:1579
 msgid "Test connection"
 msgstr "Tester la connexion"
 
@@ -1695,47 +1695,52 @@ msgstr "Reconnecter"
 msgid "More"
 msgstr "Plus"
 
-#: crates/cachemire/ui/components/title-bar.slint:448
+#: crates/cachemire/ui/components/title-bar.slint:440
+#: crates/cachemire/ui/components/title-bar.slint:440
+msgid "Restart to update"
+msgstr "Redémarrer pour mettre à jour"
+
+#: crates/cachemire/ui/components/title-bar.slint:487
 msgid "Minimize"
 msgstr "Réduire"
 
-#: crates/cachemire/ui/components/title-bar.slint:453
+#: crates/cachemire/ui/components/title-bar.slint:492
 msgid "Restore"
 msgstr "Restaurer"
 
-#: crates/cachemire/ui/components/title-bar.slint:453
+#: crates/cachemire/ui/components/title-bar.slint:492
 msgid "Maximize"
 msgstr "Agrandir"
 
-#: crates/cachemire/ui/components/title-bar.slint:550
+#: crates/cachemire/ui/components/title-bar.slint:589
 msgid "Server"
 msgstr "Serveur"
 
-#: crates/cachemire/ui/components/title-bar.slint:551
+#: crates/cachemire/ui/components/title-bar.slint:590
 msgid "Address"
 msgstr "Adresse"
 
-#: crates/cachemire/ui/components/title-bar.slint:552
+#: crates/cachemire/ui/components/title-bar.slint:591
 msgid "Kubernetes"
 msgstr "Kubernetes"
 
-#: crates/cachemire/ui/components/title-bar.slint:554
+#: crates/cachemire/ui/components/title-bar.slint:593
 msgid "Access"
 msgstr "Accès"
 
-#: crates/cachemire/ui/components/title-bar.slint:555
+#: crates/cachemire/ui/components/title-bar.slint:594
 msgid "read and write"
 msgstr "lecture et écriture"
 
-#: crates/cachemire/ui/components/title-bar.slint:618
+#: crates/cachemire/ui/components/title-bar.slint:657
 msgid "Copy connection string"
 msgstr "Copier la chaîne de connexion"
 
-#: crates/cachemire/ui/components/title-bar.slint:628
+#: crates/cachemire/ui/components/title-bar.slint:667
 msgid "Edit connection…"
 msgstr "Modifier la connexion…"
 
-#: crates/cachemire/ui/components/title-bar.slint:640
+#: crates/cachemire/ui/components/title-bar.slint:679
 msgid "Disconnect"
 msgstr "Déconnecter"
 

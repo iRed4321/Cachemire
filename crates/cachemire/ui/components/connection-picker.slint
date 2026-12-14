@@ -388,6 +388,11 @@ export component ConnectionDropdown inherits Rectangle {
     init => {
         ConnectionState.list-requested("");
     }
+    // the connections changed while open: listed again, the filter kept
+    property <int> revision: ConnectionState.revision;
+    changed revision => {
+        root.relist();
+    }
 
     width: Theme.px(520px);
     background: Theme.bg-elevated;

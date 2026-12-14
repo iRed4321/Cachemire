@@ -15,6 +15,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Windows**: a first install is now for you only, with no administrator prompt; a box on its first page installs for every user
 - **Windows**: Settings, About can switch between an install for every user and one for you only, which needs no administrator to update
 - **Windows**: with an install for you only, or the portable version, updates can download and install themselves in the background
+- **Windows**: an update installed in the background puts a "Restart to update" button in the title bar, which opens the new version
 - **Table view**: edit a cell with the pencil shown on the selected one, or F2; only that cell changes in the value
 - **Theme**: pick a dark and a light theme; following the system (the default), Cachemire switches between them as its mode changes, or stays dark or light
 
@@ -28,6 +29,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 - **Connection form**: the buttons no longer run out of the window when confirming a deletion
 - **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
+- **Connection list**: an AWS profile's connections show as soon as they're listed, without reopening the list
 - **Key tree**: the right-click menu's delete confirmation fits in French too
 - **Title bar**: a long address no longer runs out of the connection's details
 - **Window**: tooltips and short messages raised from a dialog now show above it, not behind

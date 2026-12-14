@@ -126,7 +126,8 @@ failure, the server (`ConnectionView.server`, from the remembered
 
 `ConnectionDropdown` (`components/connection-picker.slint`) works like the AWS profiles' list; Rust
 builds it in [`picker::list`](crate::connections::picker), on `ConnectionState.list-requested`
-(when it opens, and on each change of the filter, the source, a chip or a pin):
+(when it opens, on each change of the filter, the source, a chip or a pin, and when `connections::refresh` bumps
+`ConnectionState.revision`, as a cloud listing comes in while it is open):
 
 - the filter keeps the connections holding every typed word in their name, address, profile, kind,
   SSH host or Kubernetes context/namespace (not shown, but searched); the source switch (only with cloud connections) keeps the saved ones or the cloud
