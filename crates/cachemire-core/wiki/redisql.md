@@ -153,7 +153,8 @@ the syntax. An unknown name is `UnknownVariable`, pointed at the `&name` inside 
   Each WHERE is checked as soon as its alias's record joins the row.
 - **SELECT.** Empty, or a lone `*`: all fields of all aliases. Otherwise each item gives a column;
   an unknown field is `null`. Column names are `alias.field` when the query has several aliases or
-  the alias was written, else plain `field`. `alias.*` expands all of that alias's fields.
+  the alias was written, else plain `field`. `alias.*` expands all of that alias's fields, and a
+  `*` among other items all fields of all aliases.
 - **Order.** Rows come in the order of the FROM key's rows; for a hash that is the order of the
   `HSCAN`, which Redis does not specify. Not sorted.
 

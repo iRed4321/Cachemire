@@ -163,6 +163,13 @@ fn materialize_row(row: &Row, selects: &[Select]) -> Map<String, Value> {
         return out;
     }
     for select in selects {
+        // a bare `*` among other items: every source's fields, as a lone `*` gives them
+        if select.alias == "*" {
+            for (alias, record) in row {
+                flatten(alias, record, multi_source, &mut out);
+            }
+            continue;
+        }
         let prefixed = select.explicit_alias || multi_source;
         let Some(record) = row_get(row, &select.alias) else {
             out.insert(if prefixed { format!("{}.{}", select.alias, select.field) } else { select.field.clone() }, Value::Null);
