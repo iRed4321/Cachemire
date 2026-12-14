@@ -491,8 +491,17 @@ async fn read_set_bounded(session: &mut Session, key: &KeyName, max_items: usize
     Ok(ReadValueResult { truncated: total > items.len(), value: Value::Array(items.into_iter().map(Value::String).collect()) })
 }
 
-async fn read_value(session: &mut Session, key: &KeyName, value_type: &RedisValueType, max_items: usize) -> Result<ReadValueResult, Error> {
+/// Reads up to `max_items` entries of a collection, and of a string its first `MAX_STRING_BYTES`
+/// unless `whole_string`.
+async fn read_value(
+    session: &mut Session,
+    key: &KeyName,
+    value_type: &RedisValueType,
+    max_items: usize,
+    whole_string: bool,
+) -> Result<ReadValueResult, Error> {
     match value_type {
+        RedisValueType::String if whole_string => Ok(no_truncation(Value::String(lossy(session.string_whole(key).await?)))),
         RedisValueType::String => {
             let (len, head) = session.string_head(key, MAX_STRING_BYTES).await?;
             Ok(ReadValueResult { value: Value::String(lossy(head)), truncated: len > MAX_STRING_BYTES })
@@ -523,7 +532,7 @@ async fn read_value(session: &mut Session, key: &KeyName, value_type: &RedisValu
 }
 
 /// The most entries of one key an export reads; a bigger key is cut and marked `truncated`.
-const EXPORT_MAX_ITEMS: usize = 1_000_000;
+pub const EXPORT_MAX_ITEMS: usize = 1_000_000;
 
 /// A key as an export writes it.
 pub struct ExportedKey {
@@ -539,8 +548,14 @@ pub async fn read_for_export(session: &mut Session, key: &KeyName) -> Result<Opt
     if key_type == RedisValueType::Missing {
         return Ok(None);
     }
-    let read = read_value(session, key, &key_type, EXPORT_MAX_ITEMS).await?;
+    let read = read_value(session, key, &key_type, EXPORT_MAX_ITEMS, true).await?;
     Ok(Some(ExportedKey { key_type, ttl: ttl.max(-1), value: read.value, truncated: read.truncated }))
+}
+
+/// [`read_for_export`] on a session of `connection_id` (the active one for `None`).
+pub async fn read_key_for_export(state: &AppState, connection_id: Option<&str>, key: &KeyName) -> Result<Option<ExportedKey>, Error> {
+    let mut session = Session::open(state, connection_id).await?;
+    read_for_export(&mut session, key).await
 }
 
 pub struct KeyDetails {
@@ -658,7 +673,7 @@ pub async fn get_key_details(
         });
     }
 
-    let read = read_value(&mut session, key, &key_type, max_items).await?;
+    let read = read_value(&mut session, key, &key_type, max_items, false).await?;
     Ok(KeyDetails {
         key_type,
         ttl,

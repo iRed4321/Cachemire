@@ -6,53 +6,65 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 
 use crate::t;
-use rustc_hash::FxHashMap;
-use serde::Serialize;
+use rustc_hash::{FxHashMap, FxHashSet};
+use serde_json::Value;
 use slint::{Model, Weak};
 use tokio::runtime::Handle;
 
 use crate::error::Localize;
 use crate::value_actions::sanitize_filename;
 use crate::{ExportFormat, ExportTarget, KeyPanel, MainWindow};
+use cachemire_core::error::{Error, NotFound};
 use cachemire_core::explorer;
+use cachemire_core::json_path::JsonPath;
 use cachemire_core::key_name::KeyName;
+use cachemire_core::redis_value_type::RedisValueType;
 use cachemire_core::state::AppState;
 use slint::ComponentHandle;
 
-use super::field::{Field, FieldValue, Fields};
+use super::edit::relayout;
+use super::field::{Field, FieldValue, Fields, build_fields, single_value_field};
 use super::formats::{ShowFormat, shown_text};
 use super::search_filter::SearchFilter;
 use super::table::{selected_rows_json, table_cell_copy_text, table_cell_left_out, table_csv, table_fields, table_sort};
-use super::{Ctx, PanelContent};
+use super::value_list::filter_fields;
+use super::{Ctx, FetchedCache, FetchedKey, PanelContent};
+
+/// A field's value as JSON text, pretty (two spaces a level) or compact: a JSON value laid out
+/// from its own text, so its numbers keep every digit as written; other text as a JSON string.
+fn json_text(field: &Field, pretty: bool) -> String {
+    match field.value() {
+        FieldValue::Json(_) => relayout(&field.raw, pretty),
+        FieldValue::Text(text) => serde_json::to_string(text).unwrap_or_default(),
+    }
+}
 
 /// A field's value as pretty (indented) JSON.
 pub(super) fn pretty_json(field: &Field) -> String {
-    serde_json::to_string_pretty(&field.value()).unwrap_or_default()
+    json_text(field, true)
 }
 
 /// A field's compact JSON, re-escaped as a JSON string literal.
 pub(super) fn escaped_json(field: &Field) -> String {
-    let compact = serde_json::to_string(&field.value()).unwrap_or_default();
-    serde_json::to_string(&compact).unwrap_or_default()
-}
-
-/// Borrowed view of one field for `all_fields_json`, so exporting every field
-/// never copies a single name or value, however large.
-#[derive(Serialize)]
-struct FieldExportEntry<'a> {
-    field: &'a str,
-    value: FieldValue<'a>,
+    serde_json::to_string(&json_text(field, false)).unwrap_or_default()
 }
 
 /// The whole key as one JSON array (`[{"field": ..., "value": ...}]`) for the key
 /// header's export pill; `escaped` gives it compact, as a JSON string literal.
 fn all_fields_json(fields: &[Arc<Field>], escaped: bool) -> String {
-    let entries: Vec<FieldExportEntry> = fields.iter().map(|f| FieldExportEntry { field: &f.name, value: f.value() }).collect();
+    let name = |field: &Field| serde_json::to_string(&field.name).unwrap_or_default();
     if escaped {
-        serde_json::to_string(&serde_json::to_string(&entries).unwrap_or_default()).unwrap_or_default()
-    } else {
-        serde_json::to_string_pretty(&entries).unwrap_or_default()
+        let entries: Vec<String> = fields.iter().map(|f| format!("{{\"field\":{},\"value\":{}}}", name(f), json_text(f, false))).collect();
+        return serde_json::to_string(&format!("[{}]", entries.join(","))).unwrap_or_default();
     }
+    if fields.is_empty() {
+        return "[]".to_string();
+    }
+    let entries: Vec<String> = fields
+        .iter()
+        .map(|f| format!("  {{\n    \"field\": {},\n    \"value\": {}\n  }}", name(f), json_text(f, true).replace('\n', "\n    ")))
+        .collect();
+    format!("[\n{}\n]", entries.join(",\n"))
 }
 
 /// Copies to the clipboard and raises the window's transient "Copied" toast
@@ -103,13 +115,53 @@ fn with_full_values(fields: Fields, read: Vec<(String, Option<String>)>) -> Fiel
         .collect()
 }
 
-/// Builds an export's text from `fields` (narrowed by `search` to the table's) as shown and
+/// What an export is built from: the fields loaded, or the key read whole from the server
+/// and narrowed by the applied path, if any.
+enum Source {
+    Loaded(Fields),
+    Whole(Option<JsonPath>),
+}
+
+/// `key` read whole from `connection` as the panel's fields, narrowed by `path`; `None` if it
+/// couldn't be read, which is notified, as is a key cut at the entries an export reads.
+async fn whole_key(weak: &Weak<MainWindow>, state: &AppState, connection: &str, key: &str, path: Option<JsonPath>) -> Option<Fields> {
+    let exported = match explorer::read_key_for_export(state, Some(connection), &KeyName::from_id(key)).await {
+        Ok(Some(exported)) => exported,
+        Ok(None) => {
+            show_failure(weak, t!("Loading failed"), Error::from(NotFound::Key).localized());
+            return None;
+        }
+        Err(e) => {
+            show_failure(weak, t!("Loading failed"), e.localized());
+            return None;
+        }
+    };
+    if exported.truncated {
+        let _ = weak.upgrade_in_event_loop(|_| {
+            let text = t!("The export holds the first %{n} entries of the key.", n = explorer::EXPORT_MAX_ITEMS);
+            crate::notifications::show(crate::notifications::Notice::new(t!("Export cut short"), text));
+        });
+    }
+    let built = tokio::task::spawn_blocking(move || {
+        let fields = match (exported.key_type, exported.value) {
+            (RedisValueType::Hash, Value::Object(map)) => {
+                let names: Vec<String> = map.keys().cloned().collect();
+                build_fields(Value::Object(map), FxHashMap::default(), &FxHashSet::default(), &names)
+            }
+            (_, value) => vec![Arc::new(single_value_field(value, false))],
+        };
+        filter_fields(&fields, path.as_ref()).0
+    });
+    built.await.ok()
+}
+
+/// Builds an export's text from `source` (narrowed by `search` to the table's) as shown and
 /// with the values of `key` left out for their size read in full, on a blocking thread, then
 /// opens, saves or copies it. A download asks where to save first.
 fn run_export(
     exporter: &Exporter,
     key: String,
-    fields: Fields,
+    source: Source,
     search: Option<SearchFilter>,
     action: ExportAction,
     build: impl FnOnce(&[Arc<Field>], Fields) -> String + Send + 'static,
@@ -124,6 +176,13 @@ fn run_export(
                 None => return,
             },
             _ => None,
+        };
+        let fields = match source {
+            Source::Loaded(fields) => fields,
+            Source::Whole(path) => match whole_key(&weak, &state, &connection, &key, path).await {
+                Some(fields) => fields,
+                None => return,
+            },
         };
         let fields = match search {
             Some(filter) => match tokio::task::spawn_blocking(move || table_fields(&fields, &filter)).await {
@@ -185,13 +244,14 @@ struct Exporter {
     weak: Weak<MainWindow>,
     state: Arc<AppState>,
     content: Arc<Mutex<PanelContent>>,
+    fetched: FetchedCache,
 }
 
 impl Exporter {
-    /// The fields shown, and their key.
-    fn shown(&self) -> (Fields, String) {
-        let content = self.content.lock();
-        (content.current.clone(), content.key.clone())
+    /// Whether the fields loaded for `key` are the whole key, so an export needs no read.
+    fn holds_all(&self, key: &str) -> bool {
+        let connection = self.weak.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
+        self.fetched.lock().get(&(connection, key.to_string())).is_some_and(FetchedKey::holds_all)
     }
 
     /// The fields shown, the search bar's badges that narrow them to the table's rows
@@ -210,7 +270,7 @@ impl Exporter {
             (field, content.key.clone())
         };
         let action = action(sanitize_filename(&field.name));
-        run_export(self, key, vec![field], None, action, move |_, fields| {
+        run_export(self, key, Source::Loaded(vec![field]), None, action, move |_, fields| {
             fields.first().map(|field| shown_text(field, format)).unwrap_or_default()
         });
     }
@@ -237,7 +297,7 @@ impl Exporter {
             ExportTarget::Download => ExportAction::Download(format!("{stem}.selection.{}", if escaped { "escaped.txt" } else { "json" })),
             ExportTarget::Copy => ExportAction::Copy,
         };
-        run_export(self, key, fields, Some(search), action, move |shown, full| {
+        run_export(self, key, Source::Loaded(fields), Some(search), action, move |shown, full| {
             let rows = selected_rows_json(shown, &full, &indices, sort);
             if escaped {
                 serde_json::to_string(&serde_json::to_string(&rows).unwrap_or_default()).unwrap_or_default()
@@ -277,8 +337,8 @@ impl Exporter {
         });
     }
 
-    /// Saves the table the filter leaves as a CSV file: the ticked rows when
-    /// there are any, every row otherwise.
+    /// Saves the table the filter leaves as a CSV file: the ticked rows when there are any,
+    /// else every row of the key read whole.
     fn table_csv(&self) {
         let (fields, search, key) = self.table_source();
         if fields.is_empty() {
@@ -287,18 +347,29 @@ impl Exporter {
         let stem = sanitize_filename(&key);
         let indices = self.selected_rows();
         let sort = self.weak.upgrade().and_then(|window| table_sort(&window));
-        let filename = if indices.is_empty() { format!("{stem}.csv") } else { format!("{stem}.selection.csv") };
-        run_export(self, key, fields, Some(search), ExportAction::Download(filename), move |shown, full| {
+        let (filename, source) = if !indices.is_empty() {
+            (format!("{stem}.selection.csv"), Source::Loaded(fields))
+        } else if self.holds_all(&key) {
+            (format!("{stem}.csv"), Source::Loaded(fields))
+        } else {
+            (format!("{stem}.csv"), Source::Whole(self.content.lock().path.path.clone()))
+        };
+        run_export(self, key, source, Some(search), ExportAction::Download(filename), move |shown, full| {
             table_csv(shown, &full, (!indices.is_empty()).then_some(indices.as_slice()), sort)
         });
     }
 
-    /// Exports every field of the loaded key.
+    /// Exports every field of the key: those loaded when they are all of it, else the key read
+    /// whole from the server.
     fn all_fields(&self, format: ExportFormat, target: ExportTarget) {
-        let (fields, key) = self.shown();
-        if fields.is_empty() {
+        let (loaded, key) = {
+            let content = self.content.lock();
+            (content.loaded.clone(), content.key.clone())
+        };
+        if loaded.is_empty() {
             return;
         }
+        let source = if self.holds_all(&key) { Source::Loaded(loaded) } else { Source::Whole(None) };
         let stem = sanitize_filename(&key);
         let escaped = format == ExportFormat::Escaped;
         let action = match target {
@@ -306,14 +377,20 @@ impl Exporter {
             ExportTarget::Download => ExportAction::Download(format!("{stem}.{}", if escaped { "escaped.txt" } else { "json" })),
             ExportTarget::Copy => ExportAction::Copy,
         };
-        run_export(self, key, fields, None, action, move |_, fields| all_fields_json(&fields, escaped));
+        run_export(self, key, source, None, action, move |_, fields| all_fields_json(&fields, escaped));
     }
 }
 
 /// Wires the KeyPanel's open/download/copy callbacks: one row's own field, the
 /// table's ticked rows or CSV, every field of the key, and the copy buttons.
 pub(super) fn init(window: &MainWindow, ctx: &Ctx) {
-    let exporter = Exporter { rt: ctx.rt.clone(), weak: ctx.weak.clone(), state: ctx.state.clone(), content: ctx.shared.content.clone() };
+    let exporter = Exporter {
+        rt: ctx.rt.clone(),
+        weak: ctx.weak.clone(),
+        state: ctx.state.clone(),
+        content: ctx.shared.content.clone(),
+        fetched: ctx.shared.fetched.clone(),
+    };
     let panel = window.global::<KeyPanel>();
 
     panel.on_open_value({

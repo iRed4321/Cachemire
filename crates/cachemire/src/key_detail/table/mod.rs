@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::styled_text::StyledText;
 use crate::t;
 use rayon::prelude::*;
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
@@ -340,23 +341,32 @@ fn column_sizes(mut lengths: Vec<usize>, title_width: f32) -> (f32, f32) {
     (width, (wanted - width).max(0.0))
 }
 
-/// The table `fields` make (as [`build_table`] does, values from `full`) as CSV: every row,
-/// not just [`MAX_TABLE_ROWS`], or with `only` just those indices, in order. Rows are in
-/// `sort`'s order. Empty when there's nothing to tabulate.
+/// The table `fields` make (as [`build_table`] does, values from `full`, plus a column for every
+/// other key a row has) as CSV: every row, or with `only` just those indices, in `sort`'s order.
+/// Empty when there's nothing to tabulate.
 pub(super) fn table_csv(fields: &[Arc<Field>], full: &[Arc<Field>], only: Option<&[usize]>, sort: Option<TableSort>) -> String {
-    let TableLayout { rows, columns, .. } = table_layout(fields, sort);
+    let TableLayout { rows, mut columns, .. } = table_layout(fields, sort);
     let rows = with_full_rows(rows, fields, full);
     if columns.is_empty() {
         return String::new();
     }
+    let exported: Vec<&TableSourceRow> = match only {
+        Some(indices) => indices.iter().filter_map(|&i| rows.get(i)).collect(),
+        None => rows.iter().collect(),
+    };
+    // after the table's columns, every other key an exported row has, so no value is left out
+    if columns.iter().all(|c| matches!(c, Column::Key(_))) {
+        let mut seen: FxHashSet<String> = columns.iter().map(|c| c.title().to_string()).collect();
+        for (_, value) in &exported {
+            if let Some(Value::Object(object)) = value {
+                columns.extend(object.keys().filter(|key| seen.insert((*key).clone())).map(|key| Column::Key(key.clone())));
+            }
+        }
+    }
     let mut out = String::new();
     push_csv_row(&mut out, std::iter::once(t!("Field").into_owned()).chain(columns.iter().map(|c| c.title().to_string())));
-    let mut push_row = |(field, value): &TableSourceRow| {
+    for (field, value) in exported {
         push_csv_row(&mut out, std::iter::once(field.name.clone()).chain(columns.iter().map(|c| cell_text(c.cell(*value)))));
-    };
-    match only {
-        Some(indices) => indices.iter().filter_map(|&i| rows.get(i)).for_each(&mut push_row),
-        None => rows.iter().for_each(&mut push_row),
     }
     out
 }

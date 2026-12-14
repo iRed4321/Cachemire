@@ -181,8 +181,10 @@ impl Formatter for ColorTrackingFormatter {
         self.acc.borrow_mut().push_colored(&value.to_string(), "number")
     }
 
+    // as JSON writes it: `1.0` keeps its point, `1e300` stays short
     fn write_f64<W: ?Sized + io::Write>(&mut self, _w: &mut W, value: f64) -> io::Result<()> {
-        self.acc.borrow_mut().push_colored(&value.to_string(), "number")
+        let text = serde_json::Number::from_f64(value).map_or_else(|| value.to_string(), |n| n.to_string());
+        self.acc.borrow_mut().push_colored(&text, "number")
     }
 
     // Strings arrive as `begin_string`, fragment/escape calls, `end_string`.

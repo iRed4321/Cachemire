@@ -442,7 +442,12 @@ any more (`same_row`). A value saved from the table isn't read again: `show_edit
 `export/` builds JSON, escaped JSON or CSV (and, for one row, the text of its format) off the UI thread and then *opens* it in an external editor,
 *downloads* it (file dialog) or *copies* it, through [`crate::value_actions`]: one row's field, the table's
 selected rows, one table cell, the table as CSV, or all fields. Values left out for size are read in full
-first (`with_full_values`, using `hash_full_values`). `ExportFormat` is `Json` or `Escaped`; the target is
+first (`with_full_values`, using `hash_full_values`). All fields, and the CSV of every row, take the loaded
+fields only when they are the whole key (`FetchedKey::holds_all`); otherwise they read it whole
+([`explorer::read_key_for_export`](cachemire_core::explorer::read_key_for_export), a notice when it is cut at
+`EXPORT_MAX_ITEMS`), the CSV narrowed by the applied path. JSON is laid out from each value's own text
+(`edit::relayout`), so numbers keep every digit; the CSV adds a column for every key a row has past the
+table's. `ExportFormat` is `Json` or `Escaped`; the target is
 `ExportTarget::{Open, Download, Copy}`. `full_value.rs` handles "Try to load" on a too-long row: reads it
 with [`explorer::hash_full_values`](cachemire_core::explorer::hash_full_values), swaps the `Field` in
 both `loaded` and `current`, rebuilds the row and opens it.

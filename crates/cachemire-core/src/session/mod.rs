@@ -471,6 +471,10 @@ impl Session {
         Ok(redis::pipe().cmd("STRLEN").arg(key).cmd("GETRANGE").arg(key).arg(0).arg(last).query_async(&mut self.con).await?)
     }
 
+    pub async fn string_whole(&mut self, key: &KeyName) -> Result<Vec<u8>, Error> {
+        Ok(redis::cmd("GET").arg(key).query_async::<Option<Vec<u8>>>(&mut self.con).await?.unwrap_or_default())
+    }
+
     pub async fn hash_len(&mut self, key: &KeyName) -> Result<usize, Error> {
         Ok(redis::cmd("HLEN").arg(key).query_async(&mut self.con).await?)
     }

@@ -80,6 +80,11 @@ _version: 2
   fr: "Échec de la copie"
 "Opening failed":
   fr: "Échec de l'ouverture"
+# a key panel export of a key past the entries an export reads
+"Export cut short":
+  fr: "Export incomplet"
+"The export holds the first %{n} entries of the key.":
+  fr: "L'export contient les %{n} premières entrées de la clé."
 # the key tree's export
 "Choose a folder...":
   fr: "Choisissez un dossier..."

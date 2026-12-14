@@ -98,9 +98,19 @@ struct FetchedKey {
     descending: bool,
     // whether its values can be written back: a hash's fields, or a string read whole
     editable: bool,
+    // a key of another type read in part (a string's head, a collection's first items)
+    truncated: bool,
 }
 
 impl FetchedKey {
+    /// Whether `fields` hold the whole key: every name of a hash, or the rest read whole.
+    fn holds_all(&self) -> bool {
+        match &self.all_names {
+            Some(names) => self.names_cursor.is_none() && self.start == 0 && self.fields.len() == names.len(),
+            None => !self.truncated,
+        }
+    }
+
     /// The header's size and TTL for a hash, as many names as are read so far.
     fn hash_meta(&self) -> String {
         let loaded = self.names_cursor.and(self.all_names.as_ref()).map(|names| names.len());
@@ -634,6 +644,7 @@ impl KeyDetail {
                 names_cursor: None,
                 descending: false,
                 editable: false,
+                truncated: false,
             },
         );
         ctx.load_key(LoadRequest { key: id, scroll, reuse: true, announce: false });
@@ -654,6 +665,7 @@ impl KeyDetail {
             names_cursor: None,
             descending: false,
             editable: true,
+            truncated: false,
         };
         self.0.shared.fetched.lock().insert((connection.to_string(), key.to_string()), fetch);
     }

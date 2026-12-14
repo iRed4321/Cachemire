@@ -81,7 +81,7 @@ impl From<cachemire_core::error::Error> for WriteError {
 
 /// `json` (valid JSON) laid out two spaces a level when `pretty`, on one line otherwise.
 /// Strings and numbers are copied as written: unlike re-serializing, no digit or escape changes.
-fn relayout(json: &str, pretty: bool) -> String {
+pub(super) fn relayout(json: &str, pretty: bool) -> String {
     let mut out = String::with_capacity(json.len() + json.len() / 2);
     let mut depth = 0usize;
     let newline = |out: &mut String, depth: usize| {

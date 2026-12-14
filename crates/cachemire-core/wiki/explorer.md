@@ -188,10 +188,11 @@ UTF-8), which the UI shows read-only.
 
 ### Export reads
 
-[`read_for_export`](crate::explorer::read_for_export) reads a key whole (up to
-`EXPORT_MAX_ITEMS`, 1 000 000 entries, marked `truncated` beyond) and returns an
+[`read_for_export`](crate::explorer::read_for_export) reads a key whole (a string with `GET`, a collection
+up to `EXPORT_MAX_ITEMS`, 1 000 000 entries, marked `truncated` beyond) and returns an
 [`ExportedKey`](crate::explorer::ExportedKey), or `None` once the key is gone. It is used by
-[`export_files`](crate::wiki::utilities).
+[`export_files`](crate::wiki::utilities), and through
+[`read_key_for_export`](crate::explorer::read_key_for_export) (its own session) by the key panel's exports.
 
 ## Writing
 

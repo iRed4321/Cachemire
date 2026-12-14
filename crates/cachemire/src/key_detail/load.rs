@@ -247,6 +247,7 @@ fn fetched_key(details: KeyDetails, descending: bool) -> FetchedKey {
         names_cursor: details.names_cursor,
         descending,
         editable: details.key_type == RedisValueType::Hash || (details.key_type == RedisValueType::String && !details.truncated),
+        truncated: details.key_type != RedisValueType::Hash && details.truncated,
     };
     fetch.meta = if details.key_type == RedisValueType::Hash {
         fetch.hash_meta()
