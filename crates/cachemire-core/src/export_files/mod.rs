@@ -138,30 +138,34 @@ fn item(key: &str, read: &ExportedKey) -> Value {
 /// How many chunks wait for the file's thread before the export waits for it.
 const SINK_QUEUE: usize = 32;
 
-/// A file written on a blocking thread, fed chunks through a bounded channel; the
-/// thread creates the file, appends what it is sent, and stops at the first error.
+/// A file written on a blocking thread, fed chunks through a bounded channel: the thread
+/// writes `<path>.partial`, stopping at the first error, and [`Sink::finish`] renames it to `path`.
 struct Sink {
     sender: Option<tokio::sync::mpsc::Sender<Vec<u8>>>,
     thread: Option<tokio::task::JoinHandle<std::io::Result<()>>>,
     // set once the thread has the file open, so `discard` never removes one it didn't make
     created: std::sync::Arc<AtomicBool>,
+    path: PathBuf,
+    partial: PathBuf,
 }
 
 impl Sink {
     fn start(path: &Path) -> Self {
         let (sender, mut receiver) = tokio::sync::mpsc::channel::<Vec<u8>>(SINK_QUEUE);
-        let path = path.to_path_buf();
+        let partial = path.with_added_extension("partial");
         let created = std::sync::Arc::new(AtomicBool::new(false));
         let opened = created.clone();
+        let writing = partial.clone();
         let thread = tokio::task::spawn_blocking(move || {
-            let mut file = BufWriter::new(crate::persist::create_private(&path)?);
+            let mut file = BufWriter::new(crate::persist::create_private(&writing)?);
             opened.store(true, Ordering::Relaxed);
             while let Some(chunk) = receiver.blocking_recv() {
                 file.write_all(&chunk)?;
             }
-            file.flush()
+            file.flush()?;
+            file.get_ref().sync_all()
         });
-        Self { sender: Some(sender), thread: Some(thread), created }
+        Self { sender: Some(sender), thread: Some(thread), created, path: path.to_path_buf(), partial }
     }
 
     /// Hands `chunk` to the thread; the error that stopped it if it has stopped.
@@ -183,18 +187,19 @@ impl Sink {
         }
     }
 
-    /// Writes what is queued, flushes and closes the file.
+    /// Writes what is queued, flushes and closes the file, then puts it in place of `path`.
     async fn finish(&mut self) -> Result<(), Error> {
         self.sender = None;
-        self.join().await
+        self.join().await?;
+        tokio::fs::rename(&self.partial, &self.path).await.map_err(io_error)
     }
 
-    /// Stops the thread and removes the file it made.
-    async fn discard(mut self, path: &Path) {
+    /// Stops the thread and removes the partial file it made; `path` stays as it was.
+    async fn discard(mut self) {
         self.sender = None;
         let _ = self.join().await;
         if self.created.load(Ordering::Relaxed) {
-            let _ = tokio::fs::remove_file(path).await;
+            let _ = tokio::fs::remove_file(&self.partial).await;
         }
     }
 }
@@ -236,7 +241,7 @@ pub async fn run(
         };
         let mut writer: Option<Sink> = None;
         let mut written = 0;
-        // whether the export was cancelled, or why it failed; the file is removed in both cases
+        // whether the export was cancelled, or why it failed; the partial file is removed in both cases
         let result: Result<bool, Error> = async {
             for key in keys {
                 if cancel.load(Ordering::Relaxed) {
@@ -294,7 +299,7 @@ pub async fn run(
             Ok(false) => {}
             Ok(true) | Err(_) => {
                 if let Some(writer) = writer.take() {
-                    writer.discard(&path).await;
+                    writer.discard().await;
                 }
                 return result.map(|_| Outcome { keys: done, cancelled: true, skipped });
             }

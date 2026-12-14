@@ -33,6 +33,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Export**: "Export every field" and the table's CSV hold the whole key, not only the rows loaded
 - **Export**: the CSV gets a column for every key a row has, not only those all rows share
 - **Export**: JSON exports and copies keep numbers as stored (`10.10`, big integers); the view shows `1.0` and `1e300` as written
+- **Export**: cancelling or failing an export no longer deletes the file it was going to replace
 - **Key tabs**: a hash whose fields expire or are deleted while scrolling no longer repeats or skips fields
 - **Key tabs**: editing or renaming a hash field keeps the field's expiry (Redis 7.4+, Valkey 9)
 - **Key tabs**: listing a big hash's fields on Redis before 7.4 no longer downloads every value
