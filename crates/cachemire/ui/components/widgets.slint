@@ -589,9 +589,6 @@ export component WheelScroller inherits TouchArea {
     }
 }
 
-// A button of the modal windows (connection form, settings): as wide as its
-// label needs (a translation can be longer than English), and never narrower
-// than a standard button.
 // A dialog's backdrop or a menu's outside: what it covers neither scrolls under the wheel
 // nor takes clicks; Ctrl+wheel goes on to the window's zoom
 export component BackdropArea inherits TouchArea {
@@ -603,6 +600,9 @@ export component BackdropArea inherits TouchArea {
     }
 }
 
+// A button of the modal windows (connection form, settings): as wide as its
+// label needs (a translation can be longer than English), and never narrower
+// than a standard button.
 export component ModalButton inherits Rectangle {
     in property <string> text;
     // the blue call to action, or the outlined neutral one

@@ -1,7 +1,6 @@
-//! Editing a value: an open row's field in the value editor as JSON, YAML, XML or raw
-//! text, colored as it's typed, then written back to its hash field or string key once
-//! it's valid; or a new field of a hash, written once it has a name and a value; or one
-//! cell of the table (`cell`), the rest of its value left as it is.
+//! Editing a value in the value editor (JSON, YAML, XML or raw text, colored as it's typed), written
+//! back once valid: an open row's field or string, a new hash field once named, or one table cell
+//! (`cell`), the rest of its value left as it is.
 
 use parking_lot::Mutex;
 use std::cell::RefCell;

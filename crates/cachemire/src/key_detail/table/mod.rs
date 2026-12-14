@@ -280,10 +280,9 @@ fn table_cell_text(value: Option<&Value>, needles: &[String], case_sensitive: bo
     highlight_needle_matches(paragraphs, needles, case_sensitive)
 }
 
-/// Builds the table for `fields` (see [`table_source_rows`] and [`table_columns`]),
-/// empty when there's nothing to tabulate, with its rows in `sort`'s order (ignored if
-/// that column can't be sorted). Cell coloring is spread across cores; `needles` are
-/// highlighted in every cell, case-sensitively per `case_sensitive`.
+/// Builds the table for `fields` (see [`table_source_rows`] and [`table_columns`]), empty when there's
+/// nothing to tabulate, rows in `sort`'s order (ignored if that column can't be sorted). Cells are
+/// colored across cores, `needles` highlighted in each, case-sensitively per `case_sensitive`.
 pub(super) fn build_table(fields: &[Arc<Field>], needles: &[String], case_sensitive: bool, sort: Option<TableSort>) -> TableData {
     let TableLayout { mut rows, columns, sortable, sort } = table_layout(fields, sort);
     let total_rows = rows.len();

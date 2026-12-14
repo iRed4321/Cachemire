@@ -115,6 +115,9 @@ to them.
 | `KeyScroll`, `ExportPrefs` (in `key-detail-types.slint`) | scroll positions and open rows; export format switches | `key_detail::scroll`, [`crate::tabs`] (saves them per tab), [`crate::settings`] |
 | `ValueEditor`, `KeyNameDialog`, `FolderDeleteDialog` | edit modals | `key_detail::edit`, `keyspace::edit` |
 | `KeyringDialog`, `SecretsPrompt`, `HostKeyDialog` | secret and SSH-trust prompts | [`crate::keyring_dialogs`], [`crate::host_key_dialog`] |
+| `ClusterBrowser` (declared in its component file) | "Find Redis" in a Kubernetes cluster | [`crate::cluster_browser`] |
+| `Notifications` (declared in its component file) | the notifications stacked in a corner: text, link, button | [`crate::notifications`] |
+| `ScopeColor`, `Formats` (in `key-detail-widgets.slint`) | the smart box's scope colors; the names of the "Show as" formats | Slint-only (`key_detail::formats` follows the order of `Formats.names`) |
 | `Theme` | design tokens, zoom, profile tint | zoom is Slint-only; the tint is set from [`crate::connections::profiles`] |
 | `Hint` | the hover tooltip | Slint-only (components raise it, `main.slint` draws it) |
 
@@ -278,8 +281,8 @@ never steals input) kept inside the window.
 
 ## 7. Shortcuts
 
-[`crate::shortcuts`] owns the keys of the app's own actions. Eleven `Spec`s (action, settings code,
-`Scope`, default chords) give: zoom in/out/reset, search, close tab (scope `Window`); run statement/script,
+[`crate::shortcuts`] owns the keys of the app's own actions. Thirteen `Spec`s (action, settings code,
+`Scope`, default chords) give: zoom in/out/reset, search, close tab, connection list, refresh (scope `Window`); run statement/script,
 suggest, history previous/next (scope `Query`); save value (scope `ValueEditor`). Keys chosen in
 Settings are stored in the settings and applied by `set_keys` to the `Shortcuts` global as Slint
 `keys` values.

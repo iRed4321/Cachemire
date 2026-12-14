@@ -258,10 +258,9 @@ component HistoryPopup inherits PopupWindow {
     }
 }
 
-// The box of a query tab: a multi-line Redisql editor with line numbers and completion, and the
-// grip that resizes it. Its buttons are in the results' header (QueryToolbar), which send it
-// `command`s. Its completion list overflows onto what is below it, which it paints over
-// through the `z` it is given where it is placed.
+// The box of a query tab: a Redisql editor with line numbers, completion and a resize grip. Its
+// buttons are in the results' header (QueryToolbar), which sends it `command`s. Its completion
+// list overflows onto what is below it, painted over through the `z` it is given where placed.
 export component QueryEditor inherits Rectangle {
     background: transparent;
     in-out property <string> query <=> QueryTab.text;

@@ -1,6 +1,5 @@
-//! A stand-in for Cachemire, packed in the real MSI to try installing, updating and removing it:
-//! a message box with the app's icon and the version it was built as, and a file in the app's
-//! data folder, for the uninstaller's "delete my data" checkbox. It shows the link it was opened with.
+//! A stand-in for Cachemire in the real MSI: a message box with the icon, its version and the link
+//! it was opened with, and a file in the data folder for the uninstaller's "delete my data" box.
 //! Installed for the user only, it is just copied to their folder, to delete by hand.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 

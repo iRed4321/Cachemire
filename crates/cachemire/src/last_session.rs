@@ -22,7 +22,7 @@ const SAVE_INTERVAL: Duration = Duration::from_secs(30);
 thread_local! {
     // what was last written, so an unchanged session isn't written again
     static WRITTEN: RefCell<Option<LastSession>> = const { RefCell::new(None) };
-    // the connection to get back to, until the startup update check lets it
+    // the connection to get back to, set by `restore` and taken by `reconnect`
     static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(None) };
 }
 

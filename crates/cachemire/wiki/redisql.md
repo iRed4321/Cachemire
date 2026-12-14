@@ -183,7 +183,7 @@ flowchart LR
 `show_error` writes the three properties. The `highlight` callback receives them with the current
 text and only draws the mark when `error_text == text`, i.e. while the box still holds exactly what
 was run; any edit removes it. The mark is a translucent red background behind the characters
-(`ACCENT_RED` at 40 % alpha).
+(the theme's `error` paint at 40 % alpha).
 
 ## Highlighting
 
@@ -266,7 +266,7 @@ Recording happens in `run` (see above), not in the history popup.
 `save-requested(name, global)` calls
 [`SettingsStore::create_saved_query`](cachemire_core::settings::SettingsStore::create_saved_query)
 with the box's text and the window's connection id (empty id for a global one); a failure (empty
-name, empty text) is shown as a toast.
+name, empty text) is shown as a "Saving failed" notification.
 
 The sidebar's Query view is [`saved`](crate::redisql::saved):
 

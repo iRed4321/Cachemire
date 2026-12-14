@@ -194,7 +194,7 @@ flowchart LR
   HK -->|"Cancelled /<br/>NotSaved"| D
   E -->|"Ok(connection)"| OK["Connected"]
   E -->|"Err(e)"| D["Disconnected<br/>status_detail = e.localized()<br/>ssh_failed = (kind == Tunnel)"]
-  OK -->|"x in the pill<br/>(disconnect)"| N["none"]
+  OK -->|"Disconnect in the<br/>pill's more menu"| N["none"]
   N -.- NN["clears the active<br/>connection, drops<br/>its tabs and pool"]
 ```
 

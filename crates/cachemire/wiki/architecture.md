@@ -43,14 +43,15 @@ Three rules hold the layers apart:
 
 | Step | What | Why it is there |
 |---|---|---|
-| 1 | [`logging::init`](crate::logging::init) with the `logs/` folder next to the data file | the log must exist before anything can fail |
+| 0 | Windows: `KUBE_RS_UNSTABLE_CREATE_NO_WINDOW`, then `install::run_task` (a helper task given as first argument: check a version, switch or update an install, uninstall) returns early | a helper never opens a window |
+| 1 | [`logging::init`](crate::logging::init) with the `logs/` folder next to the data file, then rustls' `ring` provider | the log must exist before anything can fail |
 | 2 | [`links::from_args`](crate::links) reads a `cachemire://` link from the arguments | a launch may be a link |
 | 3 | [`lock_instance`](cachemire_core::state::lock_instance) | only one instance may save to the data directory |
 | 4 | if the lock is [`Taken`](cachemire_core::state::InstanceLock::Taken): hand the link to the running instance or show "already running", then return | a second instance never opens a window |
 | 5 | `select_backend`, `slint::set_xdg_app_id` | renderer choice (software on Windows), Wayland icon |
-| 6 | `MainWindow::new`, [`window_state::install`](crate::window_state), [`toast::init`](crate::toast::init), the winit event hook | the window and what listens to it |
+| 6 | `MainWindow::new`, [`window_state::install`](crate::window_state), [`toast::init`](crate::toast::init), [`notifications::init`](crate::notifications), the winit event hook | the window and what listens to it |
 | 7 | window callbacks owned by `main`: drag, maximize, clipboard probe | tiny platform glue |
-| 8 | [`AppState::load`](cachemire_core::state::AppState::load) | reads connections, settings, history from disk |
+| 8 | `is_first_start`, then [`AppState::load`](cachemire_core::state::AppState::load) | reads connections, settings, history from disk (a file it can't read is moved aside) |
 | 9 | [`i18n::apply`](crate::i18n::apply) with the saved language | needs the window (Slint translations) and the settings |
 | 10 | [`runtime::spawn`](cachemire_core::runtime::spawn) | the Tokio runtime on its own thread |
 | 11 | [`updates::announce_update`](crate::updates::announce_update) | "Cachemire was updated" once after an update |
@@ -59,7 +60,8 @@ Three rules hold the layers apart:
 | 14 | [`connections::keep_active_in_step`](crate::connections::keep_active_in_step) | nothing is connected yet, so no connection stays "active" from the last run |
 | 15 | open the link given, else [`last_session::restore`](crate::last_session::restore) | the only two things that connect at startup |
 | 16 | [`last_session::keep_saved`](crate::last_session::keep_saved), [`links::watch`](crate::links) | timers and the link inbox |
-| 17 | `window.run()` (the Slint event loop), then [`last_session::save`](crate::last_session::save) and the window state save | exit |
+| 17 | Windows: `shutdown::register_restart`, `shutdown::on_end` (the same saves as step 18, at a Windows shutdown) | a shutdown ends the process without returning from the event loop |
+| 18 | `window.run()` (the Slint event loop), then [`last_session::save`](crate::last_session::save), the window state save, `delete_temporary_relays`, `persist::flush` (up to 5 s for the saves still queued), the instance lock let go, [`updates::restart_if_updated`](crate::updates::restart_if_updated) | exit |
 
 [`app::wire`](crate::app::wire) is the one place the handlers are attached, for the app and for the UI
 tests (`ui_tests::install_app`) alike. The `init`s that need the shared [`App`](crate::app::App) take
@@ -80,6 +82,7 @@ session" is on, in which case [`last_session`](crate::last_session) reconnects. 
 | [`connections`](crate::connections) | picker, form, connect, profiles, import/export | [connections](crate::wiki::connections) |
 | [`cloud`](crate::cloud) | AWS account sign-in, cloud endpoints | [connections](crate::wiki::connections) |
 | [`keyring_dialogs`](crate::keyring_dialogs), [`host_key_dialog`](crate::host_key_dialog) | ask about secrets, ask about SSH host keys | [connections](crate::wiki::connections) |
+| [`cluster_browser`](crate::cluster_browser) | "Find Redis" in a Kubernetes cluster | [connections](crate::wiki::connections) |
 | [`keyspace`](crate::keyspace) | key tree: walk, rows, edit, selection | [keys_and_tabs](crate::wiki::keys_and_tabs) |
 | [`key_detail`](crate::key_detail) | key panel: load, fields, table, edit, export | [keys_and_tabs](crate::wiki::keys_and_tabs) |
 | [`search`](crate::search) | search tabs | [keys_and_tabs](crate::wiki::keys_and_tabs) |
@@ -87,11 +90,13 @@ session" is on, in which case [`last_session`](crate::last_session) reconnects. 
 | [`redisql`](crate::redisql) | query panel and query tabs, saved queries | [redisql](crate::wiki::redisql) |
 | [`settings`](crate::settings) | Settings dialog glue | [settings](crate::wiki::settings) |
 | [`i18n`](crate::i18n) | `apply` the language | [i18n](crate::wiki::i18n) |
-| [`links`](crate::links), [`updates`](crate::updates), [`window_state`](crate::window_state), [`last_session`](crate::last_session), [`logging`](crate::logging) | platform-ish services | [platform](crate::wiki::platform) |
+| [`links`](crate::links), [`updates`](crate::updates), [`install`](crate::install), [`window_state`](crate::window_state), [`last_session`](crate::last_session), [`logging`](crate::logging) | platform-ish services; `install` runs the Windows helper tasks and the install switch | [platform](crate::wiki::platform) |
+| `shutdown` (Windows only) | a Windows shutdown: save and quit, or hold it | [platform](crate::wiki::platform) |
 | [`server_stats`](crate::server_stats) | polls memory use of the connected server every 3 s | [state](crate::wiki::state) |
 | [`shortcuts`](crate::shortcuts) | configurable keyboard shortcuts | [ui](crate::wiki::ui) |
-| [`styled_text`](crate::styled_text), [`table_text`](crate::table_text), [`theme`](crate::theme) | text/colour helpers for Slint, themes | [ui](crate::wiki::ui) |
+| [`styled_text`](crate::styled_text), [`table_text`](crate::table_text), [`theme`](crate::theme), [`fonts`](crate::fonts) | text/colour helpers for Slint, themes, the font lists | [ui](crate::wiki::ui) |
 | [`toast`](crate::toast) | transient toasts placed at the pointer | [errors](crate::wiki::errors) |
+| [`notifications`](crate::notifications) | notifications: failures, updates, results with a button | [errors](crate::wiki::errors) |
 | [`value_actions`](crate::value_actions) | clipboard and value actions | [keys_and_tabs](crate::wiki::keys_and_tabs) |
 | `drag_latch` (Windows only) | window drag workaround | [platform](crate::wiki::platform) |
 | `ui_tests` (tests only) | headless UI harness | [testing](crate::wiki::testing) |

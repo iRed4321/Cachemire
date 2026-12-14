@@ -665,9 +665,8 @@ export component MainWindow inherits Window {
             height: self.preferred-height;
         }
 
-        // the dialogs are placed by hand (`x`, `y`): an overlay doesn't count toward the size
-        // of what it covers
-        // takes the keyboard while open, so what is typed stays out of the window behind; an Esc
+        // dialogs are placed by hand (`x`, `y`): an overlay doesn't count toward what it covers.
+        // This one takes the keyboard while open, so typing stays out of the window behind; an Esc
         // no field inside took ends up here
         if Preferences.open: FocusScope {
             x: 0px;

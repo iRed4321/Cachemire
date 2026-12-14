@@ -58,7 +58,7 @@ The path is completed from the loaded values. Show the result as a **field/value
 
 ### Search and query across keys
 
-- 🧭 **Search** the whole instance: a word or glob checked against every key's name, field names and values.
+- 🧭 **Search** the whole instance: a piece of text (case and accents ignored) looked for in every key's name, field names and values.
 - 🧮 **Redisql**, a small query language to pull rows out of keys that hold JSON and join them like SQL:
 
   ```
@@ -120,7 +120,13 @@ Download the file for your system from the [releases page](https://github.com/iR
 
 ## Build from source
 
-You need a recent stable **Rust**. On Linux, you also need a running Secret Service and Wayland or X11.
+You need a recent stable **Rust**. On Linux, you also need a running Secret Service and Wayland or X11, and these
+packages to build (Debian and Ubuntu names):
+
+```sh
+sudo apt install pkg-config libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libx11-dev libxcb1-dev
+```
 
 ```sh
 cargo run --release
@@ -134,7 +140,7 @@ Add a connection from the title bar (**New connection…**), pick it, and browse
 | `cargo run --profile fast` | optimized, no LTO: rebuilds in seconds, good for trying the real thing |
 | `cargo run --release` | LTO, stripped: the one to ship |
 
-`cargo test` runs the unit tests and the headless UI ones. `cargo xtask e2e` runs the end-to-end tests: the app and its core against a throwaway Redis server, a local `redis-server` (or `valkey-server`) if there is one, else Docker's `redis:7.4`, else on Windows the `redis-server` of WSL. Each test takes an emptied database of its own.
+`cargo test` runs the unit tests and the headless UI ones. `cargo xtask e2e` runs the end-to-end tests: the app and its core against a throwaway Redis server, a local `redis-server` (or `valkey-server`) if there is one, else Docker's `redis:7.4-alpine`, else on Windows the `redis-server` of WSL. Each test takes an emptied database of its own.
 
 Installers are built with `cargo xtask build-windows` (MSI and portable zip), `cargo xtask build-deb` and `cargo xtask build-appimage` (or both from one build with `cargo xtask build-linux`).
 

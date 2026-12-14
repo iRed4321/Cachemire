@@ -10,6 +10,7 @@ Where to look:
 - `crates/cachemire-core/src/error.rs`: `Error`, `Invalid`, `NotFound`, `Timeout`, `FileError`,
   `SystemError`, `ErrorKind`, `Error::kind`.
 - Sub-enums defined next to their feature: [`TunnelError`](crate::connection::ssh_tunnel::TunnelError),
+  [`KubeError`](crate::connection::kube_tunnel::KubeError),
   [`AwsError`](crate::aws::AwsError), [`QueryError`](crate::redisql::QueryError),
   [`ParseError`](crate::json_path::ParseError), [`KeyringError`](crate::secret_vault::KeyringError) and
   [`VaultError`](crate::secret_vault::VaultError).
@@ -23,6 +24,7 @@ Where to look:
   |-- Timeout(Timeout)          something took too long                     (Connect { seconds })
   |-- Redis(redis::RedisError)  the server or the wire failed               (as the client reports it)
   |-- Tunnel(Box<TunnelError>)  SSH tunnel                                  (boxed: the largest)
+  |-- Kube(Box<KubeError>)      Kubernetes tunnel, EKS sign-in              (boxed)
   |-- Keyring(KeyringError)     OS credential store           --- Vault(VaultError) | ...
   |-- File(FileError)           Io | Json | NoFileName
   |-- Cloud(AwsError)           AWS sign-in and listing
@@ -46,6 +48,7 @@ Where to look:
 | [`FileError`](crate::error::FileError) | a file couldn't be read or written | `Io`, `Json`, `NoFileName(PathBuf)` | [`persist`](crate::persist) and stores |
 | [`SystemError`](crate::error::SystemError) | the OS or runtime failed otherwise | `Task(JoinError)`, `Panicked(String)` | a joined task that failed; a blocking job that panicked |
 | `TunnelError` | the tunnel couldn't be set up | `UnknownHostKey`, `HostKeyChanged`, `LoginRefused`, `Connect`, `Unreachable`, `Tls` | [`ssh_tunnel`](crate::connection::ssh_tunnel) |
+| `KubeError` | the Kubernetes tunnel couldn't be set up | `Config`, `Unauthorized`, `EksRefused`, `EksPrivate`, `SecretKey`, `NoSelector`, `NoReadyPod`, `RelayFailed` | [`kube_tunnel`](crate::connection::kube_tunnel) |
 | `AwsError` | AWS refused or failed | `NoProfile`, `SignInTimedOut`, `RoleRefused`, `Service` | [`aws`](crate::aws) |
 | `QueryError` | a query can't be understood or run | `UnterminatedQuote`, `MissingFrom`, `KeyNotFound`, `StringTooBig` | [`redisql`](crate::redisql) |
 | `ParseError` | a filter path is malformed | `ExpectedKey`, `UnclosedQuote`, `IndexTooBig` | [`json_path`](crate::json_path) |
@@ -68,7 +71,7 @@ The user sees the same sentence translated by the app; the two must read identic
   template (`UnknownScheme(String)`, `Timeout::Connect { seconds }`).
 - `Display` text of the backend errors (`TunnelError`, `QueryError`, `AwsError`) differs in style:
   `Invalid`, `NotFound`, `QueryError` and `AwsError` use sentences that start with a capital and end with
-  a full stop or example; `TunnelError` and the keyring messages are lower-case clauses meant to
+  a full stop or example; `TunnelError`, `KubeError` and the keyring messages are lower-case clauses meant to
   follow a prefix. The app mirrors each exactly.
 
 ## `source()` and conversions
@@ -77,7 +80,7 @@ The user sees the same sentence translated by the app; the two must read identic
 - `#[from]` conversions let `?` lift a sub-error into `Error`: `Invalid`, `NotFound`, `Timeout`,
   `RedisError`, `KeyringError`, `FileError`, `AwsError`, `QueryError`, `ParseError`, `SystemError`.
 - Written by hand: `JoinError -> Error::System(SystemError::Task)`; `TunnelError -> Error::Tunnel(Box)`
-  (the box keeps `Error` small); `VaultError -> Error::Keyring(KeyringError::Vault)`.
+  (the box keeps `Error` small), `KubeError -> Error::Kube(Box)` likewise; `VaultError -> Error::Keyring(KeyringError::Vault)`.
 - [`VaultError`](crate::secret_vault::VaultError) is `Clone` (its causes are in `Arc`s) because
   [`staged`](crate::secret_vault::staged) replays the vault's answers; see the
   [secrets](crate::wiki::secrets) chapter.
@@ -93,7 +96,7 @@ The user sees the same sentence translated by the app; the two must read identic
 |---|---|
 | `Invalid` | `Invalid`, `BinaryData`, and `QueryError` about values that can't be queried |
 | `NotFound` | `NotFound`, `QueryError::KeyNotFound`, `AwsError::NoProfile` / `ProfileNotFound` |
-| `Tunnel` | any `TunnelError` |
+| `Tunnel` | any `TunnelError` or `KubeError` |
 | `Auth` | a Redis `WRONGPASS` / `NOAUTH` or authentication failure |
 | `Denied` | a Redis `NOPERM`, and `ReadOnly` |
 | `Network` | an I/O error, a refused or dropped connection |

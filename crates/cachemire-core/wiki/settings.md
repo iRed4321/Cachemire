@@ -85,10 +85,14 @@ comment):
 
 - preferences: `language`, `export_escaped`, `opening_view`, `last_view_table`, `restore_session`,
   `hold_shutdown` (Windows),
-  `check_updates_at_startup`, `update_channel`, `accept_new_ssh_host_keys`, `server_search`,
-  `search_depth`, `shortcuts`, `theme_mode` ([`ThemeMode`](crate::settings::ThemeMode), none until picked),
+  `check_updates_at_startup`, `update_channel`, `background_updates` (Windows: the update found at startup
+  installs itself for the next start), `accept_new_ssh_host_keys`, `server_search`,
+  `search_depth`, `zoom` (percent, 0 until chosen), `shortcuts`, `theme_mode`
+  ([`ThemeMode`](crate::settings::ThemeMode), none until picked),
   `dark_theme`, `light_theme`, `syntax_theme` (names the app gives its themes), and `theme`, the one theme
-  of older versions, read by the app until the others are picked;
+  of older versions, read by the app until the others are picked; `ui_font` and `mono_font` (family names,
+  "" for the app's own);
+- `last_version`: the version that ran last, to tell at startup that the app was updated since;
 - lists: `ssh_profiles` (+ `active_ssh_profile`), `connection_profiles`, `saved_queries`;
 - `cloud`: per AWS account / endpoint overrides, plus which local AWS profile last listed what, and
   the pinned cloud connections as last listed ([`PinnedCloud`](crate::settings::PinnedCloud): profile,

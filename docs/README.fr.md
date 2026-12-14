@@ -60,7 +60,7 @@ Le chemin est complété à partir des valeurs chargées. Affichez le résultat 
 
 ### Chercher et interroger plusieurs clés
 
-- 🧭 **Recherche globale** : un mot ou un motif est comparé au nom, aux noms de champs et aux valeurs de toutes les clés de l'instance.
+- 🧭 **Recherche globale** : un bout de texte (sans tenir compte de la casse ni des accents) est cherché dans le nom, les noms de champs et les valeurs de toutes les clés de l'instance.
 - 🧮 **Redisql**, un petit langage de requête qui extrait des lignes des clés contenant du JSON et les joint comme en SQL :
 
   ```
@@ -122,7 +122,13 @@ Téléchargez le fichier correspondant à votre système sur la [page des versio
 
 ## Compiler depuis les sources
 
-Il vous faut un **Rust** stable récent. Sous Linux, il faut également un Secret Service actif et Wayland ou X11.
+Il vous faut un **Rust** stable récent. Sous Linux, il faut également un Secret Service actif et Wayland ou X11, et
+ces paquets pour compiler (noms Debian et Ubuntu) :
+
+```sh
+sudo apt install pkg-config libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libx11-dev libxcb1-dev
+```
 
 ```sh
 cargo run --release
@@ -136,7 +142,7 @@ Ajoutez une connexion depuis la barre de titre (**Nouvelle connexion…**), sél
 | `cargo run --profile fast` | optimisé, sans LTO : recompile en quelques secondes, idéal pour essayer l'application réelle |
 | `cargo run --release` | avec LTO, sans symboles : la version à distribuer |
 
-`cargo test` lance les tests unitaires et ceux de l'interface sans fenêtre. `cargo xtask e2e` lance les tests de bout en bout : l'application et son cœur face à un serveur Redis jetable, un `redis-server` (ou `valkey-server`) local s'il y en a un, sinon le `redis:7.4` de Docker, sinon sous Windows le `redis-server` de WSL. Chaque test prend une base vidée rien que pour lui.
+`cargo test` lance les tests unitaires et ceux de l'interface sans fenêtre. `cargo xtask e2e` lance les tests de bout en bout : l'application et son cœur face à un serveur Redis jetable, un `redis-server` (ou `valkey-server`) local s'il y en a un, sinon le `redis:7.4-alpine` de Docker, sinon sous Windows le `redis-server` de WSL. Chaque test prend une base vidée rien que pour lui.
 
 Les installeurs se construisent avec `cargo xtask build-windows` (MSI et zip portable), `cargo xtask build-deb` et `cargo xtask build-appimage` (ou les deux à partir d'une seule compilation avec `cargo xtask build-linux`).
 

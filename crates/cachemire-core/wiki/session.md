@@ -212,7 +212,7 @@ implementations exist and the explorer picks one at run time.
 
 [`Session::entry_heads`](crate::session::Session::entry_heads) takes a slice of
 [`TypedKey`](crate::session::TypedKey)s and queues, per key, a type-appropriate read of at most
-`limit` entries (`push_head_read`): `GETRANGE` for a string (first `SEARCH_STRING_BYTES`, 1 MB),
+`limit` entries (`head_read`): `GETRANGE` for a string (first `SEARCH_STRING_BYTES`, 1 MB),
 `HSCAN`, `LRANGE`, `SSCAN`, `ZRANGE ... WITHSCORES`, `XRANGE ... COUNT`. Errors are ignored
 per key (`ignore_errors`), so a key that vanished or changed type yields no entries. Replies
 are turned into `(field, value)` pairs by `entries_of_reply`; the mapping is:

@@ -142,9 +142,8 @@ pub(super) fn build_all_values_table(
     filter: &SearchFilter,
     expanded: &FxHashSet<String>,
 ) -> (i32, Vec<AllValuesRowData>) {
-    // spread across cores too: a big hash means a big scan, and each field's
-    // `filter.matches` is now independent (memoized lowercasing lives on the
-    // `Field`/`SearchFilter` instances, not in any shared mutable state)
+    // spread across cores: each field's `filter.matches` is independent (its memoized
+    // lowercasing lives on the `Field` and `SearchFilter`, no shared mutable state)
     let matching: Vec<&Field> = fields.par_iter().map(|f| &**f).filter(|f| filter.matches(f)).collect();
 
     let field_chars = matching

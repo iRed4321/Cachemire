@@ -16,6 +16,7 @@ How the branches work, how to ship a beta, a stable release or an urgent fix, ho
 - [Command reference](#command-reference)
 - [Building packages locally](#building-packages-locally)
 - [Trying the installer](#trying-the-installer)
+- [Trying the user install](#trying-the-user-install)
 - [Troubleshooting](#troubleshooting)
 
 ## How it works
@@ -117,7 +118,7 @@ Only HEAD is released: uncommitted changes aren't part of it, and `cargo ship` s
 
    Answering anything else calls it off: nothing is written, committed or pushed.
 
-3. **That's all.** GitHub merges the pull request once its checks pass, and the Release workflow publishes `v3.2.0` with the changelog section as its notes. `next` is free meanwhile: what you commit there goes into the next version, as `stable/3.2.0` doesn't move. The next `cargo ship` brings the merge into `next` (see [Bringing main into next](#bringing-main-into-next)).
+3. **That's all.** GitHub merges the pull request once its checks pass, and the Release workflow publishes `v3.2.0` with the changelog section as its notes. `next` is free meanwhile: what you commit there goes into the next version, as `stable/3.2.0` only moves if you run `cargo ship stable` again (see [Troubleshooting](#troubleshooting)). The next `cargo ship` brings the merge into `next` (see [Bringing main into next](#bringing-main-into-next)).
 
 `cargo ship stable` releases the betas' version as stable (`3.2.0-beta.3` → `3.2.0`). With no betas since the last stable release, name the new version: `cargo ship stable --minor` (`3.1.1` → `3.2.0`) or `--major` (`4.0.0`). Add `--yes` to skip the question.
 
@@ -325,13 +326,13 @@ A pull request closed without being merged, or without the label, releases nothi
 | Clippy, Tests | Ubuntu, Windows | side by side on each OS: Clippy; the tests with nextest, the end-to-end ones beside the others (both skipped by a try build: its pull request's checks run them) |
 | Windows | Windows | builds the MSI and the portable zip as that version (a beta or a try build without LTO: `--fast`, stripped) |
 | Linux | Ubuntu 24.04 | takes a stable release's notes from `CHANGELOG.md` (failing early if they're missing), builds the .deb and the AppImage (a beta or a try build without LTO, like Windows) |
-| GitHub release | Ubuntu | tags the commit, creates the release with the 4 files: a pre-release for a beta, the changelog notes for a stable release or a fix (not for a try build) |
+| GitHub release | Ubuntu | tags the commit, creates the release with the 5 files: a pre-release for a beta, the changelog notes for a stable release or a fix (not for a try build) |
 | Remove the release request | Ubuntu | for a beta: deletes the `release/*` branch, whatever happened, so the same request can be pushed again |
 | Summary | Ubuntu | a report of what was built and how long it took, on the run's page |
 
 On Windows, the jobs build on a Dev Drive (`CARGO_HOME`, `RUSTUP_HOME` and `target`), faster for the many files of a build; tools (nextest, WiX, cargo-deb, Redis) install in background steps while other steps run. Not WSL for the end-to-end tests' Redis: it can lock a Windows runner up, past every time limit.
 
-Only one release runs at a time; try builds run beside them, one per branch at a time. The tag is created only once everything passed, so a failed run leaves no tag and no release behind.
+Only one release runs at a time, and only one waits: GitHub keeps a single pending run per concurrency group, so a release requested while another waits cancels the waiting one (a beta pushed while a fix waits for its run cancels the fix's: **Re-run all jobs** on its page once the beta is done). Try builds run beside them, one per branch at a time. The tag is created only once everything passed, so a failed run leaves no tag and no release behind.
 
 The files of a release:
 
@@ -418,7 +419,7 @@ $ cargo xtask build-windows --as-version 3.1.0-beta.1 # the working tree, built 
 $ cargo xtask build-windows --stable --skip-installer # the latest stable exe and zip, no MSI
 ```
 
-`--as-version`, `--fast` and `--stable` don't combine. `--as-version` writes the version into `crates/cachemire/Cargo.toml` and `Cargo.lock` for the build and puts them back afterwards, so those two files must have no uncommitted changes.
+`--stable` goes with neither `--as-version` nor `--fast`, which build the working tree; `--as-version` and `--fast` combine (betas are built that way). `--as-version` writes the version into `crates/cachemire/Cargo.toml` and `Cargo.lock` for the build and puts them back afterwards, so those two files must have no uncommitted changes.
 
 To install the app on your own machine instead: `cargo xtask install` (`cargo install` plus the desktop entry and icons on Linux, or a Start menu shortcut on Windows; `--skip-binary` on Linux installs only the desktop entry and icons).
 

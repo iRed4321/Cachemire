@@ -28,10 +28,10 @@ Core functions are `async` where they touch the network (they run on the Tokio r
 | [`state`](crate::state) | [`AppState`](crate::state::AppState) (the shared stores), the instance lock, the data-file location, `resolve_connection`, read-only checks | in the app's *state* chapter |
 | [`runtime`](crate::runtime) | the Tokio runtime on its own thread | in the app's *runtime* chapter |
 | [`error`](crate::error) | [`Error`](crate::error::Error), its sub-enums and [`ErrorKind`](crate::error::ErrorKind) | [errors](crate::wiki::errors) |
-| [`connection`](crate::connection) | saved connections ([`store`](crate::connection::store)), [`client`](crate::connection::client), [`pool`](crate::connection::pool), [`tls`](crate::connection::tls), [`url`](crate::connection::url), [`ssh_tunnel`](crate::connection::ssh_tunnel) | [connection](crate::wiki::connection) |
+| [`connection`](crate::connection) | saved connections ([`store`](crate::connection::store)), [`client`](crate::connection::client), [`pool`](crate::connection::pool), [`tls`](crate::connection::tls), [`url`](crate::connection::url), [`tunnel`](crate::connection::tunnel), [`ssh_tunnel`](crate::connection::ssh_tunnel), [`kube_tunnel`](crate::connection::kube_tunnel) | [connection](crate::wiki::connection) |
 | [`secret`](crate::secret) | [`Secret`](crate::secret::Secret): zeroized text, `Debug` prints `***` | [secrets](crate::wiki::secrets) |
 | [`secret_vault`](crate::secret_vault) | the OS credential store and the policies for it | [secrets](crate::wiki::secrets) |
-| [`aws`](crate::aws) | `~/.aws` profiles, SSO sign-in, ElastiCache | [aws](crate::wiki::aws) |
+| [`aws`](crate::aws) | `~/.aws` profiles, SSO sign-in, ElastiCache, EKS | [aws](crate::wiki::aws) |
 | [`session`](crate::session) | [`Session`](crate::session::Session): every Redis command, with its reply decoded | [session](crate::wiki::session) |
 | [`explorer`](crate::explorer) | walking and searching the keyspace, reading a key's details | [explorer](crate::wiki::explorer) |
 | [`redisql`](crate::redisql) | the query language: lexer, parser, executor, completion, history, scripts | [redisql](crate::wiki::redisql) |
@@ -43,7 +43,8 @@ Core functions are `async` where they touch the network (they run on the Tokio r
 | [`redis_value_type`](crate::redis_value_type) | [`RedisValueType`](crate::redis_value_type::RedisValueType): string, hash, list... | [session](crate::wiki::session) |
 | [`server_info`](crate::server_info) | `INFO` readings such as used memory, and `format_bytes` | [session](crate::wiki::session) |
 | [`link`](crate::link) | `cachemire://` links to a key | in the app's *platform* chapter |
-| [`updates`](crate::updates) | looking for a newer release on GitHub, fetching its installer | in the app's *platform* chapter |
+| [`updates`](crate::updates) | looking for a newer release on GitHub, downloading its files checked against `SHA256SUMS` | in the app's *platform* chapter |
+| [`install`](crate::install) | how the app is installed on Windows (system, user, portable), switching between them, updating itself | in the app's *platform* chapter |
 | [`i18n`](crate::i18n) | [`Language`](crate::i18n::Language) and the languages there are translations for | in the app's *i18n* chapter |
 | `test_support` | helpers shared by tests (feature `test-support`) | in the app's *testing* chapter |
 | `e2e` | tests against a real Redis, run with `cargo xtask e2e` (tests only) | in the app's *testing* chapter |
@@ -55,9 +56,9 @@ Core functions are `async` where they touch the network (they run on the Tokio r
 | Chapter | What it covers |
 |---|---|
 | [errors](crate::wiki::errors) | The typed error system: `Error`, sub-enums, `ErrorKind`, conventions. |
-| [connection](crate::wiki::connection) | Saved connections, client, pool, TLS, SSH tunnel. |
+| [connection](crate::wiki::connection) | Saved connections, client, pool, TLS, SSH and Kubernetes tunnels. |
 | [secrets](crate::wiki::secrets) | `Secret`, the vault, policies, staged operations. |
-| [aws](crate::wiki::aws) | AWS profiles, ElastiCache, the SSO sign-in. |
+| [aws](crate::wiki::aws) | AWS profiles, ElastiCache, EKS, the SSO sign-in. |
 | [session](crate::wiki::session) | Commands on a server, timeouts, value types. |
 | [explorer](crate::wiki::explorer) | The keyspace walk, searches, key details. |
 | [redisql](crate::wiki::redisql) | The Redisql language pipeline. |
