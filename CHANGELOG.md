@@ -49,6 +49,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Key tree**: the right-click menu's delete confirmation fits in French too
 - **Key tree**: a folder delete, rename or new key acts on the connection it was asked on, even after switching
 - **Key tree**: the name dialog stays open while saving; renaming a key not yet saved checks the server first
+- **Key tree**: renaming a big folder is several times faster; a large open folder no longer slows the window
 - **Kubernetes**: after the computer sleeps, EKS and relay pod connections work again at once instead of failing for minutes
 - **Linux**: the .deb names the system libraries it needs, so it no longer installs where it can't start
 - **Redisql**: picking a completion right after an edit, or on names like `İstanbul`, no longer crashes the app

@@ -104,7 +104,8 @@ Decisions visible in the code:
 
 [`walk_keyspace`](crate::explorer::walk_keyspace) visits every key once with `SCAN COUNT 1000`
 on the background connection and hands typed pages ([`WalkBatch`](crate::explorer::WalkBatch)) to
-a callback. It stops after `max_keys` keys. `WalkBatch` carries `scanned`, `total` (`DBSIZE`, 0
+a callback, whose future it awaits before reading on: the caller's way to hold the walk back. It
+stops after `max_keys` keys. `WalkBatch` carries `scanned`, `total` (`DBSIZE`, 0
 if unknown), `done`, and `capped` (stopped by `max_keys` while the cursor was not finished).
 This is the variant that fills a flat key list, as opposed to the level-by-level tree.
 

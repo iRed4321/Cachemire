@@ -114,23 +114,30 @@ fn created(app: &App, window: &MainWindow, connection: &str, id: String) {
 /// Keys renamed on `connection`, as (old id, new id): moved in the tree, their tabs following them.
 fn moved(app: &App, window: &MainWindow, connection: &str, moves: Vec<(String, String)>) {
     {
+        // the indexes only, move by move: the rows are made once, from them, at the end
         let mut tree = app.keyspace.0.tree.lock();
+        let mut added = Vec::new();
         for (old, new) in &moves {
             let leaf = tree.index.leaf(old).unwrap_or(LeafKind::Other);
             tree.index.remove(old);
+            tree.index.place(new, leaf, &mut added);
             if let Some(search) = tree.search.as_mut() {
                 search.index.remove(old);
+                if id_matches(&search.pattern, new) {
+                    search.index.place(new, leaf, &mut added);
+                }
             }
-            place(window, &mut tree, new, leaf);
+            added.clear();
         }
         rebuild(window, &mut tree);
     }
+    let selected = window.global::<KeyTree>().get_selected();
     for (old, new) in &moves {
         if app.key_detail.is_new(connection, old) {
             app.key_detail.forget_new(connection, |k| k == old);
             app.key_detail.mark_new(connection, new);
         }
-        if window.global::<KeyTree>().get_selected().as_str() == old {
+        if selected.as_str() == old {
             window.global::<KeyTree>().set_selected(new.as_str().into());
         }
     }

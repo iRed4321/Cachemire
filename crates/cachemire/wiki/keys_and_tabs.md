@@ -506,7 +506,8 @@ folder, so opening a folder or searching never scans Redis again.
 each page, and calls back with a `WalkBatch` (`keys`, `scanned`, `total` from DBSIZE, `done`, `capped`).
 `start_walk` takes a ticket (`walk.next_within` the connection's current one) and runs the walk under
 it: a reload or another connection shown stops the walk, and a batch already sent to the UI thread is
-ignored. `apply_walk_batch` places the keys in the index (and in the
+ignored. At most `PAGES_AHEAD` (2) pages wait for the UI thread: the walk waits for a permit, given
+back once a page is taken in, so a slow window holds the walk back instead of queueing pages. `apply_walk_batch` places the keys in the index (and in the
 search's index if they match), shows the additions (`show_additions`), updates the footer
 (`show_footer`) and, in export mode, refreshes the boxes. It stops after `MAX_INDEXED_KEYS = 5 000 000`
 ("stopped after N keys: the keyspace is too large to list whole, search it instead").
@@ -577,7 +578,8 @@ field; the name is checked with `check_key_name` and `key_exists`), rename (key:
 returning a `FolderMove`), delete (key: [`delete_key`](cachemire_core::explorer::delete_key); folder: first
 [`count_keys_under`](cachemire_core::explorer::count_keys_under) for the confirmation dialog, then
 [`delete_folder`](cachemire_core::explorer::delete_folder)). After a change the tree places or removes ids in
-the index and the tabs follow (`tabs::rename_keys`, `tabs::close_keys`).
+the index and the tabs follow (`tabs::rename_keys`, `tabs::close_keys`); a rename updates the indexes
+move by move and makes the rows once, at the end (`moved`).
 
 Each of these remembers the connection it was asked on (`On`: its id and the
 [`App::connection`](crate::app::App::connection) ticket): the write goes to that connection whichever

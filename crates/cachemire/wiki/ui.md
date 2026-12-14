@@ -200,7 +200,9 @@ The pieces:
   is gone the work is dropped.
 - **Models.** Lists are `ModelRc<VecModel<Row>>` set whole with `set_xxx(ModelRc::new(VecModel::from(rows)))`.
   Big, incrementally changing lists use a custom model: the keyspace tree's `TreeRows`
-  (`keyspace/rows.rs`) inserts and removes many rows in one pass.
+  (`keyspace/rows.rs`) inserts and removes many rows in one pass. The tree's repeater runs over the
+  rows in view only (`window-start`, `window-count` in `keyspace-panel.slint`), each instance reading
+  `rows[i]`, so a folder of any size makes a screenful of elements.
 - **Tickets.** Late results are dropped by a ticket taken at start (a [`Latest`](crate::latest::Latest):
   the keyspace walk, `run` in search and query tabs), which also stops the work, or by a counter
   (`view_epoch` in the key panel); see [state](crate::wiki::state).

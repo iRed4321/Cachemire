@@ -103,15 +103,15 @@ pub struct WalkBatch {
     pub capped: bool,
 }
 
-/// Walks every key of the keyspace once with SCAN, a typed page at a time through
-/// `on_batch`, stopping after `max_keys`. `keep_going` stops it quietly once false
-/// (a reload, another connection).
-pub async fn walk_keyspace(
+/// Walks every key of the keyspace once with SCAN, a typed page at a time through `on_batch`
+/// (whose future is awaited before the next page), stopping after `max_keys`. `keep_going`
+/// stops it quietly once false (a reload, another connection).
+pub async fn walk_keyspace<F: std::future::Future<Output = ()>>(
     state: &AppState,
     connection_id: Option<&str>,
     max_keys: usize,
     keep_going: impl Fn() -> bool,
-    mut on_batch: impl FnMut(WalkBatch),
+    mut on_batch: impl FnMut(WalkBatch) -> F,
 ) -> Result<(), Error> {
     let mut session = Session::open_background(state, connection_id).await?;
     let total = session.dbsize().await.unwrap_or(0);
@@ -122,7 +122,7 @@ pub async fn walk_keyspace(
         let keys = session.types(names).await?;
         let capped = !scan.finished() && scanned >= max_keys;
         let done = scan.finished() || capped;
-        on_batch(WalkBatch { keys, scanned, total, done, capped });
+        on_batch(WalkBatch { keys, scanned, total, done, capped }).await;
         if done {
             break;
         }

@@ -18,6 +18,9 @@ use cachemire_core::session::TypedKey;
 /// keyspace past this would cost too much memory to list whole.
 const MAX_INDEXED_KEYS: usize = 5_000_000;
 
+/// Pages sent to the UI thread and not taken in yet: the walk waits past this many.
+const PAGES_AHEAD: usize = 2;
+
 /// Where the walk is, for the footer.
 #[derive(Default)]
 pub(super) struct Walk {
@@ -87,21 +90,27 @@ pub(super) fn start_walk(ctx: &ScanContext) {
         let ticket = ticket.clone();
         async move {
             let (still_wanted, pages) = (ticket.clone(), ticket.clone());
+            let ahead = std::sync::Arc::new(tokio::sync::Semaphore::new(PAGES_AHEAD));
             let walked = explorer::walk_keyspace(
                 &state,
                 Some(&connection),
                 MAX_INDEXED_KEYS,
                 move || still_wanted.is_latest(),
                 move |batch| {
-                    let (tree, ticket, reveal_ctx) = (tree.clone(), pages.clone(), reveal_ctx.clone());
-                    crate::app::later(move |_, window| {
-                        if !ticket.is_latest() {
-                            return;
-                        }
-                        apply_walk_batch(window, &mut tree.lock(), batch);
-                        continue_reveal(&reveal_ctx);
-                        continue_pending_expand(&reveal_ctx);
-                    });
+                    let (tree, ticket, reveal_ctx, ahead) = (tree.clone(), pages.clone(), reveal_ctx.clone(), ahead.clone());
+                    async move {
+                        // given back once the page is taken in (or dropped unshown)
+                        let Ok(taken) = ahead.acquire_owned().await else { return };
+                        crate::app::later(move |_, window| {
+                            let _taken = taken;
+                            if !ticket.is_latest() {
+                                return;
+                            }
+                            apply_walk_batch(window, &mut tree.lock(), batch);
+                            continue_reveal(&reveal_ctx);
+                            continue_pending_expand(&reveal_ctx);
+                        });
+                    }
                 },
             );
             ticket.run(walked).await.unwrap_or(Ok(()))

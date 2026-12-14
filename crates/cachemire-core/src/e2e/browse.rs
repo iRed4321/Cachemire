@@ -77,7 +77,17 @@ fn a_name_that_isnt_utf8_comes_back_to_the_same_bytes() {
 /// Every batch of a walk of the database.
 fn walk(state: &crate::state::AppState, max_keys: usize) -> Vec<WalkBatch> {
     let mut batches = Vec::new();
-    block_on(walk_keyspace(state, None, max_keys, || true, |batch| batches.push(batch))).unwrap();
+    block_on(walk_keyspace(
+        state,
+        None,
+        max_keys,
+        || true,
+        |batch| {
+            batches.push(batch);
+            std::future::ready(())
+        },
+    ))
+    .unwrap();
     batches
 }
 
@@ -118,7 +128,17 @@ fn a_walk_stops_once_it_has_its_fill_of_keys_or_is_called_off() {
     assert!(last.scanned >= 1000 && last.scanned < 3000);
 
     let mut called = 0;
-    block_on(walk_keyspace(&state, None, 100_000, || false, |_| called += 1)).unwrap();
+    block_on(walk_keyspace(
+        &state,
+        None,
+        100_000,
+        || false,
+        |_| {
+            called += 1;
+            std::future::ready(())
+        },
+    ))
+    .unwrap();
     assert_eq!(called, 0, "a walk no longer wanted hands nothing over");
 }
 
