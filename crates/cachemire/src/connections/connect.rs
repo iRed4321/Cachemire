@@ -130,7 +130,7 @@ fn connect_then(
         let connected = view.connected;
         show(app, window, view);
         if connected && announce {
-            window.global::<ConnectionState>().invoke_established();
+            crate::connections::established(app, window);
         }
         if connected {
             then();

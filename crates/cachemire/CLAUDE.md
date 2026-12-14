@@ -24,6 +24,7 @@ UI-thread glue between `ui/*.slint` and `cachemire-core`. No business logic here
 ## Rules
 
 - Flow: Slint callback -> handler -> `app::with` -> spawn on `app.rt` -> `app::later` -> set properties / `VecModel`.
+- Rust never calls `invoke_x` of a callback Rust handles (`on_x`): the handler is a function, called directly.
 - Slint enums mirrored in core use exhaustive matches (`to_setting`/`from_setting` in `src/settings.rs`).
 - Colors: Slint reads the `Theme` global, Rust `theme::paint()`; never hard-code `#rrggbb` elsewhere. A new interface
   color is a `Theme` `in property` (default = the default theme's value) derived in `theme::derive` and set in `theme::apply`.

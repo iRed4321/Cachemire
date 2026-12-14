@@ -130,6 +130,12 @@ pub(crate) fn delete_temporary_relays(app: &App) {
     }
 }
 
+/// A connection was just made: the list shows it in use, and its keyspace is walked.
+pub(crate) fn established(app: &Rc<App>, window: &MainWindow) {
+    refresh(app, window);
+    crate::keyspace::reload(app);
+}
+
 /// Drops the connection in use and returns to "No connection": its pool closes and
 /// its tabs are dropped, with the last session.
 pub(crate) fn disconnect(app: &App, window: &MainWindow) {
@@ -170,12 +176,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     });
     picker::init(window);
     connection.on_selected(|id| crate::app::with(|app, window| select(app, window, &id)));
-    connection.on_established(|| {
-        crate::app::with(|app, window| {
-            refresh(app, window);
-            crate::keyspace::reload(app);
-        });
-    });
+    connection.on_established(|| crate::app::with(established));
     // "Disconnect" in the title bar's menu: drops the connection in use and returns to
     // "No connection"; its tabs are dropped
     connection.on_disconnect_requested(|| crate::app::with(|app, window| disconnect(app, window)));

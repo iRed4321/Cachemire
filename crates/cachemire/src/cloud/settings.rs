@@ -47,22 +47,24 @@ fn reapply(app: &App, window: &MainWindow) {
     crate::connections::profiles::apply_tint(window, state);
 }
 
+thread_local! {
+    /// what the form is open on
+    static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
+}
+
+/// Opens the form on `kind`/`id` (see [`open_form`]).
+pub fn open(app: &App, window: &MainWindow, kind: i32, id: &str) {
+    if let Some(opened) = open_form(app, window, kind, id) {
+        OPEN.set(Some(opened));
+        window.global::<CloudSettings>().set_open(true);
+    }
+}
+
 pub fn init(window: &MainWindow) {
-    let open: Rc<RefCell<Option<Open>>> = Rc::default();
     let global = window.global::<CloudSettings>();
-    global.on_open_requested({
-        let open = open.clone();
-        move |kind, id| {
-            crate::app::with(|app, window| {
-                if let Some(opened) = open_form(app, window, kind, &id) {
-                    *open.borrow_mut() = Some(opened);
-                    window.global::<CloudSettings>().set_open(true);
-                }
-            });
-        }
-    });
-    global.on_save(move || {
-        let Some(open) = open.borrow().clone() else { return };
+    global.on_open_requested(|kind, id| crate::app::with(|app, window| open(app, window, kind, &id)));
+    global.on_save(|| {
+        let Some(open) = OPEN.with_borrow(Clone::clone) else { return };
         crate::app::with(|app, window| save(app, window, open));
     });
     // "Browse…" beside the private key

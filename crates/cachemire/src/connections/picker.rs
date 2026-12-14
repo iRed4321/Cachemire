@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::connections::profiles::to_tint;
 use crate::error::Localize;
 use crate::t;
-use crate::{AwsAccount, AwsChip, CloudSettings, ConnectionEditor, ConnectionState, MainWindow, PickerRow, ProfileTint};
+use crate::{AwsAccount, AwsChip, ConnectionEditor, ConnectionState, MainWindow, PickerRow, ProfileTint};
 use cachemire_core::connection::{ConnectionItem, KubeSettings, ServerKind};
 use cachemire_core::settings::PinnedCloud;
 use cachemire_core::state::AppState;
@@ -449,8 +449,8 @@ fn edit(app: &App, window: &MainWindow, id: &str) {
     };
     let pinned = || app.state.settings.lock().pinned_cloud().iter().any(|p| p.id == id);
     match item {
-        None if pinned() => window.global::<CloudSettings>().invoke_open_requested(1, id.into()),
-        Some(_) if cloud => window.global::<CloudSettings>().invoke_open_requested(1, id.into()),
+        None if pinned() => crate::cloud::settings::open(app, window, 1, &id),
+        Some(_) if cloud => crate::cloud::settings::open(app, window, 1, &id),
         Some(item) => open_editor(app, window, &item),
         None => {}
     }

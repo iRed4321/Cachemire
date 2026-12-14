@@ -79,6 +79,30 @@ fn segment(channel: Channel) -> i32 {
     i32::from(channel == Channel::Beta)
 }
 
+/// The found release's download: an update in place, the installer run, or its page opened.
+fn download(window: &MainWindow, rt: &tokio::runtime::Handle) {
+    let about = window.global::<About>();
+    let Some(release) = FOUND.with_borrow(Clone::clone) else { return };
+    if install::kind().updates_itself() {
+        return update(window, rt, release, true);
+    }
+    if release.installer.is_none() || !cfg!(windows) {
+        if let Err(error) = open::that_detached(&release.page) {
+            say(&about, t!("Couldn't open the browser: %{error}", error = error.to_string()).into_owned(), false);
+        }
+        return;
+    }
+    say(&about, t!("Downloading version %{version}...", version = release.version.to_string()).into_owned(), true);
+    let download = move || launch(&release.version);
+    crate::app::spawn_blocking(rt, download, |_, window, installed| match installed.map_err(|e| e.to_string()).flatten() {
+        // the installer replaces the app's files: it must not be running
+        Ok(()) => {
+            let _ = slint::quit_event_loop();
+        }
+        Err(error) => download_failed(&window.global::<About>(), error),
+    });
+}
+
 /// Offers `release` on the About page, and `at_startup` in a notification too: its button downloads
 /// and installs it (Windows), its link leads to the release's page.
 pub(crate) fn show_found(window: &MainWindow, release: Release, at_startup: bool) {
@@ -94,12 +118,10 @@ pub(crate) fn show_found(window: &MainWindow, release: Release, at_startup: bool
     let text = t!("You're on version %{version}.", version = env!("CARGO_PKG_VERSION"));
     let mut notice = Notice::new(t!("Version %{version} is available", version = version), text);
     if cfg!(windows) {
-        let weak = window.as_weak();
         notice = notice.action(t!("Download and install"), move || {
-            let Some(window) = weak.upgrade() else { return };
             let text = t!("Downloading version %{version}...", version = version);
             DOWNLOADING.set(Some(notifications::show(Notice::new(text, t!("Cachemire closes to install it, then opens again.")))));
-            window.global::<About>().invoke_download();
+            crate::app::with(|app, window| download(window, &app.rt));
         });
     }
     notifications::show(notice.link(t!("See what's new"), page));
@@ -275,32 +297,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
         }
     });
 
-    about.on_download({
-        let (weak, rt) = (window.as_weak(), rt);
-        move || {
-            let Some(window) = weak.upgrade() else { return };
-            let about = window.global::<About>();
-            let Some(release) = FOUND.with_borrow(Clone::clone) else { return };
-            if install::kind().updates_itself() {
-                return update(&window, &rt, release, true);
-            }
-            if release.installer.is_none() || !cfg!(windows) {
-                if let Err(error) = open::that_detached(&release.page) {
-                    say(&about, t!("Couldn't open the browser: %{error}", error = error.to_string()).into_owned(), false);
-                }
-                return;
-            }
-            say(&about, t!("Downloading version %{version}...", version = release.version.to_string()).into_owned(), true);
-            let download = move || launch(&release.version);
-            crate::app::spawn_blocking(&rt, download, |_, window, installed| match installed.map_err(|e| e.to_string()).flatten() {
-                // the installer replaces the app's files: it must not be running
-                Ok(()) => {
-                    let _ = slint::quit_event_loop();
-                }
-                Err(error) => download_failed(&window.global::<About>(), error),
-            });
-        }
-    });
+    about.on_download(|| crate::app::with(|app, window| download(window, &app.rt)));
 }
 
 #[cfg(windows)]

@@ -203,6 +203,9 @@ The pieces:
   (`keyspace/rows.rs`) inserts and removes many rows in one pass. The tree's repeater runs over the
   rows in view only (`window-start`, `window-count` in `keyspace-panel.slint`), each instance reading
   `rows[i]`, so a folder of any size makes a screenful of elements.
+- **Handlers are functions.** A callback Rust answers (`on_x`) calls a named function, and Rust code
+  that needs the same calls that function, never `invoke_x`: no re-entry through Slint while a
+  `RefCell` of [`App`](crate::app::App) may be borrowed. `invoke_x` is for callbacks Slint implements.
 - **Tickets.** Late results are dropped by a ticket taken at start (a [`Latest`](crate::latest::Latest):
   the keyspace walk, `run` in search and query tabs), which also stops the work, or by a counter
   (`view_epoch` in the key panel); see [state](crate::wiki::state).

@@ -517,6 +517,11 @@ impl Keyspace {
 /// Connecting (possibly to a different server): the keyspace is walked anew, and
 /// any search belonged to the previous one, so the box is cleared with the tree.
 /// The folders open are kept for the connection left, and its own come back open.
+/// Selects key `full_name` in the tree and brings its row into view (see `focus_key`).
+pub fn reveal(app: &App, full_name: String) {
+    focus_key(&app.keyspace.0, full_name);
+}
+
 pub fn reload(app: &App) {
     let ctx = &app.keyspace.0;
     let Some(window) = ctx.weak.upgrade() else { return };
