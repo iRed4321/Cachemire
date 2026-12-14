@@ -4,7 +4,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use http::{HeaderValue, Request, header::AUTHORIZATION};
 use kube::client::{Body, ClientBuilder};
@@ -24,6 +24,9 @@ use crate::connection::KubeSettings;
 /// How often an EKS token is made again (each lasts 15 minutes), and again after a failure.
 const TOKEN_EVERY: Duration = Duration::from_secs(10 * 60);
 const TOKEN_RETRY: Duration = Duration::from_secs(30);
+
+/// How often the renewal looks at the token's age on the wall clock, which goes on during a sleep.
+const TOKEN_CHECK: Duration = Duration::from_secs(15);
 
 /// A client signed in to the cluster, the namespace to use, and, for an EKS cluster, what
 /// keeps its token fresh (it must live as long as the client is used).
@@ -155,6 +158,8 @@ pub(crate) struct EksAuth {
     signer: Arc<Signer>,
     cluster: String,
     header: Arc<RwLock<HeaderValue>>,
+    // when the token in `header` was made, on the wall clock
+    made: Arc<Mutex<SystemTime>>,
     // what EKS said of the cluster, asked for when an error needs it
     access: Mutex<Option<ClusterAccess>>,
     refresh: Option<JoinHandle<()>>,
@@ -172,8 +177,21 @@ impl EksAuth {
         let signer = Arc::new(signer);
         let token = signer.token(&cluster).await.map_err(aws_failed)?;
         let header = Arc::new(RwLock::new(bearer(&token)?));
-        let refresh = tokio::spawn(renew(signer.clone(), cluster.clone(), header.clone()));
-        Ok(Arc::new(Self { signer, cluster, header, access: Mutex::new(access), refresh: Some(refresh) }))
+        let made = Arc::new(Mutex::new(SystemTime::now()));
+        let token = Token { signer: signer.clone(), cluster: cluster.clone(), header: header.clone(), made: made.clone() };
+        let refresh = tokio::spawn(renew(token));
+        Ok(Arc::new(Self { signer, cluster, header, made, access: Mutex::new(access), refresh: Some(refresh) }))
+    }
+
+    /// Makes the token again first if it is due, as after the computer slept; a failure is left to the request.
+    pub(crate) async fn fresh(&self) {
+        let token =
+            Token { signer: self.signer.clone(), cluster: self.cluster.clone(), header: self.header.clone(), made: self.made.clone() };
+        if token.due(TOKEN_EVERY)
+            && let Err(error) = token.remake().await
+        {
+            tracing::warn!(cluster = %self.cluster, %error, "couldn't renew the EKS token");
+        }
     }
 
     /// The layer giving each request the current token.
@@ -234,21 +252,44 @@ impl Drop for EksAuth {
     }
 }
 
-/// Makes the token of `cluster` again every [`TOKEN_EVERY`], retrying a failure every
-/// [`TOKEN_RETRY`] (requests then keep the last token until it ends).
-async fn renew(signer: Arc<Signer>, cluster: String, header: Arc<RwLock<HeaderValue>>) {
-    let mut wait = TOKEN_EVERY;
+/// What makes an EKS cluster's token again, and where it puts it.
+struct Token {
+    signer: Arc<Signer>,
+    cluster: String,
+    header: Arc<RwLock<HeaderValue>>,
+    made: Arc<Mutex<SystemTime>>,
+}
+
+impl Token {
+    /// Whether the token is at least `age` old on the wall clock.
+    fn due(&self, age: Duration) -> bool {
+        self.made.lock().elapsed().is_ok_and(|elapsed| elapsed >= age)
+    }
+
+    async fn remake(&self) -> Result<(), KubeError> {
+        let value = self.signer.token(&self.cluster).await.map_err(aws_failed).and_then(|token| bearer(&token))?;
+        *self.header.write() = value;
+        *self.made.lock() = SystemTime::now();
+        tracing::debug!(cluster = %self.cluster, "EKS token renewed");
+        Ok(())
+    }
+}
+
+/// Makes the token again once it is [`TOKEN_EVERY`] old on the wall clock, looking every
+/// [`TOKEN_CHECK`]; a failure is retried after [`TOKEN_RETRY`] (requests keep the last token).
+async fn renew(token: Token) {
+    let mut age = TOKEN_EVERY;
     loop {
-        tokio::time::sleep(wait).await;
-        wait = match signer.token(&cluster).await.map_err(aws_failed).and_then(|token| bearer(&token)) {
-            Ok(value) => {
-                *header.write() = value;
-                tracing::debug!(%cluster, "EKS token renewed");
-                TOKEN_EVERY
-            }
+        tokio::time::sleep(TOKEN_CHECK).await;
+        if !token.due(age) {
+            continue;
+        }
+        age = match token.remake().await {
+            Ok(()) => TOKEN_EVERY,
             Err(error) => {
-                tracing::warn!(%cluster, %error, "couldn't renew the EKS token");
-                TOKEN_RETRY
+                tracing::warn!(cluster = %token.cluster, %error, "couldn't renew the EKS token");
+                // tried again TOKEN_RETRY from now: `made` stays the old token's
+                token.made.lock().elapsed().unwrap_or_default() + TOKEN_RETRY
             }
         };
     }

@@ -350,8 +350,9 @@ the cluster (`redis://redis:6379`).
 - **EKS cluster** (`eks_cluster` set): no kubeconfig. [`Signer`](crate::aws::eks::Signer) signs in with
   `aws_profile` ("" for `default`, its own region, see [aws](crate::wiki::aws)), `DescribeCluster` gives the
   API server's URL and certificate authority, and `EksAuth` gives each request an `Authorization: Bearer`
-  token through a tower layer on the client. The token is made again every 10 minutes (each lasts 15), by a
-  task that the dialer's `EksAuth` aborts when dropped.
+  token through a tower layer on the client. The token is made again once 10 minutes old (each lasts 15), by a
+  task that the dialer's `EksAuth` aborts when dropped. Its age is read on the wall clock every 15 s, so a
+  sleep doesn't leave a dead token, and a dial makes it again first when it is due (`EksAuth::fresh`).
 - **Kubeconfig context** (`kube` crate: the context's credentials, sign-in commands, token refresh). A
   context whose user runs `aws eks get-token --cluster-name …` or `aws-iam-authenticator token -i …`
   (`eks_exec` reads the cluster, `--region`, `--profile` or the command's `AWS_PROFILE`; `--role-arn`
@@ -405,8 +406,8 @@ dialer owns it, so it lives as long as the tunnel and its pool:
   [`KubeError::RelayNotReady`](crate::connection::kube_tunnel::KubeError::RelayNotReady) (timeout, with the
   last waiting reason). A failed start deletes the pod before returning.
 - **Lease**: the pod's command (`RELAY_LEASE_SCRIPT`, only `sh`, `sleep` and `rm`) ends after two minutes
-  without a renewal; `keep_lease` renews it every 30 s by `exec`. Three failed renewals in a row, or the pod
-  gone, make the dialer's `is_alive` false, so the pool is seen as dead and the next use reconnects (with a
+  without a renewal; `keep_lease` renews it every 30 s by `exec`. Three failed renewals in a row, the pod
+  gone, or a last renewal over two minutes ago on the wall clock (the computer slept) make the dialer's `is_alive` false, so the pool is seen as dead and the next use reconnects (with a
   new pod). A crash, a kill or a lost network thus leaves at most an ended pod, cleared at the next start.
 - **End**: dropping the tunnel deletes the pod in the background (grace period 1 s). The pods started and not
   deleted yet are listed in `STARTED`, and
