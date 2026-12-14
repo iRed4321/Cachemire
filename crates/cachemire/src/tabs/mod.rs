@@ -324,6 +324,7 @@ fn clear_detail_view(app: &App, window: &MainWindow) {
     window.global::<KeyPanel>().set_filter_limit_message("".into());
     window.global::<KeyPanel>().set_json_filter("".into());
     window.global::<KeyPanel>().set_json_filter_status("".into());
+    window.global::<KeyPanel>().set_json_filter_no_match(false);
     window.global::<KeyPanel>().set_json_filter_error("".into());
     window.global::<KeyPanel>().set_sort_descending(false);
     window.global::<KeyPanel>().set_view(KeyView::default());

@@ -44,6 +44,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Key tabs**: listing a big hash's fields on Redis before 7.4 no longer downloads every value
 - **Key tabs**: an internal error while showing a hash page no longer stops the rest of the hash from loading
 - **Key tabs**: a JSON path applied while a hash is still loading keeps every page
+- **Key tabs**: a JSON path that matches nothing says so in the table view, not that there is nothing to show
 - **Key tree**: the right-click menu's delete confirmation fits in French too
 - **Key tree**: a folder delete, rename or new key acts on the connection it was asked on, even after switching
 - **Key tree**: the name dialog stays open while saving; renaming a key not yet saved checks the server first

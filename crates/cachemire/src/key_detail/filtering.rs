@@ -12,7 +12,7 @@ use cachemire_core::json_path::JsonPath;
 
 use super::load::LoadRequest;
 use super::scroll::{ScrollPos, current_expanded_fields, disarm_scroll};
-use super::value_list::{build_all_values_table, filter_fields, filter_status, parse_filter};
+use super::value_list::{build_all_values_table, filter_fields, parse_filter, show_filter_status};
 use super::{AppliedPath, Ctx, MAX_BADGES, current_search_filter};
 
 impl Ctx {
@@ -125,9 +125,8 @@ impl Ctx {
         let ctx = self.clone();
         let build = move || {
             let (fields, matches) = filter_fields(&loaded, path.as_ref());
-            let status = filter_status(path.as_ref(), matches, fields.len());
             let (av_field_chars, av_rows) = build_all_values_table(&fields, &filter, &expanded);
-            (fields, matches, path, status, av_field_chars, av_rows)
+            (fields, matches, path, av_field_chars, av_rows)
         };
         crate::app::spawn_blocking(&self.rt, build, move |_, window, built| {
             let shared = &ctx.shared;
@@ -135,7 +134,7 @@ impl Ctx {
                 return;
             }
             // reported under the header like a path that doesn't parse: the display stays
-            let (fields, matches, path, status, av_field_chars, av_rows) = match built {
+            let (fields, matches, path, av_field_chars, av_rows) = match built {
                 Ok(built) => built,
                 Err(e) => {
                     tracing::error!("applying the path filter failed: {e}");
@@ -147,6 +146,7 @@ impl Ctx {
             }
             // a jump armed for the previous contents must not fire on these
             disarm_scroll(window);
+            show_filter_status(&window.global::<KeyPanel>(), path.as_ref(), matches, fields.len());
             {
                 let mut content = shared.content.lock();
                 content.epoch = epoch;
@@ -155,7 +155,6 @@ impl Ctx {
                 // the cached renderings are of the previous contents
                 shared.pretty_cache.lock().clear();
             }
-            window.global::<KeyPanel>().set_json_filter_status(status.into());
             window.global::<KeyPanel>().set_all_values_field_chars(av_field_chars);
             window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(av_rows)));
             ctx.show_view(window, None);

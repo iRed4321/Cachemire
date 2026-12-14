@@ -15,7 +15,7 @@ use cachemire_core::key_name::KeyName;
 use super::field::{Field, Fields, build_fields};
 use super::scroll::{ScrollPos, current_expanded_fields, current_scroll};
 use super::search_filter::SearchFilter;
-use super::value_list::{build_all_values_table, filter_fields, filter_status};
+use super::value_list::{build_all_values_table, filter_fields, show_filter_status};
 use super::{Ctx, FetchedKey, HASH_PAGE_SIZE, KeyView, current_search_filter, search_or_filter_active};
 
 /// The most rows a hash keeps loaded, and what their values may weigh: past either (by a page,
@@ -179,7 +179,7 @@ impl Ctx {
         let BuiltPage { shown, matches, search, field_chars, rows } = page;
         let shared = &self.shared;
         let Some(window) = self.weak.upgrade() else { return };
-        let status = {
+        let (path, matches, fields) = {
             let mut content = shared.content.lock();
             if content.epoch != epoch {
                 return;
@@ -192,10 +192,10 @@ impl Ctx {
             }
             content.changes += 1;
             content.path.matches += matches;
-            filter_status(content.path.path.as_ref(), content.path.matches, content.current.len())
+            (content.path.path.clone(), content.path.matches, content.current.len())
         };
         let panel = window.global::<KeyPanel>();
-        panel.set_json_filter_status(status.into());
+        show_filter_status(&panel, path.as_ref(), matches, fields);
         // badges changed while the rows were built: every row is built again under them
         if current_search_filter(&window) != search {
             self.on_search_changed();

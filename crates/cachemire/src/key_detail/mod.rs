@@ -473,7 +473,7 @@ fn show_nothing(window: &MainWindow, shared: &KeyDetailShared) {
     window.global::<KeyPanel>().set_editable(false);
     window.global::<KeyPanel>().set_all_values_field_chars(8);
     window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(Vec::<AllValuesRowData>::new())));
-    window.global::<KeyPanel>().set_json_filter_status("".into());
+    value_list::show_filter_status(&window.global::<KeyPanel>(), None, 0, 0);
     shared.install(PanelContent { epoch, ..PanelContent::default() }, PrettyRenderings::default());
     shared.suggester.forget();
     clear_table(window);

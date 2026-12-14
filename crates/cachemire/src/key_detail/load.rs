@@ -19,7 +19,7 @@ use super::formats::{ShowFormat, paragraphs_for};
 use super::paging::holds_field;
 use super::scroll::{ScrollPos, arm_all_scroll, current_expanded_fields, disarm_scroll};
 use super::table::clear_table;
-use super::value_list::{build_all_values_table, filter_fields, filter_status, meta_text, parse_filter};
+use super::value_list::{build_all_values_table, filter_fields, meta_text, parse_filter, show_filter_status};
 use super::{
     AppliedPath, Ctx, FetchedKey, HASH_PAGE_SIZE, KeyDetailShared, KeyView, MAX_ITEMS, PanelContent, current_search_filter, show_key_name,
 };
@@ -128,7 +128,6 @@ impl Ctx {
                 });
                 fetch.map(|FetchedKey { key_type, meta, fields, editable, .. }| {
                     let (shown, matches) = filter_fields(&fields, path.as_ref());
-                    let status = filter_status(path.as_ref(), matches, shown.len());
                     // rows about to reopen (`expanded`) get pretty text rendered here, so a
                     // restored row doesn't flash "Formatting..." then grow
                     let mut renderings = PrettyRenderings::default();
@@ -137,7 +136,7 @@ impl Ctx {
                     }
                     let (av_field_chars, av_rows) = build_all_values_table(&shown, &filter, &expanded);
 
-                    (read, key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)
+                    (read, key_type, meta, fields, editable, shown, matches, av_field_chars, av_rows, renderings)
                 })
             })
             .await
@@ -156,7 +155,7 @@ impl Ctx {
                 return;
             }
             match prepared {
-                Ok((read, key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)) => {
+                Ok((read, key_type, meta, fields, editable, shown, matches, av_field_chars, av_rows, renderings)) => {
                     if let Some(read) = read {
                         fetched.lock().insert(cache_slot, read);
                     }
@@ -166,7 +165,7 @@ impl Ctx {
                     window.global::<KeyPanel>().set_loaded(true);
                     show_key_name(window, &key);
                     window.global::<KeyPanel>().set_meta(meta.into());
-                    window.global::<KeyPanel>().set_json_filter_status(status.into());
+                    show_filter_status(&window.global::<KeyPanel>(), applied.as_ref(), matches, shown.len());
 
                     // the view that shows this content takes the jump when the content
                     // reaches it: the value list right here, the table once it is built
@@ -212,7 +211,7 @@ impl Ctx {
                     crate::notifications::failed(t!("Couldn't load %{key}", key = KeyName::display_id(&key)), e.localized());
                     window.global::<KeyPanel>().set_all_values_field_chars(8);
                     window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(Vec::<AllValuesRowData>::new())));
-                    window.global::<KeyPanel>().set_json_filter_status("".into());
+                    show_filter_status(&window.global::<KeyPanel>(), None, 0, 0);
                     ctx.shared.install(PanelContent { epoch, key: key.clone(), ..PanelContent::default() }, PrettyRenderings::default());
                     suggester.forget();
                     clear_table(window);

@@ -16,7 +16,7 @@ use cachemire_core::key_name::KeyName;
 
 use super::field::{Field, single_value_field};
 use super::scroll::{current_expanded_fields, set_field_expanded};
-use super::value_list::{build_all_values_table, filter_field, filter_status};
+use super::value_list::{build_all_values_table, filter_field, show_filter_status};
 use super::{Ctx, current_search_filter};
 
 /// Changes the value-list row of `name` with `change`, if there is one.
@@ -65,8 +65,7 @@ impl Ctx {
                 (Some(i), None) => drop(content.current.remove(i)),
                 (None, _) => {}
             }
-            let status = filter_status(content.path.path.as_ref(), content.path.matches, content.current.len());
-            window.global::<KeyPanel>().set_json_filter_status(status.into());
+            show_filter_status(&window.global::<KeyPanel>(), content.path.path.as_ref(), content.path.matches, content.current.len());
             shared.pretty_cache.lock().forget(&std::iter::once(name.to_string()).collect());
             (old, new, kept)
         };

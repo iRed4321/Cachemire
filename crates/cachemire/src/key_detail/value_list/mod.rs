@@ -86,6 +86,12 @@ pub(super) fn filter_fields(fields: &[Arc<Field>], path: Option<&JsonPath>) -> (
     (kept.into_iter().map(|(field, _)| field).collect(), matches)
 }
 
+/// Puts [`filter_status`] beside the filter, and tells the table whether a path kept no field.
+pub(super) fn show_filter_status(panel: &crate::KeyPanel, path: Option<&JsonPath>, matches: usize, fields: usize) {
+    panel.set_json_filter_status(filter_status(path, matches, fields).into());
+    panel.set_json_filter_no_match(path.is_some() && fields == 0);
+}
+
 /// What the bar says beside the filter: how much it matched ("" with no filter).
 pub(super) fn filter_status(path: Option<&JsonPath>, matches: usize, fields: usize) -> String {
     match (path, fields) {

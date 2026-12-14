@@ -353,7 +353,8 @@ The header has one text box that takes either words or a JSON path.
   [`json_path`](cachemire_core::json_path) (`parse_filter`); `on_json_filter_submitted` runs
   `filter_fields` off the thread (a field with no match drops out, several matches become an array),
   replaces `current`, clears the pretty cache (it was for the old contents) and sets the status "N
-  matches in M fields" (`filter_by_path`). If `changes` moved while it ran (a page landed), it runs
+  matches in M fields" (`filter_by_path`). `show_filter_status` sets it, wherever it changes, with
+  `json-filter-no-match`: a path that keeps no field has the table say so, not that it has no rows. If `changes` moved while it ran (a page landed), it runs
   again with the same path; a key still loading (`KeyTree.loading-key`) is loaded again instead, under
   the new path. `apply_path` (`smart_search.rs`) also applies waiting badges.
 - **Suggestions.** A path's list opens as it is typed; the one for words only on Tab (the box shows
