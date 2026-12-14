@@ -433,9 +433,18 @@ impl Ctx {
             }
             return;
         }
+        // a value that was a number, boolean or null, given a string, becomes that text
+        let was_scalar = target
+            .opened
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .is_some_and(|value| matches!(value, Value::Number(_) | Value::Bool(_) | Value::Null));
+        // the editor shows text without `\r`: a value that had Windows line ends gets them back
+        let crlf = target.opened.as_deref().is_some_and(|raw| raw.contains("\r\n")) && !text.contains('\r');
         let raw = match serde_json::from_str::<Value>(text) {
+            _ if target.kind != EditKind::Json && crlf => text.replace('\n', "\r\n"),
             _ if target.kind != EditKind::Json => text.to_string(),
-            Ok(Value::String(text)) if target.as_text => text,
+            Ok(Value::String(text)) if target.as_text || was_scalar => text,
             _ if target.multiline => text.to_string(),
             _ => relayout(text, false),
         };

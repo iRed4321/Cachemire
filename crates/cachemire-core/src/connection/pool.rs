@@ -68,6 +68,8 @@ pub struct ConnectionPool {
     cluster: bool,
     // the server takes `HSCAN ... NOVALUES` (until it is found not to)
     pub(crate) hscan_novalues: AtomicBool,
+    // whether the server runs the script that scans a hash's names without sending values
+    pub(crate) hscan_names_script: AtomicBool,
     // the tunnel the connections go through, when there is one: it lives
     // exactly as long as the pool
     _tunnel: Option<Tunnel>,
@@ -117,7 +119,14 @@ impl ConnectionPool {
             })
             .await?
         };
-        Ok(Self { connections, next: AtomicUsize::new(0), cluster, hscan_novalues: AtomicBool::new(true), _tunnel: tunnel })
+        Ok(Self {
+            connections,
+            next: AtomicUsize::new(0),
+            cluster,
+            hscan_novalues: AtomicBool::new(true),
+            hscan_names_script: AtomicBool::new(true),
+            _tunnel: tunnel,
+        })
     }
 
     /// Whether the connections are to a cluster's nodes.

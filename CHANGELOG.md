@@ -34,9 +34,12 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Export**: the CSV gets a column for every key a row has, not only those all rows share
 - **Export**: JSON exports and copies keep numbers as stored (`10.10`, big integers); the view shows `1.0` and `1e300` as written
 - **Key tabs**: a hash whose fields expire or are deleted while scrolling no longer repeats or skips fields
+- **Key tabs**: editing or renaming a hash field keeps the field's expiry (Redis 7.4+, Valkey 9)
+- **Key tabs**: listing a big hash's fields on Redis before 7.4 no longer downloads every value
 - **Key tree**: the right-click menu's delete confirmation fits in French too
 - **Redisql**: picking a completion right after an edit, or on names like `İstanbul`, no longer crashes the app
 - **Title bar**: a long address no longer runs out of the connection's details
+- **Value editor**: a number field changed to text is saved without quotes; Windows line ends survive editing as text
 - **Window**: tooltips and short messages raised from a dialog now show above it, not behind
 
 ## 3.4.1 - 2026-12-13

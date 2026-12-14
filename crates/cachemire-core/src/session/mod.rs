@@ -41,21 +41,44 @@ const CLUSTER_IN_FLIGHT: usize = 256;
 
 static SEARCH_SCRIPT: std::sync::LazyLock<redis::Script> = std::sync::LazyLock::new(|| redis::Script::new(include_str!("search.lua")));
 
-/// Moves a hash field to a free name with its new value in one step: 0 when the name is taken.
+/// Lua helpers: `expiry(key, field)` is a hash field's expiry time (unix ms), `nil` for none or
+/// a server without field TTLs (before Redis 7.4, Valkey 9); `restore` sets it on `field` again,
+/// since `HSET` and `HSETNX` drop it.
+const FIELD_EXPIRY_LUA: &str = "local function expiry(k, f) local r = redis.pcall('HPEXPIRETIME', k, 'FIELDS', 1, f) \
+     if type(r) == 'table' and r.err == nil and type(r[1]) == 'number' and r[1] > 0 then return r[1] end return nil end \
+     local function restore(k, f, at) if at then redis.call('HPEXPIREAT', k, at, 'FIELDS', 1, f) end end ";
+
+/// A script with [`FIELD_EXPIRY_LUA`] before `body`.
+fn with_field_expiry(body: &str) -> redis::Script {
+    redis::Script::new(&format!("{FIELD_EXPIRY_LUA}{body}"))
+}
+
+/// Moves a hash field to a free name with its new value and expiry in one step: 0 when the name is taken.
 static RENAME_FIELD_SCRIPT: std::sync::LazyLock<redis::Script> = std::sync::LazyLock::new(|| {
-    redis::Script::new(
-        "if redis.call('HSETNX', KEYS[1], ARGV[2], ARGV[3]) == 0 then return 0 end \
-         redis.call('HDEL', KEYS[1], ARGV[1]) return 1",
+    with_field_expiry(
+        "local at = expiry(KEYS[1], ARGV[1]) \
+         if redis.call('HSETNX', KEYS[1], ARGV[2], ARGV[3]) == 0 then return 0 end \
+         redis.call('HDEL', KEYS[1], ARGV[1]) restore(KEYS[1], ARGV[2], at) return 1",
     )
 });
 
-/// Writes a hash field's new value if it still holds the expected one: `{1}` done, or
-/// `{0, current}` when it changed (`current` is false when the field is gone).
+/// Writes a hash field's new value (its expiry kept) if it still holds the expected one: `{1}`
+/// done, or `{0, current}` when it changed (`current` is false when the field is gone).
 static CHECKED_HASH_SET_SCRIPT: std::sync::LazyLock<redis::Script> = std::sync::LazyLock::new(|| {
-    redis::Script::new(
+    with_field_expiry(
         "local cur = redis.call('HGET', KEYS[1], ARGV[1]) \
          if cur == false or cur ~= ARGV[2] then return {0, cur} end \
-         redis.call('HSET', KEYS[1], ARGV[1], ARGV[3]) return {1, false}",
+         local at = expiry(KEYS[1], ARGV[1]) \
+         redis.call('HSET', KEYS[1], ARGV[1], ARGV[3]) restore(KEYS[1], ARGV[1], at) return {1, false}",
+    )
+});
+
+/// One `HSCAN` step that answers the field names only, for servers without `NOVALUES`:
+/// the values stay on the server.
+static HSCAN_NAMES_SCRIPT: std::sync::LazyLock<redis::Script> = std::sync::LazyLock::new(|| {
+    redis::Script::new(
+        "local r = redis.call('HSCAN', KEYS[1], ARGV[1], 'COUNT', ARGV[2]) local names = {} \
+         for i = 1, #r[2], 2 do names[#names + 1] = r[2][i] end return {r[1], names}",
     )
 });
 
@@ -68,14 +91,15 @@ static CHECKED_STRING_SET_SCRIPT: std::sync::LazyLock<redis::Script> = std::sync
     )
 });
 
-/// Moves a hash field to a free name, with a new value, if it still holds the expected
-/// one: `{1}` done, `{2}` the name is taken, or `{0, current}` when it changed.
+/// Moves a hash field to a free name, with a new value and its expiry, if it still holds the
+/// expected one: `{1}` done, `{2}` the name is taken, or `{0, current}` when it changed.
 static CHECKED_RENAME_FIELD_SCRIPT: std::sync::LazyLock<redis::Script> = std::sync::LazyLock::new(|| {
-    redis::Script::new(
+    with_field_expiry(
         "local cur = redis.call('HGET', KEYS[1], ARGV[1]) \
          if cur == false or cur ~= ARGV[4] then return {0, cur} end \
+         local at = expiry(KEYS[1], ARGV[1]) \
          if redis.call('HSETNX', KEYS[1], ARGV[2], ARGV[3]) == 0 then return {2, false} end \
-         redis.call('HDEL', KEYS[1], ARGV[1]) return {1, false}",
+         redis.call('HDEL', KEYS[1], ARGV[1]) restore(KEYS[1], ARGV[2], at) return {1, false}",
     )
 });
 
@@ -495,8 +519,42 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
+        if self.pool.hscan_names_script.load(Ordering::Relaxed) {
+            let reply: Result<(u64, Vec<Vec<u8>>), _> =
+                HSCAN_NAMES_SCRIPT.key(key).arg(cursor).arg(count).invoke_async(&mut self.con).await;
+            match reply.map_err(Error::from) {
+                Ok((next, names)) => return Ok((next, names.iter().map(|name| field_name(name)).collect())),
+                Err(e) if e.is_script_refused() => {
+                    tracing::info!("the field names script was refused ({e}); scanning names and values");
+                    self.pool.hscan_names_script.store(false, Ordering::Relaxed);
+                }
+                Err(e) => return Err(e),
+            }
+        }
         let (next, pairs) = self.hash_scan(key, cursor, count).await?;
         Ok((next, pairs.into_iter().map(|(name, _)| name).collect()))
+    }
+
+    /// The expiry time (unix ms) of a hash field, `None` for none or a server without field
+    /// TTLs; for the writes made without a script, which then [`restore_field_expiry`](Self::restore_field_expiry).
+    async fn field_expiry(&mut self, key: &KeyName, field: &str) -> Option<i64> {
+        let reply: Result<Vec<i64>, _> =
+            redis::cmd("HPEXPIRETIME").arg(key).arg("FIELDS").arg(1).arg(&*field_bytes(field)).query_async(&mut self.con).await;
+        reply.ok().and_then(|at| at.first().copied()).filter(|at| *at > 0)
+    }
+
+    async fn restore_field_expiry(&mut self, key: &KeyName, field: &str, at: Option<i64>) -> Result<(), Error> {
+        if let Some(at) = at {
+            redis::cmd("HPEXPIREAT")
+                .arg(key)
+                .arg(at)
+                .arg("FIELDS")
+                .arg(1)
+                .arg(&*field_bytes(field))
+                .query_async::<()>(&mut self.con)
+                .await?;
+        }
+        Ok(())
     }
 
     /// The values of `fields`, in that order (`None` for a field that is gone), an `HMGET`
@@ -538,10 +596,12 @@ impl Session {
             Ok(moved) => Ok(moved == 1),
             Err(e) if e.is_script_refused() => {
                 tracing::info!("the field rename script was refused ({e}); renaming in two steps");
+                let at = self.field_expiry(key, from).await;
                 if !self.hash_set_new(key, to, value).await? {
                     return Ok(false);
                 }
                 self.hash_delete(key, from).await?;
+                self.restore_field_expiry(key, to, at).await?;
                 Ok(true)
             }
             Err(e) => Err(e),
@@ -561,7 +621,9 @@ impl Session {
                 if current.as_deref() != Some(expected.as_bytes()) {
                     return changed(current);
                 }
+                let at = self.field_expiry(key, field).await;
                 self.hash_set(key, field, value).await?;
+                self.restore_field_expiry(key, field, at).await?;
                 Ok(Checked::Done)
             }
             Err(e) => Err(e),
@@ -593,10 +655,12 @@ impl Session {
                 if current.as_deref() != Some(expected.as_bytes()) {
                     return changed(current);
                 }
+                let at = self.field_expiry(key, from).await;
                 if !self.hash_set_new(key, to, value).await? {
                     return Ok(Checked::Taken);
                 }
                 self.hash_delete(key, from).await?;
+                self.restore_field_expiry(key, to, at).await?;
                 Ok(Checked::Done)
             }
             Err(e) => Err(e),
