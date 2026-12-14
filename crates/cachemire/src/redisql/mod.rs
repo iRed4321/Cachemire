@@ -2,7 +2,6 @@
 //! the result as a table. Each tab keeps its own query text and last result in
 //! [`QueryTabs`]; the box and result live in the window's `query-*` properties while it is active.
 
-use rustc_hash::FxHashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -12,6 +11,7 @@ use crate::app::App;
 use crate::error::Localize;
 use crate::key_detail::ScrollPos;
 use crate::latest::{Latest, Ticket};
+use crate::special_tabs::{SpecialTab, SpecialTabs};
 use crate::t;
 use crate::{CompletionEdit, HistoryRow, MainWindow, QueryTab, SuggestionRow};
 use cachemire_core::error::Error;
@@ -72,13 +72,22 @@ impl TabQuery {
     }
 }
 
+impl SpecialTab for TabQuery {
+    fn text(&self) -> &str {
+        &self.text
+    }
+    fn text_mut(&mut self) -> &mut String {
+        &mut self.text
+    }
+    fn run(&self) -> &Latest {
+        &self.run
+    }
+}
+
 /// Every query tab's state and which one is shown, with what the query box's
 /// history and completion lists offer at the moment.
-#[derive(Default)]
 pub struct QueryTabs {
-    tabs: FxHashMap<String, TabQuery>,
-    last_id: u64,
-    active: Option<String>,
+    open: SpecialTabs<TabQuery>,
     navigation: Navigation,
     /// the text of each row of the history popup as last shown
     history_shown: Vec<String>,
@@ -88,56 +97,54 @@ pub struct QueryTabs {
     suggesting: Latest,
 }
 
+impl Default for QueryTabs {
+    fn default() -> Self {
+        Self {
+            open: SpecialTabs::new(ID_PREFIX),
+            navigation: Navigation::default(),
+            history_shown: Vec::new(),
+            offered: None,
+            suggesting: Latest::default(),
+        }
+    }
+}
+
 impl QueryTabs {
     /// A new query tab holding `text` (empty, or a saved query opened from the
     /// sidebar, left un-run for the user to review first); returns its id.
     pub fn create(&mut self, text: String) -> String {
-        self.last_id += 1;
-        let id = format!("{ID_PREFIX}{}", self.last_id);
-        self.tabs.insert(id.clone(), TabQuery { text, ..TabQuery::default() });
-        id
+        self.open.create(TabQuery { text, ..TabQuery::default() })
     }
 
     /// What query tab `id`'s box holds, as of when it was last left.
     pub fn text(&self, id: &str) -> Option<&str> {
-        self.tabs.get(id).map(|tab| tab.text.as_str())
+        self.open.text(id)
     }
 
     /// The tab is being left: keeps what was typed in its box (its last result is
     /// already kept, from when the run that produced it landed).
     pub fn leave(&mut self, window: &MainWindow, id: &str) {
         self.keep_box(window, id);
-        self.drop_active(id);
+        self.open.hide(id);
     }
 
     /// Copies what the shown box holds into tab `id`, which stays shown.
     pub fn keep_box(&mut self, window: &MainWindow, id: &str) {
-        if let Some(tab) = self.tabs.get_mut(id) {
-            tab.text = window.global::<QueryTab>().get_text().to_string();
-        }
+        self.open.keep_text(id, window.global::<QueryTab>().get_text().to_string());
     }
 
     /// The tab is closed: its query stops (if still running) and its result goes.
     pub fn forget(&mut self, id: &str) {
-        if let Some(tab) = self.tabs.remove(id) {
-            tab.run.stop();
-        }
-        self.drop_active(id);
-    }
-
-    fn drop_active(&mut self, id: &str) {
-        if self.active.as_deref() == Some(id) {
-            self.active = None;
-        }
+        self.open.forget(id);
     }
 }
 
 /// Shows query tab `id` in the main area: its box and its last result.
 pub fn enter(app: &App, window: &MainWindow, id: &str, scroll: ScrollPos) {
     let mut queries = app.queries.borrow_mut();
-    queries.active = Some(id.to_string());
+    queries.open.set_shown(id);
     queries.navigation = Navigation::default();
-    let Some(tab) = queries.tabs.get(id) else { return };
+    let Some(tab) = queries.open.get(id) else { return };
     window.global::<QueryTab>().set_text(tab.text.as_str().into());
     window.global::<QueryTab>().set_ran(tab.ran);
     window.global::<QueryTab>().set_loading(tab.loading);
@@ -206,8 +213,8 @@ fn script_to_run(text: &str, cursor: usize, anchor: usize, whole: bool) -> Optio
 fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usize, whole: bool) {
     let started = {
         let mut queries = app.queries.borrow_mut();
-        let Some(id) = queries.active.clone() else { return };
-        let Some(tab) = queries.tabs.get_mut(&id) else { return };
+        let Some(id) = queries.open.shown_id() else { return };
+        let Some(tab) = queries.open.get_mut(&id) else { return };
         let run = tab.run.next();
         tab.text.clone_from(&query);
         tab.ran = true;
@@ -241,10 +248,10 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
                 return;
             }
             let mut queries = app.queries.borrow_mut();
-            if let Some(tab) = queries.tabs.get_mut(&id) {
+            if let Some(tab) = queries.open.get_mut(&id) {
                 tab.loading = true;
             }
-            if queries.active.as_deref() == Some(id.as_str()) {
+            if queries.open.is_shown(&id) {
                 window.global::<QueryTab>().set_loading(true);
             }
         });
@@ -352,8 +359,8 @@ fn status_text(shown: usize, truncated: bool, sources_truncated: bool) -> String
 /// Puts the results of a run into the tab, showing the last.
 fn apply_outcome(app: &App, window: &MainWindow, id: &str, run: &Ticket, results: Vec<ResultTable>, error: Option<Range<usize>>) {
     let mut queries = app.queries.borrow_mut();
-    let is_active = queries.active.as_deref() == Some(id);
-    let Some(tab) = queries.tabs.get_mut(id) else { return };
+    let is_active = queries.open.is_shown(id);
+    let Some(tab) = queries.open.get_mut(id) else { return };
     // a newer run (or a closed tab) has taken over
     if !run.is_latest() {
         return;
@@ -387,8 +394,8 @@ fn show_error(window: &MainWindow, error: Option<&(Range<usize>, String)>) {
 /// Shows result `index` of the active tab's last run.
 fn select_result(app: &App, window: &MainWindow, index: usize) {
     let mut queries = app.queries.borrow_mut();
-    let Some(id) = queries.active.clone() else { return };
-    let Some(tab) = queries.tabs.get_mut(&id) else { return };
+    let Some(id) = queries.open.shown_id() else { return };
+    let Some(tab) = queries.open.get_mut(&id) else { return };
     if index >= tab.results.len() {
         return;
     }

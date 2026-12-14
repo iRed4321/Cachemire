@@ -35,6 +35,7 @@ mod settings;
 mod shortcuts;
 #[cfg(windows)]
 mod shutdown;
+mod special_tabs;
 mod styled_text;
 mod table_text;
 mod tabs;

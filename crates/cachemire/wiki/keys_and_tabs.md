@@ -598,9 +598,11 @@ read-only connection) is not a write: `copy_requested` in `keyspace/mod.rs` copi
 A search tab looks for a word in every key of the instance (names, fields, values), unlike the key
 panel's filter (one key) and the tree's search (key names only).
 
-- State: [`SearchTabs`](crate::search::SearchTabs) = `tabs: id -> TabSearch` (query, `searched`, `loading`,
+- State: [`SearchTabs`](crate::search::SearchTabs) = a
+  [`SpecialTabs`](crate::special_tabs::SpecialTabs) of `TabSearch` (query, `searched`, `loading`,
   status, `progress`, a shared `rows: Rc<VecModel<SearchRowData>>`, `longest` for column widths, a `run`
-  [`Latest`](crate::latest::Latest), a `paused` watch channel) plus the active id. `create`, `enter` (copies the tab's state into
+  [`Latest`](crate::latest::Latest), a `paused` watch channel). `SpecialTabs`, which `QueryTabs` uses too,
+  numbers the ids, keeps the box texts and the tab shown, and stops a closed tab's run. `create`, `enter` (copies the tab's state into
   the `SearchTab` global), `leave` (saves the text, **pauses** a running search so Redis is free for the key
   that opens), `forget` (closing: `run.stop()` stops the search, even a paused one, and drops what it still sends).
 - `submit(query)`: takes a `run` ticket (stopping the search before), resets rows and progress, then runs

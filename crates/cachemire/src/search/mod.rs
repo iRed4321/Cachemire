@@ -3,7 +3,7 @@
 //! `search-*` properties while active; the search itself runs on Tokio.
 
 use crate::error::Localize;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -16,6 +16,7 @@ use tokio::sync::watch;
 use crate::app::App;
 use crate::key_detail::{contains_folded, fold, search_plain_text, search_value_text, unescaped_json};
 use crate::latest::{Latest, Ticket};
+use crate::special_tabs::{SpecialTab, SpecialTabs};
 use crate::{MainWindow, SearchRowData, SearchTab};
 use cachemire_core::explorer::{self, EntriesBatch, KeyEntries};
 use cachemire_core::key_name::KeyName;
@@ -94,32 +95,44 @@ impl TabSearch {
     }
 }
 
+impl SpecialTab for TabSearch {
+    fn text(&self) -> &str {
+        &self.query
+    }
+    fn text_mut(&mut self) -> &mut String {
+        &mut self.query
+    }
+    fn run(&self) -> &Latest {
+        &self.run
+    }
+}
+
 /// Every search tab's state, and which one is shown.
-#[derive(Default)]
 pub struct SearchTabs {
-    tabs: FxHashMap<String, TabSearch>,
-    last_id: u64,
-    active: Option<String>,
+    open: SpecialTabs<TabSearch>,
+}
+
+impl Default for SearchTabs {
+    fn default() -> Self {
+        Self { open: SpecialTabs::new(ID_PREFIX) }
+    }
 }
 
 impl SearchTabs {
     /// A new search tab with `query` in its box (not searched yet); returns its id.
     pub fn create(&mut self, query: String) -> String {
-        self.last_id += 1;
-        let id = format!("{ID_PREFIX}{}", self.last_id);
-        self.tabs.insert(id.clone(), TabSearch { query, ..TabSearch::new() });
-        id
+        self.open.create(TabSearch { query, ..TabSearch::new() })
     }
 
     /// What search tab `id`'s box holds, as of when it was last left.
     pub fn query(&self, id: &str) -> Option<&str> {
-        self.tabs.get(id).map(|tab| tab.query.as_str())
+        self.open.text(id)
     }
 
     /// Shows search tab `id` in the main area: its box, hits and status.
     pub fn enter(&mut self, window: &MainWindow, id: &str) {
-        self.active = Some(id.to_string());
-        let Some(tab) = self.tabs.get(id) else { return };
+        self.open.set_shown(id);
+        let Some(tab) = self.open.get(id) else { return };
         window.global::<SearchTab>().set_query(tab.query.as_str().into());
         window.global::<SearchTab>().set_searched(tab.searched);
         window.global::<SearchTab>().set_loading(tab.loading);
@@ -135,38 +148,27 @@ impl SearchTabs {
     /// Redis to itself, and the search is resumed from the tab when wanted.
     pub fn leave(&mut self, window: &MainWindow, id: &str) {
         self.keep_box(window, id);
-        if let Some(tab) = self.tabs.get_mut(id)
+        if let Some(tab) = self.open.get_mut(id)
             && tab.loading
         {
             tab.paused.send_replace(true);
         }
-        self.drop_active(id);
+        self.open.hide(id);
     }
 
     /// Copies what the shown box holds into tab `id`, which stays shown and keeps searching.
     pub fn keep_box(&mut self, window: &MainWindow, id: &str) {
-        if let Some(tab) = self.tabs.get_mut(id) {
-            tab.query = window.global::<SearchTab>().get_query().to_string();
-        }
+        self.open.keep_text(id, window.global::<SearchTab>().get_query().to_string());
     }
 
     /// The tab is closed: its search stops and its hits go.
     pub fn forget(&mut self, id: &str) {
-        if let Some(tab) = self.tabs.remove(id) {
-            tab.run.stop();
-        }
-        self.drop_active(id);
-    }
-
-    fn drop_active(&mut self, id: &str) {
-        if self.active.as_deref() == Some(id) {
-            self.active = None;
-        }
+        self.open.forget(id);
     }
 
     /// The pause button of the shown search tab: pauses its running search, or resumes it.
     fn toggle_pause(&self, window: &MainWindow) {
-        let Some(tab) = self.active.as_ref().and_then(|id| self.tabs.get(id)).filter(|tab| tab.loading) else { return };
+        let Some(tab) = self.open.shown().filter(|tab| tab.loading) else { return };
         let paused = !*tab.paused.borrow();
         tab.paused.send_replace(paused);
         window.global::<SearchTab>().set_paused(paused);
@@ -316,8 +318,8 @@ fn report(id: &str, run: &Ticket, report: Report) {
             Report::Finished { rows, status, longest } => (rows, status, longest, false, 1.0),
         };
         let mut searches = app.searches.borrow_mut();
-        let is_active = searches.active.as_deref() == Some(id.as_str());
-        let Some(tab) = searches.tabs.get_mut(&id) else { return };
+        let is_active = searches.open.is_shown(&id);
+        let Some(tab) = searches.open.get_mut(&id) else { return };
         // a newer search (or a closed tab) has taken over
         if !run.is_latest() {
             return;
@@ -347,8 +349,8 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
 
     let started = {
         let mut searches = app.searches.borrow_mut();
-        let Some(id) = searches.active.clone() else { return };
-        let Some(tab) = searches.tabs.get_mut(&id) else { return };
+        let Some(id) = searches.open.shown_id() else { return };
+        let Some(tab) = searches.open.get_mut(&id) else { return };
         let run = tab.run.next();
         tab.query.clone_from(&query);
         tab.rows.set_vec(Vec::new());

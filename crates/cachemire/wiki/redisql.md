@@ -78,7 +78,7 @@ TabQuery
   run            Latest             a ticket per run: a newer one stops it and drops its answer
 
 QueryTabs
-  tabs: FxHashMap<id, TabQuery>      last_id        active: Option<id>
+  open           SpecialTabs<TabQuery>: the tabs by id, the last id given, the one shown
   navigation     history stepping state     history_shown   rows of the history popup
   offered        the Completion the list shows    suggesting   a ticket per completion request
 ```

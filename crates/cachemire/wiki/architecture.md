@@ -85,6 +85,7 @@ session" is on, in which case [`last_session`](crate::last_session) reconnects. 
 | [`keyspace`](crate::keyspace) | key tree: walk, rows, edit, selection | [keys_and_tabs](crate::wiki::keys_and_tabs) |
 | [`key_detail`](crate::key_detail) | key panel: load, fields, table, edit, export | [keys_and_tabs](crate::wiki::keys_and_tabs) |
 | [`search`](crate::search) | search tabs | [keys_and_tabs](crate::wiki::keys_and_tabs) |
+| [`special_tabs`](crate::special_tabs) | what search and query tabs share: ids, box text, the one shown | [keys_and_tabs](crate::wiki::keys_and_tabs) |
 | [`tabs`](crate::tabs) | the tab strip, per-connection tab sets | [keys_and_tabs](crate::wiki::keys_and_tabs) |
 | [`redisql`](crate::redisql) | query panel and query tabs, saved queries | [redisql](crate::wiki::redisql) |
 | [`settings`](crate::settings) | Settings dialog glue | [settings](crate::wiki::settings) |
