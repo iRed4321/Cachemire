@@ -9,7 +9,6 @@ fn tabs_ready() -> (Harness, Rc<crate::app::App>, tokio::runtime::Runtime, Event
     let h = Harness::new();
     h.window.global::<TabStrip>().set_tabs(ModelRc::new(VecModel::from(Vec::<crate::TabData>::new())));
     let (app, runtime, turn) = install_app(&h, &test_state());
-    crate::tabs::init(&app, &h.window);
     connect_to(&h, "a");
     (h, app, runtime, turn)
 }
@@ -151,8 +150,6 @@ fn a_deleted_connection_leaves_no_tabs_behind() {
 #[test]
 fn saving_the_session_leaves_the_search_or_query_tab_shown_working() {
     let (h, app, _rt, _turn) = tabs_ready();
-    crate::search::init(&app, &h.window);
-    crate::redisql::init(&app, &h.window);
     app.state.settings.lock().set_restore_session(true).unwrap();
 
     crate::tabs::open_search(&app);

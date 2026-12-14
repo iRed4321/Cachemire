@@ -29,9 +29,6 @@ pub(super) fn links_ready(connections: &[(&str, &str)]) -> Ready {
     let h = Harness::new();
     h.window.global::<TabStrip>().set_tabs(ModelRc::new(VecModel::from(Vec::<crate::TabData>::new())));
     let (app, runtime, turn) = install_app(&h, &state);
-    crate::tabs::init(&app, &h.window);
-    crate::connections::init(&app, &h.window);
-    crate::links::init(&app, &h.window);
     (h, app, runtime, turn, state)
 }
 

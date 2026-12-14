@@ -170,7 +170,7 @@ fn test_state() -> std::sync::Arc<cachemire_core::state::AppState> {
 }
 
 /// The app context the windows' callbacks reach through `crate::app::with`, made the thread's
-/// own, with its turn to run what comes back from other threads; keep the runtime and the turn.
+/// own and wired as the app is, with its turn to run what comes back from other threads.
 fn install_app(
     h: &Harness,
     state: &std::sync::Arc<cachemire_core::state::AppState>,
@@ -178,22 +178,8 @@ fn install_app(
     let turn = EventLoopTurn::take();
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let rt = runtime.handle().clone();
-    let app = crate::app::install(crate::app::App {
-        window: h.window.as_weak(),
-        key_detail: crate::key_detail::init(&h.window, state.clone(), rt.clone()),
-        keyspace: crate::keyspace::Keyspace::new(&h.window, state.clone(), rt.clone()),
-        state: state.clone(),
-        rt,
-        tabs: Default::default(),
-        picked: Default::default(),
-        searches: Default::default(),
-        queries: Default::default(),
-        transfer: Default::default(),
-        cloud: Default::default(),
-        asked: Default::default(),
-        browsing: Default::default(),
-        kube_lists: Default::default(),
-    });
+    let app = crate::app::install(crate::app::App::new(&h.window, state.clone(), rt));
+    crate::app::wire(&app, &h.window);
     (app, runtime, turn)
 }
 

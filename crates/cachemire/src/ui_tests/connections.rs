@@ -10,7 +10,6 @@ fn form_ready() -> (Harness, Rc<crate::app::App>, (tokio::runtime::Runtime, Even
     let state = test_state();
     let h = Harness::new();
     let (app, runtime, turn) = install_app(&h, &state);
-    crate::connections::init(&app, &h.window);
     h.window.global::<ConnectionEditor>().on_browse_key(|| {});
     (h, app, (runtime, turn))
 }
@@ -109,7 +108,6 @@ fn a_form_that_cant_be_saved_says_why_and_stays_open() {
 /// The app with the connection profiles wired, and connection `c` (no profile yet) in use.
 fn profiles_ready() -> (Harness, Rc<crate::app::App>, (tokio::runtime::Runtime, EventLoopTurn)) {
     let (h, app, rt) = form_ready();
-    crate::connections::profiles::init(&app, &h.window);
     let payload =
         ConnectionPayloadInput { name: Some("Cache".into()), connection_url: Some("redis://c:6379".into()), ..Default::default() };
     app.state.connections.lock().create_with_id("c", payload, cachemire_core::secret_vault::SecretsPolicy::PlainText).unwrap();

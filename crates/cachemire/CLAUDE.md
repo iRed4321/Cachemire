@@ -10,7 +10,7 @@ UI-thread glue between `ui/*.slint` and `cachemire-core`. No business logic here
   `theme::paint()`, the colors of the text Rust paints.
 - `src/app.rs`: `App` (thread_local). `app::with(|app, _| ..)` reaches it; `app::later` returns Tokio results to the UI thread.
 - One module per feature (`connections/`, `cloud/`, `key_detail/`, `keyspace/`, `search/`, `redisql/`, `tabs/`…),
-  each with an `init` that attaches the `on_*` callbacks; `init`s are called from `main.rs`.
+  each with an `init` that attaches the `on_*` callbacks; `app::wire` calls them all (`main.rs` and the UI tests).
 - `ui/main.slint` root window; `ui/globals.slint` globals (callbacks Rust answers); `ui/components/*.slint` widgets.
 - `src/i18n/`: the `t!` macro, over the table `build.rs` makes of `resources/lang/app.yml`.
 - `src/error/`: `Localize` trait turning core errors into translated text.

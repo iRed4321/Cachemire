@@ -53,19 +53,19 @@ Three rules hold the layers apart:
 | 8 | [`AppState::load`](cachemire_core::state::AppState::load) | reads connections, settings, history from disk |
 | 9 | [`i18n::apply`](crate::i18n::apply) with the saved language | needs the window (Slint translations) and the settings |
 | 10 | [`runtime::spawn`](cachemire_core::runtime::spawn) | the Tokio runtime on its own thread |
-| 11 | [`updates::init`](crate::updates) | the update check needs only window, state, runtime |
-| 12 | build the [`App`](crate::app::App) and [`app::install`](crate::app::install) it | after this, `app::with` works |
-| 13 | the `init` of every feature module (see below) | attach the `on_*` callbacks |
+| 11 | [`updates::announce_update`](crate::updates::announce_update) | "Cachemire was updated" once after an update |
+| 12 | [`App::new`](crate::app::App::new) (it makes the key panel and the tree), [`app::install`](crate::app::install) | after this, `app::with` works |
+| 13 | [`app::wire`](crate::app::wire): the `init` of every feature module | attach the `on_*` callbacks |
 | 14 | [`connections::keep_active_in_step`](crate::connections::keep_active_in_step) | nothing is connected yet, so no connection stays "active" from the last run |
 | 15 | open the link given, else [`last_session::restore`](crate::last_session::restore) | the only two things that connect at startup |
 | 16 | [`last_session::keep_saved`](crate::last_session::keep_saved), [`links::watch`](crate::links) | timers and the link inbox |
 | 17 | `window.run()` (the Slint event loop), then [`last_session::save`](crate::last_session::save) and the window state save | exit |
 
-The `init` calls of step 13 come in two groups, as the comments in `main.rs` say. Those that need
-the shared [`App`](crate::app::App) (tabs, tree, search and query tabs) take `&Rc<App>`:
-`tabs`, `keyspace`, `search`, `redisql`, `connections`, `cloud`, `connections::profiles`, `links`.
-Those that need only the stores and the runtime take `Arc<AppState>` and the runtime handle:
-`server_stats`, `redisql::saved`, `shortcuts`, `settings`.
+[`app::wire`](crate::app::wire) is the one place the handlers are attached, for the app and for the UI
+tests (`ui_tests::install_app`) alike. The `init`s that need the shared [`App`](crate::app::App) take
+`&Rc<App>`: `tabs`, `keyspace`, `search`, `redisql`, `connections`, `cloud`, `connections::profiles`, `links`.
+The others take the window, and some `Arc<AppState>` and the runtime handle: `install`, `updates`,
+`server_stats`, `redisql::saved`, `shortcuts`, `settings`, and the dialogs'.
 
 Nothing auto-connects at startup. The user picks a connection, unless the setting "restore the last
 session" is on, in which case [`last_session`](crate::last_session) reconnects. See

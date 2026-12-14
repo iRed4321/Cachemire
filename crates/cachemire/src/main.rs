@@ -223,48 +223,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // the interface language: needs the window (Slint) and the settings
     i18n::apply(state.settings.lock().language());
     let rt = cachemire_core::runtime::spawn();
-    install::init(&window, state.clone(), rt.clone());
-    updates::init(&window, state.clone(), rt.clone());
     updates::announce_update(&state, first_start);
     // no auto-connect here unless the settings ask for the last session
     // back (see last_session): otherwise the user picks a connection
-    let app = app::install(app::App {
-        window: window.as_weak(),
-        key_detail: key_detail::init(&window, state.clone(), rt.clone()),
-        keyspace: keyspace::Keyspace::new(&window, state.clone(), rt.clone()),
-        state: state.clone(),
-        rt: rt.clone(),
-        tabs: Default::default(),
-        picked: Default::default(),
-        searches: Default::default(),
-        queries: Default::default(),
-        transfer: Default::default(),
-        cloud: Default::default(),
-        asked: Default::default(),
-        browsing: Default::default(),
-        kube_lists: Default::default(),
-    });
-
-    // what needs the app's shared state (tabs, the tree, search and query tabs...)
-    tabs::init(&app, &window);
-    keyspace::init(&app, &window);
-    search::init(&app, &window);
-    redisql::init(&app, &window);
-    connections::init(&app, &window);
-    cloud::init(&app, &window);
-    connections::transfer::init(&window);
-    cloud::settings::init(&window);
-    connections::profiles::init(&app, &window);
-    links::init(&app, &window);
-    keyring_dialogs::init(&window);
-    host_key_dialog::init(&window);
-    cluster_browser::init(&window);
-
-    // what only needs the stores and the runtime
-    server_stats::init(&window, state.clone(), rt.clone());
-    redisql::saved::init(&window, state.clone());
-    shortcuts::init(&window, state.clone());
-    settings::init(&window, state, rt);
+    let app = app::install(app::App::new(&window, state, rt));
+    app::wire(&app, &window);
     // nothing is connected yet: no connection stays active from the last run
     connections::keep_active_in_step(&app, &window);
     // a link launched with goes where it leads instead of the last session

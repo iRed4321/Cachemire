@@ -332,7 +332,6 @@ fn transfer_open(names: &[&str]) -> (Harness, Rc<crate::app::App>, (tokio::runti
     }
     let h = Harness::new();
     let (app, runtime, turn) = install_app(&h, &state);
-    crate::connections::transfer::init(&h.window);
     h.window.global::<ConnectionTransfer>().invoke_open_requested();
     (h, app, (runtime, turn))
 }
@@ -446,7 +445,6 @@ fn an_ssh_server_trusted_in_the_dialog_is_remembered_and_the_attempt_goes_on() {
     let state = test_state();
     let h = Harness::new();
     let (app, _rt, _turn) = install_app(&h, &state);
-    crate::host_key_dialog::init(&h.window);
     let answers = Answers::default();
     ask_host_key(&app, &h, "bastion.test", &answers);
     let dialog = h.window.global::<crate::HostKeyDialog>();
@@ -468,7 +466,6 @@ fn an_ssh_server_cancelled_or_that_cant_be_remembered_stops_the_attempt() {
     let state = test_state();
     let h = Harness::new();
     let (app, _rt, _turn) = install_app(&h, &state);
-    crate::host_key_dialog::init(&h.window);
     let answers = Answers::default();
     ask_host_key(&app, &h, "bastion.test", &answers);
     h.window.global::<crate::HostKeyDialog>().invoke_cancelled();

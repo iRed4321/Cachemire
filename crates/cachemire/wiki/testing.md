@@ -79,8 +79,9 @@ Design constraints visible in `ui_tests/mod.rs`:
 - `EventLoopTurn` is a global mutex: the one test that drives `app::later` (which reaches the app of the
   thread that runs it) holds the turn, so jobs handed by Tokio threads run on the right test's thread.
   The queue is cleared when a turn starts.
-- Tests that need the whole wiring create an `App` (`crate::app::install`) and the relevant `init`s, as `main`
-  does, with `AppState::for_tests`.
+- Tests that need the app call `install_app`: [`App::new`](crate::app::App::new), `app::install` and
+  [`app::wire`](crate::app::wire), exactly as `main` does, with `AppState::for_tests`; a test then replaces
+  the handlers it stubs.
 
 ### End-to-end tests against a real Redis
 

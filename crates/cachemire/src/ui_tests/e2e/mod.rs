@@ -45,13 +45,6 @@ impl Running {
         h.window.global::<TabStrip>().set_tabs(ModelRc::new(VecModel::from(Vec::<crate::TabData>::new())));
         h.window.global::<ConnectionState>().set_view(Default::default());
         let (app, rt, turn) = install_app(&h, &state);
-        crate::tabs::init(&app, &h.window);
-        crate::keyspace::init(&app, &h.window);
-        crate::connections::init(&app, &h.window);
-        crate::search::init(&app, &h.window);
-        crate::redisql::init(&app, &h.window);
-        crate::keyring_dialogs::init(&h.window);
-        crate::host_key_dialog::init(&h.window);
         open(&app, &h.window);
         let mut running = Self { h, app, rt, redis, _turn: turn };
         running.until("the connection", |h| h.window.global::<ConnectionState>().get_view().connected);
