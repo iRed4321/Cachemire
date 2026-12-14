@@ -21,7 +21,7 @@ Start at `wiki/index.md`.
 ## Rules
 
 - Error text is English in `Display`; a new variant needs a `Localize` arm in `crates/cachemire/src/error/mod.rs`
-  AND an `app.yml` entry (`i18n/tests.rs` checks every `t!("…")` has one; `error/tests.rs`, English = `Display`).
+  AND an `app.yml` entry (the build fails on a `t!("…")` without one; `error/tests.rs`, English = `Display`).
 - Any password/passphrase/token is a `Secret`. Plain-text save asks the user first; SSH host keys are confirmed.
 - `unwrap` only in tests. Keep sibling `tests.rs` in step with the module.
 - Skills: `add-core-feature`, `redisql-feature`.

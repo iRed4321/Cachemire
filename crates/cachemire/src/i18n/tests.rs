@@ -135,5 +135,5 @@ fn english_is_what_a_missing_translation_shows() {
     assert_eq!(t!("Copied", locale = "fr"), "Copié");
     assert_eq!(t!("Copied", locale = "en"), "Copied");
     assert_eq!(t!("%{count} keys scanned", locale = "fr", count = 3), "3 clés analysées");
-    assert_eq!(t!("A message nobody translated", locale = "fr"), "A message nobody translated");
+    assert_eq!(crate::i18n::translate("fr", "A message nobody translated"), "A message nobody translated");
 }

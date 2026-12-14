@@ -8,32 +8,75 @@ use std::fmt::{Display, Write};
 use cachemire_core::i18n::Language;
 use parking_lot::RwLock;
 
-// MESSAGES: every key of app.yml (the English text), sorted, with its `(code, text)` translations
+// MESSAGES: every key of app.yml (the English text), sorted, with its `(code, text)` translations; KEYS: the keys
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
 /// The language `t!` builds its messages in.
 static LOCALE: RwLock<&'static str> = RwLock::new("en");
 
-/// A message of `resources/lang/app.yml` (a literal key) in the language set, its `%{name}`
-/// placeholders filled by the `name = value` arguments; a first `locale = "fr"` picks another
-/// language. A key with no translation reads as itself, the English text.
+/// A message of `resources/lang/app.yml` (a literal key, checked to be there while compiling) in the
+/// language set, its `%{name}` placeholders filled by the `name = value` arguments; a first
+/// `locale = "fr"` picks another language. A key with no translation reads as the English text.
 #[macro_export]
 macro_rules! t {
-    ($key:literal $(,)?) => {
+    ($key:literal $(,)?) => {{
+        $crate::i18n::check_key!($key);
         ::std::borrow::Cow::<'static, str>::Borrowed($crate::i18n::translate($crate::i18n::locale(), $key))
-    };
-    ($key:literal, locale = $locale:expr $(, $name:ident = $value:expr)* $(,)?) => {
+    }};
+    ($key:literal, locale = $locale:expr $(, $name:ident = $value:expr)* $(,)?) => {{
+        $crate::i18n::check_key!($key);
         $crate::i18n::fill(
             $crate::i18n::translate($locale, $key),
             &[$((stringify!($name), &$value as &dyn ::std::fmt::Display)),*],
         )
-    };
-    ($key:literal $(, $name:ident = $value:expr)+ $(,)?) => {
+    }};
+    ($key:literal $(, $name:ident = $value:expr)+ $(,)?) => {{
+        $crate::i18n::check_key!($key);
         $crate::i18n::fill(
             $crate::i18n::translate($crate::i18n::locale(), $key),
             &[$((stringify!($name), &$value as &dyn ::std::fmt::Display)),*],
         )
+    }};
+}
+
+/// Fails the build when `key` isn't a key of `resources/lang/app.yml`.
+macro_rules! check_key {
+    ($key:literal) => {
+        const _: () = assert!($crate::i18n::is_key($key), "this t! message has no entry in resources/lang/app.yml");
     };
+}
+pub(crate) use check_key;
+
+/// Whether `key` is a key of `resources/lang/app.yml` (see `KEYS`, sorted as bytes).
+pub const fn is_key(key: &str) -> bool {
+    let (mut low, mut high) = (0, KEYS.len());
+    while low < high {
+        let mid = (low + high) / 2;
+        match compare(KEYS[mid].as_bytes(), key.as_bytes()) {
+            std::cmp::Ordering::Less => low = mid + 1,
+            std::cmp::Ordering::Greater => high = mid,
+            std::cmp::Ordering::Equal => return true,
+        }
+    }
+    false
+}
+
+/// `a` against `b`, byte by byte, as `Ord` for byte slices does.
+const fn compare(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
+    let mut at = 0;
+    while at < a.len() && at < b.len() {
+        if a[at] != b[at] {
+            return if a[at] < b[at] { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater };
+        }
+        at += 1;
+    }
+    if a.len() < b.len() {
+        std::cmp::Ordering::Less
+    } else if a.len() > b.len() {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
 }
 
 /// The language `t!` builds its messages in (`en` until `set_locale`).

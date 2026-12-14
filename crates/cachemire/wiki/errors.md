@@ -129,8 +129,8 @@ what is shown when a language has no entry:
   fr: "Le nom de la connexion est obligatoire."
 ```
 
-- A `t!("...")` literal must have an entry. The test in `i18n/tests.rs` scans the sources for
-  `t!("` calls and fails when one has no entry in `app.yml`.
+- A `t!("...")` literal must have an entry: the build fails at a call whose key isn't in `app.yml`
+  (`check_key!`, a `const` assert), and the test in `i18n/tests.rs` scans the sources as well.
 - Interpolation uses `%{name}`: `t!("Connection timed out after %{seconds} seconds.", seconds = seconds)`.
 - `.slint` texts (`@tr(...)`) are a different system: `.po` files and `cargo xtask i18n`. See
   [i18n](crate::wiki::i18n).
