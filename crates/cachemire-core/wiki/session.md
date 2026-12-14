@@ -127,7 +127,12 @@ runs one `SCAN` step through a session and returns the page, `None` when finishe
 - `HSCAN ... NOVALUES` exists only on Redis 7.4+. `hash_scan_names` tries it while the pool's
   shared flag `hscan_novalues` is true; the first "unknown option" error
   ([`Error::is_unknown_option`](crate::error::Error::is_unknown_option)) clears the flag for the
-  whole pool and the call falls back to a plain `HSCAN` whose values are dropped.
+  whole pool and the call falls back to `HSCAN_NAMES_SCRIPT`, an `HSCAN` step run on the server
+  that answers the names only (flag `hscan_names_script`); where scripts are refused, to a plain
+  `HSCAN` whose values are dropped.
+- Hash field TTLs (Redis 7.4+, Valkey 9): `HSET` and `HSETNX` drop them. The scripts below read the
+  field's `HPEXPIRETIME` first (`redis.pcall`: `nil` on older servers) and set it again with
+  `HPEXPIREAT` (`FIELD_EXPIRY_LUA`); the fallbacks do the same as separate commands.
 - `string_set` writes with `SET ... KEEPTTL`; a Redis error (pre-6.0 servers) makes it read
   `PTTL` and write `SET ... PX ttl` instead.
 - Scripts may be refused (no `EVAL` permission, a server without them): see the next section.
@@ -167,13 +172,13 @@ Plain writes: `hash_set` (`HSET`), `hash_set_new` (`HSETNX`), `hash_delete` (`HD
 
 ### Scripts for atomic edits
 
-Four small Lua scripts (`static` `redis::Script`s, loaded by hash and re-sent when needed) make
+Small Lua scripts (`static` `redis::Script`s, loaded by hash and re-sent when needed) make
 multi-step edits atomic:
 
 | Script | Effect |
 |--------|--------|
-| `RENAME_FIELD_SCRIPT` | `HSETNX` the new name with the new value, then `HDEL` the old: returns 0 when the new name exists |
-| `CHECKED_HASH_SET_SCRIPT` | writes a hash field only if it still holds the expected value |
+| `RENAME_FIELD_SCRIPT` | `HSETNX` the new name with the new value, then `HDEL` the old, the expiry moved along: returns 0 when the new name exists |
+| `CHECKED_HASH_SET_SCRIPT` | writes a hash field (its expiry kept) only if it still holds the expected value |
 | `CHECKED_STRING_SET_SCRIPT` | the same for a string, with `KEEPTTL` |
 | `CHECKED_RENAME_FIELD_SCRIPT` | rename a field if it still holds the expected value and the target name is free |
 
