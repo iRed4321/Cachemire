@@ -27,7 +27,7 @@ targets (CI runs both).
 | Resize/move latch workaround | `drag_latch` | not compiled |
 | Shutdown or restart | `shutdown`: saves the session and quits, or holds it (setting `hold_shutdown`); registered to be restarted by an installer or after a reboot | the process just ends |
 | Link scheme registration | registry keys in the MSI (`resources/cachemire.wxs`) | `MimeType=x-scheme-handler/cachemire;` in `cachemire.desktop` |
-| Update | downloads the MSI, checks its SHA-256, runs `msiexec /passive` from a hidden PowerShell that reopens the app, quits | opens the release page in the browser |
+| Update | a system install: downloads the MSI, checks its SHA-256, quits; a copy of the app runs `msiexec /passive` and reopens it. A user or portable install replaces its own executable (see Installs on Windows) | opens the release page in the browser |
 | Passing focus on link hand-over | `AllowSetForegroundWindow` | not needed |
 | File mode | no mode bits | files `0600`, directories `0700` |
 | Packages | MSI, portable zip | AppImage (carries glibc, its loader and every library, started through that loader by `AppRun`; its update information and `.zsync` let AppImageUpdate update it), `.deb` |
@@ -173,7 +173,7 @@ setting asks and the build is not a dev build, looks for a release at startup.
 - [`newer_release`](cachemire_core::updates::newer_release) lists up to 50 GitHub releases (30 s timeout). On
   HTTP 403/429 (rate limit) it falls back to the releases Atom feed, inventing the MSI name by
   convention (`Cachemire-<v>-x64.msi`). Drafts are ignored; the newest offered version above the
-  running one wins. The MSI's SHA-256 comes from the API's `digest` field when present (never from the feed).
+  running one wins. The API's `digest` field is kept in `Release`, but what an install checks is the release's `SHA256SUMS`.
 - Off the UI thread: [`app::spawn_blocking`](crate::app::spawn_blocking) (ureq is blocking), a panic
   ending as a failed check or download. At startup only a found update is shown: on the About page and in a notification,
   whose button (Windows) calls `About.download` and whose link opens the release page; other outcomes stay
@@ -181,13 +181,15 @@ setting asks and the build is not a dev build, looks for a release at startup.
   another (`DOWNLOADING`). The result is kept in the thread-local `FOUND`; changing the channel clears it.
 - [`announce_update`](crate::updates::announce_update) records the version running in the settings (`last_version`);
   a newer one than recorded gets a notification linking to its release. None on a first start nor for a dev build.
-- Download (Windows, system installs; the others: see below): to `%TEMP%\cachemire-update`, written as `.part`,
-  hashed while streaming, renamed when the checksum matches (no checksum means no check), then
-  [`run_installer`](cachemire_core::updates) starts a hidden PowerShell (`-EncodedCommand`, script from
-  [`update_script`](cachemire_core::updates::update_script)) and the event loop quits so the installer can
-  replace the files. The script runs `msiexec /i … /passive /norestart` (a progress bar and the
-  administrator prompt, no page to click), waits for it, then starts the app again as the user, unless
-  the Restart Manager already did. On other platforms `launch` is a stub and `on_download` opens the release page instead.
+- Download (Windows, system installs; the others: see below):
+  [`close_then_update_system`](cachemire_core::install) downloads the MSI to `%TEMP%\cachemire-update`, written as
+  `.part`, hashed while streaming and renamed only when it matches its line of the release's `SHA256SUMS` (no line,
+  no install). It copies the app beside it and starts the copy as the helper `--update-system <pid> <msi>`, and the
+  event loop quits so the installer can replace the files. The helper (`update_system`) waits for the app to close,
+  holds its instance lock (so nothing opens meanwhile), runs `msiexec /i … /passive /norestart` (a progress bar and
+  the administrator prompt), then opens the app again as the user; a failed or cancelled install opens the old one,
+  told the installer's code (`CACHEMIRE_UPDATE_FAILED`), which shows it in a notification. `clean_leftovers` removes the
+  copy at a later start. On other platforms `launch` is a stub and `on_download` opens the release page instead.
 
 ## Installs on Windows
 

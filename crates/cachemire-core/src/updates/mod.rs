@@ -179,7 +179,13 @@ pub fn download(version: &Version, name: &str) -> Result<std::path::PathBuf, Upd
     let url = format!("https://github.com/{REPO}/releases/download/v{version}");
     let sums = get_text(&format!("{url}/SHA256SUMS"), "*/*")?;
     let sha256 = checksum_of(&sums, name).ok_or_else(|| UpdateError::NoChecksum(name.to_string()))?;
-    download_installer(&format!("{url}/{name}"), Some(sha256))
+    download_checked(&format!("{url}/{name}"), sha256)
+}
+
+/// The folder downloads go to, in the temporary folder.
+#[cfg(windows)]
+pub fn download_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("cachemire-update")
 }
 
 /// The checksum `sums` (`sha256sum`'s lines) gives for the file `name`.
@@ -190,11 +196,11 @@ fn checksum_of<'a>(sums: &'a str, name: &str) -> Option<&'a str> {
         .find_map(|(sum, file)| (file.trim_start_matches([' ', '*']).trim_end() == name && sum.len() == 64).then_some(sum))
 }
 
-/// Downloads the installer to a temporary folder and returns its path. It's written under
-/// a `.part` name first, renamed once whole and matching `sha256` (hex) when there is one.
+/// Downloads `url` to [`download_dir`] and returns its path. It's written under a `.part` name
+/// first, renamed once whole and matching `sha256` (hex).
 #[cfg(windows)]
-pub fn download_installer(url: &str, sha256: Option<&str>) -> Result<std::path::PathBuf, UpdateError> {
-    let dir = std::env::temp_dir().join("cachemire-update");
+fn download_checked(url: &str, sha256: &str) -> Result<std::path::PathBuf, UpdateError> {
+    let dir = download_dir();
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(url.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("Cachemire.msi"));
     let part = path.with_added_extension("part");
@@ -209,7 +215,7 @@ pub fn download_installer(url: &str, sha256: Option<&str>) -> Result<std::path::
 
 /// Writes what `url` answers to `path`, failing when it doesn't hash to `sha256`.
 #[cfg(windows)]
-fn write_checked(url: &str, path: &std::path::Path, sha256: Option<&str>) -> Result<(), UpdateError> {
+fn write_checked(url: &str, path: &std::path::Path, sha256: &str) -> Result<(), UpdateError> {
     use sha2::{Digest, Sha256};
     use std::io::{Read, Write};
 
@@ -237,45 +243,7 @@ fn write_checked(url: &str, path: &std::path::Path, sha256: Option<&str>) -> Res
     }
     file.sync_all()?;
     let actual: String = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-    match sha256 {
-        Some(expected) if !expected.eq_ignore_ascii_case(&actual) => Err(UpdateError::Checksum),
-        _ => Ok(()),
-    }
-}
-
-/// Starts the Windows Installer on the MSI with a progress bar only, from a hidden PowerShell
-/// that outlives this process: once the installer is done, it reopens `app` (unless the
-/// installer's Restart Manager already did), as the user, not as administrator.
-#[cfg(windows)]
-pub fn run_installer(path: &std::path::Path, app: &std::path::Path) -> Result<(), UpdateError> {
-    use base64::Engine;
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let script = update_script(path, app);
-    let encoded: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand"])
-        .arg(base64::engine::general_purpose::STANDARD.encode(encoded))
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()?;
-    Ok(())
-}
-
-/// The PowerShell of `run_installer` (Windows): `msiexec /passive` on `msi`, waited for, then `app` started
-/// again when no process of that name runs.
-pub fn update_script(msi: &std::path::Path, app: &std::path::Path) -> String {
-    // inside single quotes, PowerShell only gives a meaning to a doubled quote
-    let quote = |text: &str| format!("'{}'", text.replace('\'', "''"));
-    let name = app.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-    format!(
-        "$msi = {msi}; $app = {app}; \
-         Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('\"' + $msi + '\"'), '/passive', '/norestart') -Wait; \
-         Start-Sleep -Seconds 2; \
-         if (-not (Get-Process -Name {name} -ErrorAction SilentlyContinue)) {{ Start-Process -FilePath $app }}",
-        msi = quote(&msi.display().to_string()),
-        app = quote(&app.display().to_string()),
-        name = quote(&name),
-    )
+    if sha256.eq_ignore_ascii_case(&actual) { Ok(()) } else { Err(UpdateError::Checksum) }
 }
 
 #[cfg(test)]

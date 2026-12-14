@@ -60,6 +60,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Window**: tooltips and short messages raised from a dialog now show above it, not behind
 - **Window**: Ctrl+W, Ctrl+F, F5 and Ctrl+P no longer act on the window behind an open dialog
 - **Windows**: uninstalling with "delete my data" also removes the saved passwords from the Credential Manager
+- **Windows**: an update from Settings always checks its download, and says if the installer failed or was cancelled
 
 ## 3.4.1 - 2026-12-13
 

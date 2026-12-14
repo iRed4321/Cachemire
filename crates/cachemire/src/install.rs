@@ -49,6 +49,14 @@ mod windows {
             };
             notifications::show(Notice::new(t!("Installation"), text));
         }
+        // 1602: the user cancelled the installer
+        if let Some(code) = install::update_failed() {
+            let text = match code {
+                1602 => t!("The update was cancelled: Cachemire is as before."),
+                _ => t!("The Windows Installer ended with code %{code}: Cachemire is as before.", code = code),
+            };
+            notifications::failed(t!("The update wasn't installed"), text);
+        }
         rt.spawn_blocking(move || {
             if kind == Kind::User
                 && let Err(e) = install::keep_registered(VERSION)
@@ -117,6 +125,12 @@ mod windows {
                     .parse()
                     .map_or_else(|_| tracing::error!("no process to wait for"), |pid| reopen(install::switch_to_user(pid, VERSION)));
             }
+            Some("--update-system") => {
+                let _log = crate::logging::init(&crate::logging::dir());
+                let pid = next().parse();
+                let msi = std::path::PathBuf::from(args.next().unwrap_or_default());
+                pid.map_or_else(|_| tracing::error!("no process to wait for"), |pid| reopen_updated(install::update_system(pid, &msi)));
+            }
             Some("--switch-to-system") => {
                 let _log = crate::logging::init(&crate::logging::dir());
                 let pid = next().parse();
@@ -164,6 +178,25 @@ mod windows {
             tracing::error!("the switch failed: {e}");
             speak_users_language();
             ask(&t!("Couldn't switch: %{error}", error = e.to_string()), MessageLevel::Error, MessageButtons::Ok);
+        }
+    }
+
+    /// Opens the app an MSI update leaves, told whether it failed, or tells why there is none.
+    fn reopen_updated(updated: Result<Option<(std::path::PathBuf, Option<i32>)>, InstallError>) {
+        let opened = updated.and_then(|updated| match updated {
+            Some((exe, failure)) => {
+                tracing::info!(?failure, "opening {} after its update", exe.display());
+                Ok(install::start_after_update(&exe, failure)?)
+            }
+            None => {
+                tracing::warn!("the app didn't close: the update wasn't installed");
+                Ok(())
+            }
+        });
+        if let Err(e) = opened {
+            tracing::error!("the update failed: {e}");
+            speak_users_language();
+            ask(&t!("Couldn't update: %{error}", error = e.to_string()), MessageLevel::Error, MessageButtons::Ok);
         }
     }
 

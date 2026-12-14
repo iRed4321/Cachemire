@@ -22,6 +22,10 @@ const REMOVED: &str = "cachemire-removed-";
 
 /// The environment variable that tells the app opened after a switch how it went.
 const SWITCHED: &str = "CACHEMIRE_SWITCHED";
+/// The environment variable that tells the app opened after a failed MSI update the installer's code.
+const UPDATE_FAILED: &str = "CACHEMIRE_UPDATE_FAILED";
+/// The copy of the app that installs an MSI update, in the download's folder.
+const UPDATE_HELPER: &str = "cachemire-update-helper.exe";
 
 /// What a helper leaves to open: the app, and whether it switched.
 pub struct Switched {
@@ -53,6 +57,19 @@ pub fn close_then_switch_to_user() -> Result<(), InstallError> {
 pub fn close_then_switch_to_system(version: &Version) -> Result<(), InstallError> {
     let msi = crate::updates::download(version, &format!("Cachemire-{version}-x64.msi"))?;
     start_helper(&user_dir()?.join(EXE), "--switch-to-system", Some(&msi))
+}
+
+/// From a system install: downloads the MSI of `version`, checked against the release's `SHA256SUMS`,
+/// and starts a copy of the app beside it as the helper of [`update_system`] (the MSI replaces the
+/// installed executable). The app must close next.
+pub fn close_then_update_system(version: &Version) -> Result<(), InstallError> {
+    if system_install().is_none() {
+        return Err(InstallError::Other("the installed version wasn't found"));
+    }
+    let msi = crate::updates::download(version, &format!("Cachemire-{version}-x64.msi"))?;
+    let helper = msi.with_file_name(UPDATE_HELPER);
+    std::fs::copy(std::env::current_exe()?, &helper)?;
+    start_helper(&helper, "--update-system", Some(&msi))
 }
 
 /// Starts `exe` as the helper of `task`, with this process to wait for. It works from the
@@ -122,11 +139,42 @@ fn wait_for_app(pid: u32) -> Option<InstanceLock> {
 
 /// Runs the Windows Installer with a progress bar only, and waits for it; whether it succeeded.
 fn msiexec(args: &[&std::ffi::OsStr]) -> bool {
+    msiexec_failure(args).is_none()
+}
+
+/// [`msiexec`], with the installer's code when it failed (-1: it couldn't start).
+fn msiexec_failure(args: &[&std::ffi::OsStr]) -> Option<i32> {
     let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     let status = Command::new(system.join(r"System32\msiexec.exe")).args(args).args(["/passive", "/norestart"]).status();
     tracing::info!("msiexec {args:?}: {status:?}");
-    // done, or done once Windows restarts
-    status.is_ok_and(|status| matches!(status.code(), Some(0 | 1641 | 3010)))
+    match status.map(|status| status.code()) {
+        // done, or done once Windows restarts
+        Ok(Some(0 | 1641 | 3010)) => None,
+        Ok(code) => Some(code.unwrap_or(-1)),
+        Err(_) => Some(-1),
+    }
+}
+
+/// The helper's work, from a copy of the app: installs `msi` once the app `pid` closed, its lock
+/// held so that none opens meanwhile. The app to open, with the installer's code if it failed;
+/// `None` if the app `pid` stays open.
+pub fn update_system(pid: u32, msi: &Path) -> Result<Option<(PathBuf, Option<i32>)>, InstallError> {
+    let system = system_install().ok_or(InstallError::Other("the installed version wasn't found"))?;
+    let Some(_lock) = wait_for_app(pid) else { return Ok(None) };
+    let failure = msiexec_failure(&["/i".as_ref(), msi.as_os_str()]);
+    let _ = std::fs::remove_file(msi);
+    Ok(Some((system.exe, failure)))
+}
+
+/// Opens the app `exe` from its folder after an MSI update, told the installer's code if it failed.
+pub fn start_after_update(exe: &Path, failure: Option<i32>) -> std::io::Result<()> {
+    let note = failure.map(|code| (UPDATE_FAILED, code.to_string()));
+    Command::new(exe).env_remove(UPDATE_FAILED).env_remove(SWITCHED).envs(note).current_dir(exe.parent().unwrap_or(exe)).spawn().map(drop)
+}
+
+/// The Windows Installer's code if the MSI update this process was opened after failed.
+pub fn update_failed() -> Option<i32> {
+    std::env::var(UPDATE_FAILED).ok().and_then(|code| code.parse().ok())
 }
 
 /// The helper's work, from the user's folder: registers the user install, moves the shortcuts to
@@ -278,6 +326,7 @@ pub fn clean_leftovers() {
     if let Some(dir) = std::env::current_exe().ok().as_deref().and_then(Path::parent).filter(|_| super::kind().updates_itself()) {
         files.extend(starting_with(dir, OLD));
     }
+    files.push(crate::updates::download_dir().join(UPDATE_HELPER));
     for file in files {
         let _ = std::fs::remove_file(file);
     }

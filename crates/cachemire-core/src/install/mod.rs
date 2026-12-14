@@ -14,8 +14,9 @@ mod update;
 pub use registry::{keep_registered, system_install};
 #[cfg(windows)]
 pub use switch::{
-    Switched, clean_leftovers, close_then_switch_to_system, close_then_switch_to_user, delete_this_executable, forget_secrets, install,
-    start, switch_to_system, switch_to_user, switched, uninstall,
+    Switched, clean_leftovers, close_then_switch_to_system, close_then_switch_to_user, close_then_update_system, delete_this_executable,
+    forget_secrets, install, start, start_after_update, switch_to_system, switch_to_user, switched, uninstall, update_failed,
+    update_system,
 };
 #[cfg(windows)]
 pub use update::update;

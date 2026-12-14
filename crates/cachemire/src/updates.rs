@@ -284,15 +284,14 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handl
             if install::kind().updates_itself() {
                 return update(&window, &rt, release, true);
             }
-            let Some(installer) = release.installer.clone().filter(|_| cfg!(windows)) else {
+            if release.installer.is_none() || !cfg!(windows) {
                 if let Err(error) = open::that_detached(&release.page) {
                     say(&about, t!("Couldn't open the browser: %{error}", error = error.to_string()).into_owned(), false);
                 }
                 return;
-            };
+            }
             say(&about, t!("Downloading version %{version}...", version = release.version.to_string()).into_owned(), true);
-            let sha256 = release.installer_sha256;
-            let download = move || launch(&installer, sha256.as_deref());
+            let download = move || launch(&release.version);
             crate::app::spawn_blocking(&rt, download, |_, window, installed| match installed.map_err(|e| e.to_string()).flatten() {
                 // the installer replaces the app's files: it must not be running
                 Ok(()) => {
@@ -314,13 +313,14 @@ fn replace_executable(_version: &Version) -> Result<(), String> {
     Err(String::new())
 }
 
+/// Downloads the MSI of `version` and starts the helper that installs it once the app closed,
+/// then opens it again (see `install::update_system`).
 #[cfg(windows)]
-fn launch(url: &str, sha256: Option<&str>) -> Result<(), String> {
-    let app = std::env::current_exe().map_err(|e| e.to_string())?;
-    updates::download_installer(url, sha256).and_then(|installer| updates::run_installer(&installer, &app)).map_err(|e| e.to_string())
+fn launch(version: &Version) -> Result<(), String> {
+    install::close_then_update_system(version).map_err(|e| e.to_string())
 }
 
 #[cfg(not(windows))]
-fn launch(_url: &str, _sha256: Option<&str>) -> Result<(), String> {
+fn launch(_version: &Version) -> Result<(), String> {
     Err(String::new())
 }
