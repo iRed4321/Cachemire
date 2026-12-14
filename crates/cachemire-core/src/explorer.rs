@@ -1,7 +1,7 @@
 use futures_util::stream::{FuturesOrdered, StreamExt};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::error::{Error, Invalid, NotFound};
+use crate::error::{Error, ErrorKind, Invalid, NotFound};
 use crate::key_name::{KeyName, display_bytes, is_text_field};
 use serde_json::Value;
 
@@ -154,14 +154,38 @@ pub struct EntriesBatch {
     pub done: bool,
 }
 
-/// Reads at most `limit` entries of each of `keys` in one pipelined round trip; a key
-/// that can't be read (it vanished, changed type) or a failed round trip leaves them empty.
-async fn read_entries(session: &mut Session, keys: Vec<TypedKey>, limit: usize) -> Vec<KeyEntries> {
+/// Reads at most `limit` entries of each of `keys` in one pipelined round trip. When the server
+/// turns it down (a key changed type), each key is read alone, one it refuses left empty;
+/// a network failure or timeout is the error.
+async fn read_entries(session: &mut Session, keys: Vec<TypedKey>, limit: usize) -> Result<Vec<KeyEntries>, Error> {
     if keys.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let mut heads = session.entry_heads(&keys, limit).await.unwrap_or_default().into_iter();
-    keys.into_iter().map(|key| KeyEntries { key: key.name, key_type: key.key_type, entries: heads.next().unwrap_or_default() }).collect()
+    let heads = match session.entry_heads(&keys, limit).await {
+        Ok(heads) => heads,
+        Err(e) if e.kind() == ErrorKind::Redis => {
+            tracing::debug!(keys = keys.len(), "a batched read was turned down ({e}); reading its keys one by one");
+            let mut heads = Vec::with_capacity(keys.len());
+            for key in &keys {
+                let head = match session.entry_heads(std::slice::from_ref(key), limit).await {
+                    Ok(mut head) => head.pop().unwrap_or_default(),
+                    Err(e) if e.kind() == ErrorKind::Redis => {
+                        tracing::warn!(key = %key.name.to_string_lossy(), "key couldn't be read ({e}); searched as empty");
+                        Vec::new()
+                    }
+                    Err(e) => return Err(e),
+                };
+                heads.push(head);
+            }
+            heads
+        }
+        Err(e) => return Err(e),
+    };
+    let mut heads = heads.into_iter();
+    Ok(keys
+        .into_iter()
+        .map(|key| KeyEntries { key: key.name, key_type: key.key_type, entries: heads.next().unwrap_or_default() })
+        .collect())
 }
 
 /// How many keys one read of content covers: a SCAN page is split into reads of
@@ -248,7 +272,7 @@ async fn read_entries_lua(session: &mut Session, names: &[KeyName], needle: &str
     let (mut keys, left_to_read) = keys_of_script_reply(reply);
     if !left_to_read.is_empty() {
         let asked = left_to_read.iter().map(|&i| TypedKey { name: keys[i].key.clone(), key_type: RedisValueType::Stream }).collect();
-        for (&i, read) in left_to_read.iter().zip(read_entries(session, asked, depth).await) {
+        for (&i, read) in left_to_read.iter().zip(read_entries(session, asked, depth).await?) {
             keys[i].entries = read.entries;
         }
     }
@@ -269,12 +293,13 @@ async fn read_chunk(
     {
         match read_entries_lua(&mut session, &names, &filter.needle, depth).await {
             Ok(keys) => return Ok(keys),
-            Err(e) if e.is_script_refused() => filter.working.store(false, std::sync::atomic::Ordering::Relaxed),
+            // a proxy that hides a cluster answers CROSSSLOT to the script's many keys
+            Err(e) if e.is_script_refused() || e.is_cross_slot() => filter.working.store(false, std::sync::atomic::Ordering::Relaxed),
             Err(e) => return Err(e),
         }
     }
     let typed = session.types(names).await?;
-    Ok(read_entries(&mut session, typed, depth).await)
+    read_entries(&mut session, typed, depth).await
 }
 
 /// Walks every key with SCAN, handing each page's keys and entries (at most `depth`

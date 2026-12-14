@@ -41,6 +41,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Linux**: the .deb names the system libraries it needs, so it no longer installs where it can't start
 - **Redisql**: picking a completion right after an edit, or on names like `İstanbul`, no longer crashes the app
 - **Redisql**: `SELECT *, id` lists every field instead of an empty `*.*` column
+- **Search**: a key that changes type mid-search no longer hides its 49 neighbours; searches work through cluster proxies
 - **Security**: on Linux the data and log folders are now readable by their owner only
 - **Title bar**: a long address no longer runs out of the connection's details
 - **Value editor**: a number field changed to text is saved without quotes; Windows line ends survive editing as text

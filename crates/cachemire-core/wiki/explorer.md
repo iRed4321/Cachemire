@@ -256,11 +256,13 @@ keys and entries that *might* match. Keys the script leaves to the caller (strea
 then read the ordinary way and slotted back by position (`keys_of_script_reply`).
 
 The shared `ServerFilter` has a `working` flag. If a read fails with
-[`is_script_refused`](crate::error::Error::is_script_refused), the flag turns false for every
-read of this search and the plain path is used from then on: a pipelined `TYPE`
-([`Session::types`](crate::session::Session::types)) then
-[`Session::entry_heads`](crate::session::Session::entry_heads). The plain path silently turns a
-failed round trip into empty entries (`read_entries`); the script path propagates other errors.
+[`is_script_refused`](crate::error::Error::is_script_refused) or `CROSSSLOT` (a proxy hiding a
+cluster), the flag turns false for every read of this search and the plain path is used from then
+on: a pipelined `TYPE` ([`Session::types`](crate::session::Session::types)) then
+[`Session::entry_heads`](crate::session::Session::entry_heads). When the server turns that pipeline
+down (a key changed type since its `TYPE`), `read_entries` reads each key alone and searches one it
+still refuses as empty, with a warning in the log. A network failure or timeout ends the search
+with its error, as the script path does.
 
 ## Server info
 
