@@ -70,6 +70,10 @@ fn connect_then(
         // (checked here, on the UI thread, where the attempts are numbered: nothing
         // can start between this check and the connection being made the active one)
         if state.connect_attempt.load(Ordering::SeqCst) != attempt {
+            // a pool nobody waits for any more: neither shown nor picked since
+            if *app.picked.borrow() != connection_id && window.connection_id() != connection_id.as_str() {
+                state.redis_connections.invalidate(&connection_id);
+            }
             return;
         }
         let (outcome, kind) = done.unwrap_or_else(|e| (Err(e), None));
@@ -170,10 +174,15 @@ fn with_shown(view: ConnectionView, shown: Shown) -> ConnectionView {
 const SERVER_KIND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Puts `view` in the title bar. With no connection in it, none stays active in the store
-/// either; another connection shown stops the work of the one left (`App::connection`).
+/// either; another connection shown stops the work of the one left (`App::connection`) and
+/// closes its pool, tunnel included, once what still runs on it ends.
 fn show(app: &Rc<App>, window: &MainWindow, view: ConnectionView) {
-    if view.connection_id != window.connection_id() {
+    let left = window.connection_id();
+    if view.connection_id != left {
         app.connection.stop();
+        if !left.is_empty() {
+            app.state.redis_connections.invalidate(&left);
+        }
     }
     if view.connection_id.is_empty()
         && let Err(e) = app.state.connections.lock().clear_active()

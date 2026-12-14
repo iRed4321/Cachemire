@@ -240,7 +240,7 @@ stateDiagram-v2
 | `Opening` to the end | open failed: an error is returned and nothing is cached |
 | `Open` to `Opening` | tunnel is down: the next `pool()` drops the cell and opens again |
 | `Opening` | callers racing share one open (`OnceCell`); open failed: 30 s limit (`Timeout::Connect`) |
-| `Invalidated` | disconnect, delete, profile change, a stale pool found by connect |
+| `Invalidated` | disconnect, delete, profile change, a stale pool found by connect, another connection shown (`show` in `connect.rs`), a connect superseded by a click elsewhere; work still running on it keeps it until it ends |
 
 - **Opening** opens the SSH tunnel (if any), then the first connection alone (so bad credentials fail
   once and fast), then the other two in parallel; on a cluster-mode server it opens three cluster

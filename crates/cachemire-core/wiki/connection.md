@@ -171,7 +171,8 @@ pool share a single open. Behaviour worth knowing:
 - The tunnel is stored in the pool (`_tunnel`): it lives exactly as long as the pool, and
   dropping it aborts forwarding.
 - [`ConnectionCache::invalidate`](crate::connection::pool::ConnectionCache::invalidate) drops the
-  entry (used when a connection is edited, deleted or disconnected).
+  entry (used when a connection is edited, deleted, disconnected or left for another, and for a
+  superseded connect). Work still running on the pool keeps it, tunnel included, until it ends.
   [`ConnectionCache::test`](crate::connection::pool::ConnectionCache::test) opens a throwaway pool and pings it;
   [`test_connection`](crate::connection::test_connection) wraps it for the unsaved form,
   completing the tunnel from the active SSH profile first.
