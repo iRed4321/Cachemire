@@ -79,8 +79,7 @@ fn save_profile_off_thread(app: &Rc<App>, form: SshProfileForm, policy: SecretsP
                 refresh(window, &app.state);
             }
             Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
-                let retry = Box::new(move |app: &Rc<App>, _: &MainWindow, policy| save_profile_off_thread(app, form, policy));
-                crate::keyring_dialogs::ask_keyring(app, window, false, retry);
+                crate::keyring_dialogs::ask_keyring(app, window, false, move |app, _, policy| save_profile_off_thread(app, form, policy));
             }
             Err(e) => window.global::<Preferences>().set_error(e.localized().into()),
         }

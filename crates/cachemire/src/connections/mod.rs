@@ -376,8 +376,7 @@ fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, poli
                 crate::links::retry_pending(app, window);
             }
             Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
-                let retry = Box::new(move |app: &Rc<App>, _: &MainWindow, policy| save_payload(app, id, payload, policy));
-                crate::keyring_dialogs::ask_keyring(app, window, true, retry);
+                crate::keyring_dialogs::ask_keyring(app, window, true, move |app, _, policy| save_payload(app, id, payload, policy));
             }
             Err(e) => window.global::<ConnectionEditor>().set_error(e.localized().into()),
         }

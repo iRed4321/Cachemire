@@ -34,8 +34,13 @@ pub fn is_unavailable(error: &CoreError) -> bool {
 
 /// Asks what to do about the keyring being unavailable; `retry` runs the save again with the
 /// answer. `can_leave_out` offers saving without the password, for what asks for it later.
-pub fn ask_keyring(app: &Rc<App>, window: &MainWindow, can_leave_out: bool, retry: Retry) {
-    app.asked.borrow_mut().retry = Some(retry);
+pub fn ask_keyring(
+    app: &Rc<App>,
+    window: &MainWindow,
+    can_leave_out: bool,
+    retry: impl FnOnce(&Rc<App>, &MainWindow, SecretsPolicy) + 'static,
+) {
+    app.asked.borrow_mut().retry = Some(Box::new(retry));
     let dialog = window.global::<KeyringDialog>();
     dialog.set_can_leave_out(can_leave_out);
     dialog.set_open(true);

@@ -223,7 +223,7 @@ fn save_values(app: &Rc<App>, scope: CloudScope, label: String, profile: Option<
                 global.set_open(false);
             }
             Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
-                let retry = Box::new(move |app: &Rc<App>, _: &MainWindow, policy| save_values(app, scope, label, profile, ssh, policy));
+                let retry = move |app: &Rc<App>, _: &MainWindow, policy| save_values(app, scope, label, profile, ssh, policy);
                 crate::keyring_dialogs::ask_keyring(app, window, false, retry);
             }
             Err(e) => global.set_error(e.localized().into()),

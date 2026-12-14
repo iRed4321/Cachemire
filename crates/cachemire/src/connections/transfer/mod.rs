@@ -411,11 +411,10 @@ fn import_drafts(app: &Rc<App>, chosen: Vec<Chosen>, policy: SecretsPolicy) {
                 set_message(window, t!("Imported %{count} connection(s).", count = count).into_owned(), true);
             }
             Err(Error::Core(e)) if crate::keyring_dialogs::is_unavailable(&e) => {
-                let retry = Box::new(move |app: &Rc<App>, window: &MainWindow, policy| {
+                crate::keyring_dialogs::ask_keyring(app, window, true, move |app, window, policy| {
                     window.global::<ConnectionTransfer>().set_busy(true);
                     import_drafts(app, retry_with, policy);
                 });
-                crate::keyring_dialogs::ask_keyring(app, window, true, retry);
             }
             Err(e) => set_message(window, e.localized(), false),
         }
