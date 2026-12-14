@@ -239,6 +239,8 @@ If the log directory cannot be written the app prints a line to stderr and goes 
   `Cachemire.Link` ProgID (Settings > Default apps), the GitHub links and install folder of Apps & features
   (`ARPURLINFOABOUT`, `ARPHELPLINK`, `ARPURLUPDATEINFO`, `ARPINSTALLLOCATION`), and the uninstall of the shortcuts.
   Windows' own Uninstall button skips the first page, so deleting the user's data is only offered through Modify.
+  Deleting it (`DELETEUSERDATA`, or Yes in a user install's `--uninstall`) first deletes the saved secrets from the
+  Credential Manager (`--forget-secrets`, `install::forget_secrets`), then the data folder.
 - `resources/cachemire.desktop`: `Exec=cachemire %u`, `MimeType=x-scheme-handler/cachemire;`, `StartupWMClass=cachemire`.
 - `crates/xtask`: `build-windows` (exe, MSI, portable zip with the empty `portable` file), `build-appimage`,
   `build-deb`; the `fast` cargo profile builds without LTO for quick tries. `docs/releasing.md` has the release process.
