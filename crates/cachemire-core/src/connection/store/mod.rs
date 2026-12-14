@@ -556,9 +556,9 @@ impl ConnectionStore {
         Ok(())
     }
 
-    /// Persists `next` and only then makes it current, so a failed write
-    /// leaves memory and disk agreeing on the old state. With
-    /// `store_secrets`, changed secrets are vaulted first; without it, untouched.
+    /// Makes `next` current and has it written on the file's own thread (`persist::save_later`,
+    /// whose report tells of a failed write). With `store_secrets`, changed secrets are vaulted
+    /// first, and a failure there leaves the old state; without it, they are untouched.
     fn commit(&mut self, next: StoredState, store_secrets: bool) -> Result<(), Error> {
         self.commit_with(next, if store_secrets { Vaulting::Quietly } else { Vaulting::Untouched }, SecretsPolicy::PlainText)
     }
@@ -573,7 +573,7 @@ impl ConnectionStore {
             conn.set_secrets(kept);
         }
         if !self.dry_run {
-            persist::save(&self.file_path, &on_disk)?;
+            persist::save_later(&self.file_path, &on_disk)?;
         }
         self.state = next;
         Ok(())

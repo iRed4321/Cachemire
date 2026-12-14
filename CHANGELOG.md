@@ -53,6 +53,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Redisql**: `SELECT *, id` lists every field instead of an empty `*.*` column
 - **Search**: a key that changes type mid-search no longer hides its 49 neighbours; searches work through cluster proxies
 - **Security**: on Linux the data and log folders are now readable by their owner only
+- **Settings**: saving settings and connections no longer pauses the window; a failed save shows a notification
 - **Title bar**: a long address no longer runs out of the connection's details
 - **Tunnels**: one failed incoming connection no longer cuts a cluster node off for the rest of the session
 - **Value editor**: a number field changed to text is saved without quotes; Windows line ends survive editing as text

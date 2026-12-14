@@ -124,7 +124,7 @@ fn listed_endpoints_get_their_settings_without_secrets_until_asked() {
 fn tunnel_secrets_live_in_the_vault_and_come_back_after_a_restart() {
     let (mut store, vault, file) = new_store();
     store.set_cloud_scope(&endpoint("orders"), "", None, Some(tunnel("bastion", "s3cret")), SecretsPolicy::PlainText).unwrap();
-    assert!(!std::fs::read_to_string(&file).unwrap().contains("s3cret"));
+    assert!(!crate::persist::read_saved(&file).unwrap().contains("s3cret"));
     assert_eq!(vault.entries.lock()[&cloud_vault_key(&endpoint("orders"))].ssh_password.expose(), "s3cret");
 
     let mut reopened = store_in(&file, &vault);

@@ -584,7 +584,8 @@ impl SettingsStore {
             }
         }
         if !self.dry_run {
-            persist::save(&self.file_path, &on_disk)?;
+            // written on the file's own thread: a failure goes to `persist::save_later`'s report
+            persist::save_later(&self.file_path, &on_disk)?;
         }
         self.state = next;
         Ok(())

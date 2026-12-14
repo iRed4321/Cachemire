@@ -138,6 +138,9 @@ fn select_backend() -> Result<(), slint::PlatformError> {
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+/// How long quitting waits for the settings and connections still being written.
+const SAVES_AT_EXIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn main() -> Result<(), slint::PlatformError> {
     // a kubeconfig's sign-in command (`aws eks get-token`…) runs without opening a console window
     #[cfg(windows)]
@@ -249,12 +252,14 @@ fn main() -> Result<(), slint::PlatformError> {
             app::with(|app, window| last_session::save(app, window));
             save_window_state();
             app::with(|app, _| connections::delete_temporary_relays(app));
+            cachemire_core::persist::flush(None, Some(SAVES_AT_EXIT));
         }
     });
     let outcome = window.run();
     last_session::save(&app, &window);
     save_window_state();
     connections::delete_temporary_relays(&app);
+    cachemire_core::persist::flush(None, Some(SAVES_AT_EXIT));
     // the updated app takes the lock in turn
     drop(instance);
     updates::restart_if_updated();

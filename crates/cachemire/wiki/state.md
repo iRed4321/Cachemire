@@ -111,7 +111,9 @@ Outside this directory: passwords live in the OS credential store
 (shared with the AWS CLI).
 
 How files are saved: [`persist::save`](cachemire_core::persist::save) writes a private temp file,
-syncs it and renames it over the original, so the file is always whole. At load,
+syncs it and renames it over the original, so the file is always whole. The settings and connections
+go through [`save_later`](cachemire_core::persist::save_later), on a thread of each file's own (failures
+shown by `notifications`, everything flushed as the app quits). At load,
 [`persist::load_store`](cachemire_core::persist::load_store) moves an unreadable file aside and starts
 from defaults; if it cannot be moved aside, nothing is written over it for the rest of the run.
 

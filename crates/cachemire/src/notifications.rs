@@ -69,6 +69,12 @@ pub fn take_last() -> String {
 }
 
 pub fn init(window: &MainWindow) {
+    // a settings or connections file its writer thread couldn't write
+    cachemire_core::persist::on_save_failure(|path, error| {
+        tracing::error!("couldn't save {}: {error}", path.display());
+        let reason = crate::error::Localize::localized(error);
+        crate::app::later(move |_, _| failed(crate::t!("Saving failed"), reason));
+    });
     let notifications = window.global::<Notifications>();
     notifications.set_items(ModelRc::from(SHOWN.with(Rc::clone)));
     notifications.on_dismissed(dismiss);

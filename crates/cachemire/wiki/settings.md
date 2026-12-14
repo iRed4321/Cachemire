@@ -30,7 +30,7 @@ When the user clicks a control:
 
 ```mermaid
 flowchart LR
-    C1["settings.slint control<br/>clicked => Preferences.x-selected(v)"] --> C2["on_x_selected closure (src/settings.rs)<br/>state.settings.lock().set_x(v)<br/>core: commit -> persist::save"]
+    C1["settings.slint control<br/>clicked => Preferences.x-selected(v)"] --> C2["on_x_selected closure (src/settings.rs)<br/>state.settings.lock().set_x(v)<br/>core: commit -> persist::save_later"]
     C2 --> C3["saved(window, result, |w| Preferences.set_x(v))"]
     C3 -->|Ok| C4["clear Preferences.error, apply the new value"]
     C3 -->|Err| C5["Preferences.error = e.localized()"]

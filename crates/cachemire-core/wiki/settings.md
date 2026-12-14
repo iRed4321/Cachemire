@@ -119,7 +119,7 @@ flowchart TD
 ```
 
 `SettingsStore` stores `dry_run = !writable`: when the bad file could not be moved, every later
-`commit` updates memory but skips `persist::save`, so the user's file is never overwritten.
+`commit` updates memory but skips the save, so the user's file is never overwritten.
 
 ### Saving: temp file, flush, rename
 
@@ -133,6 +133,14 @@ through [`ensure_private_dir`](crate::persist::ensure_private_dir), which also c
 
 Windows has no mode bits there: the files rely on the per-user directory.
 
+The stores save with [`save_later`](crate::persist::save_later): the JSON is built on the caller's
+thread, written on a thread of the file's own, so a toggle or a slider never waits for the disk.
+Saves asked while one is written coalesce (only the last is written next), and the thread ends once
+its file is idle. A failed write goes to the report the app sets with
+[`on_save_failure`](crate::persist::on_save_failure) ("Saving failed"). [`load`](crate::persist::load)
+first waits for the saves queued for its file, and the app waits for them all, 5 s at most, as it quits
+([`flush`](crate::persist::flush)).
+
 ## The commit pattern of `SettingsStore`
 
 Every setter has the same shape, which is the one thing to know before editing the store:
@@ -140,13 +148,13 @@ Every setter has the same shape, which is the one thing to know before editing t
 ```text
 let mut next = self.state.clone();   // work on a copy
 next.<field> = <new value>;          // validate first, return Err(Invalid::..) early
-self.commit(next, false)             // save, then replace self.state
+self.commit(next, false)             // replace self.state, queue the save
 ```
 
 `commit_with` does, in order: (optionally) move changed secrets to the credential store; build an
-`on_disk` copy in which the passwords of entries flagged `in_vault` are blanked; save it unless
-`dry_run`; only then replace `self.state`. If the save fails, memory is unchanged and the error goes
-to the caller, so the UI never shows a value that is not on disk.
+`on_disk` copy in which the passwords of entries flagged `in_vault` are blanked; queue its save
+unless `dry_run`; replace `self.state`. A failure to vault a secret or to build the JSON leaves memory
+unchanged and goes to the caller; a failed write is told later, through the save report.
 
 Secrets inside the settings (SSH profile passwords, tunnel secrets of cloud entries) follow the
 [secrets](crate::wiki::secrets) rules:

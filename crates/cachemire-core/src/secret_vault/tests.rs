@@ -74,7 +74,7 @@ fn a_staged_save_lands_once_in_the_store_the_vault_and_the_file() {
     let saved = store.lock().get("c1").unwrap();
     assert_eq!((saved.name.as_str(), saved.password.expose()), ("prod", "s3cret"));
     assert_eq!(vault.entries.lock().len(), 1);
-    let on_disk = std::fs::read_to_string(&file).unwrap();
+    let on_disk = crate::persist::read_saved(&file).unwrap();
     assert!(on_disk.contains("prod") && !on_disk.contains("s3cret"), "{on_disk}");
 }
 

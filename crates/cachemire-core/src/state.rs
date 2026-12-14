@@ -242,6 +242,7 @@ mod tests {
         std::fs::write(dir.join(DATA_FILE), "new").unwrap();
         migrate_legacy_data(&legacy, &dir, &[DATA_FILE, KNOWN_HOSTS_FILE]);
         assert_eq!(std::fs::read_to_string(dir.join(DATA_FILE)).unwrap(), "new");
+        crate::persist::flush(None, None);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -274,6 +275,7 @@ mod tests {
         let blank = resolve_connection(&state, Some(""));
         assert!(matches!(blank, Err(Error::NotFound(NotFound::ActiveConnection))), "a window on no connection never gets the active one");
         assert!(matches!(resolve_connection(&state, Some("gone")), Err(Error::NotFound(NotFound::Connection))));
+        crate::persist::flush(None, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

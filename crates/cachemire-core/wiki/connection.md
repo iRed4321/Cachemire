@@ -63,7 +63,8 @@ memory and writes them through to a JSON file (`databases.json` in the data dire
 - The file is read with [`persist::load_store`](crate::persist::load_store). A file that cannot
   be read is moved aside, and one that cannot even be moved aside makes the store read-only
   for the run (`dry_run`), so it is never overwritten by defaults.
-- Writes go through [`persist::save`](crate::persist::save) (temporary file, flush, rename).
+- Writes go through [`persist::save_later`](crate::persist::save_later) (on the file's own thread:
+  temporary file, flush, rename; see [settings](crate::wiki::settings)).
 - A fresh install starts with one `env-default` connection seeded from `REDIS_URL`,
   `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_USERNAME`, `REDIS_PASSWORD`.
 - Old files that have `host`/`port`/`db` instead of a URL get a URL built for them on load
@@ -76,8 +77,8 @@ memory and writes them through to a JSON file (`databases.json` in the data dire
   it was last connected to ([`last_connected_at`](crate::connection::store::ConnectionStore::last_connected_at)).
 - Unknown JSON fields written by a newer version are kept (`#[serde(flatten)] extra`) and
   saved back as they were.
-- `commit` is "persist, then swap": the new state replaces the in-memory one only after the
-  write succeeded, so memory and disk never disagree after a failure.
+- `commit` swaps in the new state and queues its save; a failed write is reported to the user
+  ("Saving failed") through `persist::on_save_failure`, and the next save writes the whole state again.
 - A password typed into the URL is moved to the password field (`finish`), so a URL on disk
   never carries one. [`connection_string`](crate::connection::store::ConnectionStore::connection_string)
   puts credentials back for the "copy connection string" button.
@@ -449,7 +450,7 @@ open a console window.
 
 - Any password, passphrase or token is a [`Secret`](crate::secret::Secret).
 - A connection URL on disk never carries a password.
-- A failed save leaves memory and disk as they were (`commit`).
+- A failed vaulting leaves memory and disk as they were (`commit`); a failed write is reported.
 - Secrets are fetched from the keyring off the async workers and outside the store's lock
   ([`staged`](crate::secret_vault::staged)).
 - A pool is never half-open: either all three connections exist or the open fails.
