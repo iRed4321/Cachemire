@@ -198,7 +198,7 @@ hold them:
 
 | Field | Role |
 |---|---|
-| `content: Mutex<PanelContent>` | what the panel shows: `epoch`, key id and type, `loaded` fields, `current` fields (after the path filter), the `search` filter, the applied `path` |
+| `content: Mutex<PanelContent>` | what the panel shows: `epoch`, key id and type, `loaded` fields, `current` fields (after the path filter), the `search` filter, the applied `path`, and `changes` (bumped when `loaded` or `current` change in place) |
 | `pretty_cache` | pretty renderings of open rows, built off the UI thread |
 | `view_epoch` | bumped when a key starts loading and when a filter is applied; stale results are dropped |
 | `load_task` | `AbortHandle` of the load under way |
@@ -266,7 +266,8 @@ Inside LOADED there are orthogonal sub-states:
    and build the `AllValuesRowData` rows (`build_all_values_table`), because all of this scales with the
    number of fields.
 5. **Back on the UI thread** ([`app::spawn`](crate::app::spawn) callback): clear `loading-key` if still ours;
-   drop everything if `view_epoch` moved on; else set badge, `editable` (only when the type allows it and the
+   drop everything if `view_epoch` moved on; else put what was just read in the cache (only now, so a page
+   of the contents shown before, landing meanwhile, goes into their own entry), set badge, `editable` (only when the type allows it and the
    connection is not read-only), `loaded`, name, meta, filter status; arm the scroll; compute the reveal
    index for a search hit; set the rows; install the new `PanelContent`; `show_view` (build the table if
    that is the view); `kick_off_scan_if_active`; toast "Refreshed" if `announce`. On error: the FAILED state
@@ -305,7 +306,9 @@ Hashes load in pages: `get_key_details` returns all the field *names* known so f
   [`explorer::hash_more_names`](cachemire_core::explorer::hash_more_names) (de-duplicating, since a scan
   may repeat a name) and then pages values.
 - `paging_in_flight` allows one fetch at a time; `page_done`/`page_failed` release it. A failed page (a
-  failed read, or a panic while its rows are built) is not retried until the next scroll.
+  failed read, or a panic while its rows are built) is not retried until the next scroll. A page that
+  lands once the contents it was read for were replaced (`shows(epoch)` false: another key, a path
+  applied) is dropped, cache included, and fetched again by the next step.
 - While a search badge or the JSON path is active (`search_or_filter_active`), each landed page chains on
   (`kick_off_scan_if_active` -> `fetch_more`: Next, then Previous once the end is reached) until the whole
   hash is read, so the filter can find matches beyond the first page.
@@ -318,7 +321,7 @@ Hashes load in pages: `get_key_details` returns all the field *names* known so f
   Rows dropped above set a negative `KeyScroll.prepended`, so the list stays put; the table gets its
   position shifted the same way (and for a page added above, now that it has a `near-start` too).
   Scrolling back fetches them again (`near-start` / `near-end`). Not while a search or the path filter
-  is active, a jump is pending, or the table is sorted here or has ticked rows. Measured with 2 KB JSON
+  is active or applied, a jump is pending, or the table is sorted here or has ticked rows. Measured with 2 KB JSON
   values: a row costs about 40 KB, and 8000 rows scrolled through stay under 150 MB instead of 380.
 - **Idle tabs** (`tabs::shrink_idle_tabs`, every minute): a background tab left 5 minutes ago, with no
   search or path filter, keeps in the fetch cache only the rows it showed and `IDLE_AROUND` on each side
@@ -343,13 +346,16 @@ The header has one text box that takes either words or a JSON path.
 - **Matching.** `SearchFilter` = applied terms
   (ANDed) + one case-sensitivity flag; `matches(field)` tests each term against the name, the raw value
   or both. `on_search_changed` rebuilds the rows on a blocking thread from `PanelContent::current`, with
-  checks that the epoch and badges did not change meanwhile (and re-runs if a page landed). It also
+  checks that the epoch and badges did not change meanwhile (and re-runs if `changes` moved: a page
+  landed, rows were dropped, a value was read whole). It also
   refreshes the table (`show_view`) and kicks off the paging scan.
 - **JSON path.** A text starting with `$` or `.` is a path (`is_path`). It is parsed by
   [`json_path`](cachemire_core::json_path) (`parse_filter`); `on_json_filter_submitted` runs
   `filter_fields` off the thread (a field with no match drops out, several matches become an array),
   replaces `current`, clears the pretty cache (it was for the old contents) and sets the status "N
-  matches in M fields". `apply_path` also applies waiting badges.
+  matches in M fields" (`filter_by_path`). If `changes` moved while it ran (a page landed), it runs
+  again with the same path; a key still loading (`KeyTree.loading-key`) is loaded again instead, under
+  the new path. `apply_path` (`smart_search.rs`) also applies waiting badges.
 - **Suggestions.** A path's list opens as it is typed; the one for words only on Tab (the box shows
   a Tab key and "to refine" meanwhile; `KeyPanel.is-words` tells which). `KeyPanel.suggest(text, cursor)` fills the list: for a path,
   `Suggester` completes keys from all loaded values (`records.`
@@ -461,7 +467,8 @@ opens it, sets `KeyScroll.reveal-*` with its index and switches the view, as a s
 
 Every long step is split as *snapshot on the UI thread, compute on a blocking thread, apply on the UI
 thread after re-checking*. The checks are `view_epoch`/`PanelContent::epoch` (`shared.shows(epoch)`),
-`table_generation`, and equality of `SearchFilter`/`TableSort`. Locks (`parking_lot::Mutex`) are held
+`PanelContent::changes`, `table_generation`, and equality of `SearchFilter`/`TableSort`. These stay
+counters rather than a [`Latest`](crate::latest::Latest) (see "tickets" in [state](crate::wiki::state)). Locks (`parking_lot::Mutex`) are held
 only to clone `Arc` snapshots, never across builds.
 
 ---
@@ -474,7 +481,8 @@ folder, so opening a folder or searching never scans Redis again.
 ## Structures
 
 - [`Keyspace`](crate::keyspace::Keyspace) wraps a `ScanContext` (weak window, `AppState`, runtime,
-  `SharedTree = Arc<Mutex<Tree>>`, `generation`, `export_cancel`). Stored in `App::keyspace`.
+  `SharedTree = Arc<Mutex<Tree>>`, `walk` and `connection` (two [`Latest`](crate::latest::Latest)),
+  `export_cancel`). Stored in `App::keyspace`.
 - `Tree`: `nodes` (the rows on screen, a flat list with `indent`), `index` (every key found),
   `walk` (progress), `search` (`Some` while a search replaces the browse listing), `pending_reveal`,
   `pending_expand`, `export` (`Selection`), `connection` and
@@ -495,8 +503,9 @@ folder, so opening a folder or searching never scans Redis again.
 
 [`walk_keyspace`](cachemire_core::explorer::walk_keyspace) pages through SCAN (1000 per page), typing
 each page, and calls back with a `WalkBatch` (`keys`, `scanned`, `total` from DBSIZE, `done`, `capped`).
-`start_walk` bumps `generation`; each batch is sent to the UI thread and ignored if the generation
-changed (a reload or another connection). `apply_walk_batch` places the keys in the index (and in the
+`start_walk` takes a ticket (`walk.next_within` the connection's current one) and runs the walk under
+it: a reload or another connection shown stops the walk, and a batch already sent to the UI thread is
+ignored. `apply_walk_batch` places the keys in the index (and in the
 search's index if they match), shows the additions (`show_additions`), updates the footer
 (`show_footer`) and, in export mode, refreshes the boxes. It stops after `MAX_INDEXED_KEYS = 5 000 000`
 ("stopped after N keys: the keyspace is too large to list whole, search it instead").
@@ -567,7 +576,16 @@ field; the name is checked with `check_key_name` and `key_exists`), rename (key:
 returning a `FolderMove`), delete (key: [`delete_key`](cachemire_core::explorer::delete_key); folder: first
 [`count_keys_under`](cachemire_core::explorer::count_keys_under) for the confirmation dialog, then
 [`delete_folder`](cachemire_core::explorer::delete_folder)). After a change the tree places or removes ids in
-the index and the tabs follow (`tabs::rename_keys`, `tabs::close_keys`). The menu's Copy (any row, also on a
+the index and the tabs follow (`tabs::rename_keys`, `tabs::close_keys`).
+
+Each of these remembers the connection it was asked on (`On`: its id and the
+[`App::connection`](crate::app::App::connection) ticket): the write goes to that connection whichever
+is shown when it runs, and the tree and tabs follow only while it is still the one shown. When the
+connection shown changes, the row menu, the name dialog and the folder-delete dialog close (`main.slint`,
+`changed shown-connection`), and the count stops. The name dialog can't be closed while it writes
+(`busy`); each opening takes an `opened` ticket, so a late answer only closes or fills the dialog it
+came from (an error for one closed meanwhile becomes a notification). Renaming a key made in the app,
+not in Redis yet, checks the tree and then the server (`key_exists`) for a key of the new name. The menu's Copy (any row, also on a
 read-only connection) is not a write: `copy_requested` in `keyspace/mod.rs` copies the row's `display_id`.
 
 ---
@@ -579,10 +597,10 @@ panel's filter (one key) and the tree's search (key names only).
 
 - State: [`SearchTabs`](crate::search::SearchTabs) = `tabs: id -> TabSearch` (query, `searched`, `loading`,
   status, `progress`, a shared `rows: Rc<VecModel<SearchRowData>>`, `longest` for column widths, a `run`
-  counter, a `paused` watch channel) plus the active id. `create`, `enter` (copies the tab's state into
+  [`Latest`](crate::latest::Latest), a `paused` watch channel) plus the active id. `create`, `enter` (copies the tab's state into
   the `SearchTab` global), `leave` (saves the text, **pauses** a running search so Redis is free for the key
-  that opens), `forget` (closing: bumps `run`, dropping what the task still sends).
-- `submit(query)`: bumps `run`, resets rows and progress, then runs
+  that opens), `forget` (closing: `run.stop()` stops the search, even a paused one, and drops what it still sends).
+- `submit(query)`: takes a `run` ticket (stopping the search before), resets rows and progress, then runs
   [`explorer::scan_entries`](cachemire_core::explorer::scan_entries)`(depth, server_filter, keep_going,
   paused, on_batch)`: each batch's keys are scanned for hits **across cores** with rayon
   (`hits_in_key`, `hits_in`), read through `fold.rs` like the key panel's search (accents, and the
@@ -594,7 +612,7 @@ panel's filter (one key) and the tree's search (key names only).
 - Limits and reporting: `MAX_HITS = 1000` stops the search (status "first N matches ... (search stopped)");
   reports without hits are throttled to every 60 ms (`PROGRESS_INTERVAL`); `progress` never goes back
   (`next_progress`, max 0.99 until done, -1 when the size is unknown). Reports go through
-  [`app::later`](crate::app::later) and are dropped if `run` changed. A failure or a panic ends as
+  [`app::later`](crate::app::later) and are dropped once the ticket is superseded. A failure or a panic ends as
   "search failed: ..." (see [errors](crate::wiki::errors)).
 - Clicking a hit: `SearchTab.hit-opened(key, field)` -> `tabs::on_search_hit_opened`, which opens the key
   with the hit's row open and revealed (the key panel loads the *page of the hash holding that field*:

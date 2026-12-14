@@ -89,14 +89,14 @@ impl Ctx {
         content.lock().search = filter.clone();
         let applied = path.clone();
 
-        let (state, asked) = (ctx.state.clone(), key.clone());
+        let (state, asked, read_slot) = (ctx.state.clone(), key.clone(), cache_slot.clone());
         let load = async move {
             // Ok: what was fetched before, reused; Err: what was just read, to build it from
             let reused_or_read = match cached {
                 Some(fetch) => Ok(Ok(fetch)),
                 None => explorer::get_key_details(
                     &state,
-                    Some(&cache_slot.0),
+                    Some(&read_slot.0),
                     &KeyName::from_id(&asked),
                     MAX_ITEMS,
                     HASH_PAGE_SIZE,
@@ -116,10 +116,13 @@ impl Ctx {
             // count, so it all happens on a blocking thread rather than in the event-loop
             // closure below, which only wraps models and sets properties
             tokio::task::spawn_blocking(move || {
+                // what was just read goes into the cache once shown: a page of what was
+                // shown before, landing meanwhile, still goes into the old entry
+                let mut read = None;
                 let fetch = reused_or_read.map(|got| {
                     got.unwrap_or_else(|details| {
                         let fetch = fetched_key(details, descending);
-                        fetched.lock().insert(cache_slot, fetch.clone());
+                        read = Some(fetch.clone());
                         fetch
                     })
                 });
@@ -134,7 +137,7 @@ impl Ctx {
                     }
                     let (av_field_chars, av_rows) = build_all_values_table(&shown, &filter, &expanded);
 
-                    (key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)
+                    (read, key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)
                 })
             })
             .await
@@ -153,7 +156,10 @@ impl Ctx {
                 return;
             }
             match prepared {
-                Ok((key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)) => {
+                Ok((read, key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)) => {
+                    if let Some(read) = read {
+                        fetched.lock().insert(cache_slot, read);
+                    }
                     let badge = key_type.as_ref().map(|t| t.as_str().to_uppercase()).unwrap_or_default();
                     window.global::<KeyPanel>().set_badge(badge.into());
                     window.global::<KeyPanel>().set_editable(editable && !window.global::<crate::ConnectionState>().get_read_only());

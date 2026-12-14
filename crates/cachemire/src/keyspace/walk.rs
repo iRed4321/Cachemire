@@ -2,7 +2,6 @@
 //! come, with the footer telling how far it is.
 
 use crate::error::Localize;
-use std::sync::atomic::Ordering;
 
 use crate::t;
 use slint::ComponentHandle;
@@ -78,24 +77,25 @@ pub(super) fn apply_walk_batch(window: &MainWindow, tree: &mut Tree, batch: Walk
 }
 
 /// Starts walking the keyspace into a fresh index, its pages taken in on the UI thread.
+/// A newer walk, or another connection shown, stops it (see `ScanContext::walk`).
 pub(super) fn start_walk(ctx: &ScanContext) {
-    let generation = ctx.generation.fetch_add(1, Ordering::Relaxed) + 1;
-    let (state, tree, latest) = (ctx.state.clone(), ctx.tree.clone(), ctx.generation.clone());
+    let ticket = ctx.walk.next_within(&ctx.connection.current());
+    let (state, tree) = (ctx.state.clone(), ctx.tree.clone());
     let reveal_ctx = ctx.clone();
     let connection = ctx.weak.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
     let walk = {
-        let latest = latest.clone();
+        let ticket = ticket.clone();
         async move {
-            let still_wanted = latest.clone();
-            explorer::walk_keyspace(
+            let (still_wanted, pages) = (ticket.clone(), ticket.clone());
+            let walked = explorer::walk_keyspace(
                 &state,
                 Some(&connection),
                 MAX_INDEXED_KEYS,
-                move || still_wanted.load(Ordering::Relaxed) == generation,
+                move || still_wanted.is_latest(),
                 move |batch| {
-                    let (tree, latest, reveal_ctx) = (tree.clone(), latest.clone(), reveal_ctx.clone());
+                    let (tree, ticket, reveal_ctx) = (tree.clone(), pages.clone(), reveal_ctx.clone());
                     crate::app::later(move |_, window| {
-                        if latest.load(Ordering::Relaxed) != generation {
+                        if !ticket.is_latest() {
                             return;
                         }
                         apply_walk_batch(window, &mut tree.lock(), batch);
@@ -103,13 +103,13 @@ pub(super) fn start_walk(ctx: &ScanContext) {
                         continue_pending_expand(&reveal_ctx);
                     });
                 },
-            )
-            .await
+            );
+            ticket.run(walked).await.unwrap_or(Ok(()))
         }
     };
     crate::app::spawn(&ctx.rt, walk, move |_, window, result| {
         if let Err(e) = result.flatten()
-            && latest.load(Ordering::Relaxed) == generation
+            && ticket.is_latest()
         {
             window.global::<KeyTree>().set_footer(t!("scan failed: %{error}", error = e.localized()).as_ref().into());
         }

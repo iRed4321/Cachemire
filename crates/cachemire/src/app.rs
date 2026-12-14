@@ -15,6 +15,7 @@ use crate::cloud::Cloud;
 use crate::connections::transfer::TransferLists;
 use crate::key_detail::KeyDetail;
 use crate::keyspace::Keyspace;
+use crate::latest::Latest;
 use crate::redisql::QueryTabs;
 use crate::search::SearchTabs;
 use crate::tabs::Tabs;
@@ -38,6 +39,8 @@ pub struct App {
     pub key_detail: KeyDetail,
     /// the keyspace tree
     pub keyspace: Keyspace,
+    /// the connection shown: its tickets are superseded, their work stopped, once another is
+    pub connection: Latest,
     /// the connection last picked, which a retry connects to ("" for none)
     pub picked: RefCell<String>,
     /// what the open dialogs about secrets will do with the answer
@@ -51,10 +54,12 @@ pub struct App {
 impl App {
     /// The app for `window`: the key panel and the tree made, everything else empty.
     pub fn new(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> Self {
+        let connection = Latest::default();
         Self {
             window: window.as_weak(),
             key_detail: crate::key_detail::init(window, state.clone(), rt.clone()),
-            keyspace: Keyspace::new(window, state.clone(), rt.clone()),
+            keyspace: Keyspace::new(window, state.clone(), rt.clone(), connection.clone()),
+            connection,
             state,
             rt,
             tabs: Default::default(),

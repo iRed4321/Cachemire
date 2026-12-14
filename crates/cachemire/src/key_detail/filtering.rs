@@ -7,10 +7,11 @@ use std::sync::atomic::Ordering;
 use crate::t;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{BadgeData, KeyPanel, SearchScope};
+use crate::{BadgeData, KeyPanel, KeyTree, MainWindow, SearchScope};
+use cachemire_core::json_path::JsonPath;
 
-use super::field::Fields;
-use super::scroll::{current_expanded_fields, disarm_scroll};
+use super::load::LoadRequest;
+use super::scroll::{ScrollPos, current_expanded_fields, disarm_scroll};
 use super::value_list::{build_all_values_table, filter_fields, filter_status, parse_filter};
 use super::{AppliedPath, Ctx, MAX_BADGES, current_search_filter};
 
@@ -23,14 +24,14 @@ impl Ctx {
         let filter = current_search_filter(&window);
         // a snapshot of the pointers, so the lock isn't held while building; the
         // expanded set is read off the window, since this doesn't touch which rows are open
-        let (fields, epoch) = {
+        let (fields, epoch, changes) = {
             let mut content = self.shared.content.lock();
             content.search = filter.clone();
-            (content.current.clone(), content.epoch)
+            (content.current.clone(), content.epoch, content.changes)
         };
         let expanded = current_expanded_fields(&window);
         let ctx = self.clone();
-        let (built_filter, count) = (filter.clone(), fields.len());
+        let built_filter = filter.clone();
         let build = move || build_all_values_table(&fields, &built_filter, &expanded);
         crate::app::spawn_blocking(&self.rt, build, move |_, window, built| {
             let (av_field_chars, av_rows) = match built {
@@ -41,8 +42,8 @@ impl Ctx {
             if !ctx.shared.shows(epoch) || current_search_filter(window) != filter {
                 return;
             }
-            // a page landed while building: the rows are built again with it
-            if ctx.shared.content.lock().current.len() != count {
+            // the rows changed while building (a page landed, say): built again from them
+            if ctx.shared.content.lock().changes != changes {
                 ctx.on_search_changed();
                 return;
             }
@@ -93,7 +94,7 @@ impl Ctx {
 
     /// Applies `json-filter`'s path to the loaded fields (off the UI thread) and swaps
     /// what both views show. A path that doesn't parse is reported under the header
-    /// and leaves the display as it was.
+    /// and leaves the display as it was; a key still loading is loaded again under it.
     pub(super) fn on_json_filter_submitted(&self) {
         let Some(window) = self.weak.upgrade() else { return };
         let path = match parse_filter(&window.global::<KeyPanel>().get_json_filter()) {
@@ -104,11 +105,23 @@ impl Ctx {
             }
         };
         window.global::<KeyPanel>().set_json_filter_error("".into());
-        let filter = current_search_filter(&window);
+        let loading = window.global::<KeyTree>().get_loading_key().to_string();
+        if !loading.is_empty() {
+            return self.load_key(LoadRequest { key: loading, scroll: ScrollPos::default(), reuse: false, announce: false });
+        }
+        self.filter_by_path(&window, path);
+    }
 
+    /// Filters the loaded fields with `path` and shows them; done again if pages
+    /// landed (or rows were dropped) while it ran.
+    fn filter_by_path(&self, window: &MainWindow, path: Option<JsonPath>) {
+        let filter = current_search_filter(window);
         let epoch = self.shared.view_epoch.fetch_add(1, Ordering::Relaxed) + 1;
-        let loaded: Fields = self.shared.content.lock().loaded.clone();
-        let expanded = current_expanded_fields(&window);
+        let (loaded, changes) = {
+            let content = self.shared.content.lock();
+            (content.loaded.clone(), content.changes)
+        };
+        let expanded = current_expanded_fields(window);
         let ctx = self.clone();
         let build = move || {
             let (fields, matches) = filter_fields(&loaded, path.as_ref());
@@ -129,6 +142,9 @@ impl Ctx {
                     return window.global::<KeyPanel>().set_json_filter_error(e.localized().into());
                 }
             };
+            if shared.content.lock().changes != changes {
+                return ctx.filter_by_path(window, path);
+            }
             // a jump armed for the previous contents must not fire on these
             disarm_scroll(window);
             {

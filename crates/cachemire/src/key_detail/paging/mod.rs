@@ -150,6 +150,7 @@ impl Ctx {
                     content.loaded.splice(0..0, new_fields.iter().cloned());
                 }
             }
+            content.changes += 1;
             content.path.path.clone()
         };
         let search = current_search_filter(&window);
@@ -189,6 +190,7 @@ impl Ctx {
                     content.current.splice(0..0, shown);
                 }
             }
+            content.changes += 1;
             content.path.matches += matches;
             filter_status(content.path.path.as_ref(), content.path.matches, content.current.len())
         };
@@ -253,7 +255,8 @@ impl Ctx {
         let open = current_expanded_fields(window);
         let mut content = self.shared.content.lock();
         let n = content.loaded.len();
-        if stride <= 0.0 || !content.is_hash() || content.current.len() != n || model.row_count() != n {
+        // (with a path applied, `current` isn't `loaded`: the rows can't be matched to the fields)
+        if stride <= 0.0 || !content.is_hash() || content.path.path.is_some() || content.current.len() != n || model.row_count() != n {
             return 0;
         }
         let bytes: usize = content.loaded.iter().map(|field| field.raw.len()).sum();
@@ -283,6 +286,7 @@ impl Ctx {
             fields.truncate(n - back);
             fields.drain(..front);
         }
+        shown.changes += 1;
         let slot = (window.connection_id().to_string(), shown.key.clone());
         drop(content);
         if let Some(fetch) = self.shared.fetched.lock().get_mut(&slot) {

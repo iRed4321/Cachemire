@@ -24,6 +24,7 @@ mod key_detail;
 mod keyring_dialogs;
 mod keyspace;
 mod last_session;
+mod latest;
 mod links;
 mod logging;
 mod notifications;

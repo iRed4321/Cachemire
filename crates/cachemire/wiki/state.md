@@ -252,15 +252,34 @@ stateDiagram-v2
 
 ### Tickets: dropping stale answers
 
-Several counters make the UI ignore answers to questions that were superseded:
+The UI ignores answers to questions that were superseded. Most of them go through one guard,
+[`Latest`](crate::latest::Latest) (see [runtime](crate::wiki::runtime)), whose tickets also stop
+the work they were handed out for:
 
-| Ticket | Bumped by | Checked by |
+| `Latest` | A new ticket on | Checked by, and stopped |
 |---|---|---|
-| [`connect_attempt`](cachemire_core::state::AppState::connect_attempt) (atomic in `AppState`) | each connection attempt, on the UI thread | the attempt's `then` and the host-key answer |
-| `generation` (in `ScanContext`) | each keyspace walk | the walk's pages, and the closing step |
-| `view_epoch` / table generation (key panel) | each key load or filter change | the load's `then`, table builds |
-| the abort handle returned by [`app::spawn`](crate::app::spawn) | a caller that no longer wants the result | skips `then` |
-| `loading_key` (Slint property) | a key load | cleared only if still its own |
+| [`App::connection`](crate::app::App::connection) | another connection shown (`connect.rs`, `show`) | the tree's writes (do they still update the tree?); stops the walk and the folder count |
+| `walk` (in `ScanContext`) | each keyspace walk, within the connection's ticket | the walk's pages and its end; the walk stops |
+| `run` of a search tab, of a query tab | each search or run; `stop` when the tab closes | the reports and the result; the search or the query stops |
+| `suggesting` (query tabs) | each completion request | the list shown; a request still in its pause stops |
+| `opened` (the tree's name dialog) | each opening of the dialog | the answer reaches only the dialog it was asked from |
+| `counting` (folder delete dialog) | each count, within the connection's ticket; `stop` on Cancel | the count shown; the count stops |
+| `looks` (the "Find Redis" dialog) | each look; `stop` when it closes | what it found; the look stops |
+
+A few counters are left as they are:
+
+| Counter | Bumped by | Checked by | Why not a `Latest` |
+|---|---|---|---|
+| [`connect_attempt`](cachemire_core::state::AppState::connect_attempt) (atomic in `AppState`) | each connection attempt, on the UI thread | the attempt's `then`, the host-key answer, a cloud resume | it lives in the core's state, shared with what resumes a connection |
+| `view_epoch` (key panel), with `PanelContent::epoch` | each key load or path filter | the load's `then`; pages, renderings, full values, table builds compare the epoch of what is shown | the epoch is also the identity of the contents shown, kept with them under their lock; a load still in flight is stopped by its abort handle |
+| `PanelContent::changes` | a page added, rows dropped, a value read whole | a search or path rebuild, made again if the lists changed meanwhile | counts changes to the contents, not requests |
+| `table_generation` (key panel) | switching to the fields view | table builds, with the view, filter, epoch and sort | a blocking build can't be stopped half way |
+| `generation` of [`Cloud`](crate::cloud::Cloud) | sign-out, a profile picked | the listing's answer | the listing may wait on a browser sign-in; left as it is |
+| `loading_key` (Slint property) | a key load | cleared only if still its own | a flag for the tree's spinner |
+
+Work started from a connection keeps the id it was asked on: the tree's name and folder-delete
+dialogs and the row menu's delete act on that connection even if another one is shown by the
+time they run; the menu and the dialogs close when the connection shown changes.
 
 ### Tabs
 
@@ -287,11 +306,11 @@ matches.
 
 ```mermaid
 flowchart LR
-  R["reload"] --> G["generation++"]
+  R["reload"] --> G["walk.next_within(connection)"]
   G --> W["walking<br/>(pages applied on the UI thread, footer updates)"]
   W -->|done| D["export enabled<br/>(KeyTree.export_ready)"]
   W -->|capped| C["stops, message tells to search instead"]
-  W -->|"a newer reload/connection change"| X["pages dropped<br/>(generation mismatch)"]
+  W -->|"a newer reload/connection change"| X["walk stopped, pages dropped<br/>(ticket superseded)"]
 ```
 
 ## Startup and exit, in terms of state

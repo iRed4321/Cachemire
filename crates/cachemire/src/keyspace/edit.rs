@@ -7,12 +7,12 @@ use std::rc::Rc;
 
 use crate::t;
 use slint::ComponentHandle;
-use tokio::task::AbortHandle;
 
 use super::search::id_matches;
 use super::{DELIMITER, LeafKind, Tree, focus_key, rebuild, show_additions};
 use crate::app::App;
 use crate::error::Localize;
+use crate::latest::{Latest, Ticket};
 use crate::{FolderDeleteDialog, KeyNameAction, KeyNameDialog, KeyTree, MainWindow};
 use cachemire_core::explorer::{self, FolderMove};
 use cachemire_core::key_name::KeyName;
@@ -36,6 +36,30 @@ fn check_key_name(id: &str) -> String {
     }
 }
 
+/// The connection a tree action was asked on: it acts there, whichever is shown when it
+/// runs, and the tree follows only while that one is still shown (`shown`).
+#[derive(Clone)]
+struct On {
+    id: String,
+    shown: Ticket,
+}
+
+impl On {
+    /// The connection shown now.
+    fn shown(app: &App, window: &MainWindow) -> Self {
+        Self { id: window.connection_id().to_string(), shown: app.connection.current() }
+    }
+}
+
+/// What the name dialog acts on: the key or folder it renames ("" while it makes a key),
+/// on which connection, and a ticket per opening, so an answer only reaches its own dialog.
+#[derive(Default)]
+struct NameDialog {
+    target: String,
+    on: Option<On>,
+    opened: Latest,
+}
+
 /// Opens the name dialog: for a key in `row`'s folder, or on `row` to rename it.
 fn open_dialog(window: &MainWindow, action: KeyNameAction, original: &str, text: &str) {
     let dialog = window.global::<KeyNameDialog>();
@@ -47,9 +71,16 @@ fn open_dialog(window: &MainWindow, action: KeyNameAction, original: &str, text:
     dialog.set_open(true);
 }
 
-/// The dialog's outcome, once back on the UI thread: closed, or left open with why.
-fn finish(window: &MainWindow, error: Option<String>) {
+/// The dialog's outcome, once back on the UI thread: closed, or left open with why. A dialog
+/// closed or opened again since (`asked` superseded) is left alone; a failure is then notified.
+fn finish(window: &MainWindow, asked: &Ticket, error: Option<String>) {
     let dialog = window.global::<KeyNameDialog>();
+    if !asked.is_latest() || !dialog.get_open() {
+        if let Some(error) = error {
+            crate::notifications::failed(t!("Saving failed"), error);
+        }
+        return;
+    }
     dialog.set_busy(false);
     match error {
         Some(error) => dialog.set_error(error.into()),
@@ -73,16 +104,15 @@ fn place(window: &MainWindow, tree: &mut Tree, id: &str, leaf: LeafKind) {
 }
 
 /// A new key `id` (an empty hash): shown in the tree, its folders opened, and its tab opened.
-fn created(app: &App, window: &MainWindow, id: String) {
-    app.key_detail.mark_new(window.connection_id().as_str(), &id);
+fn created(app: &App, window: &MainWindow, connection: &str, id: String) {
+    app.key_detail.mark_new(connection, &id);
     place(window, &mut app.keyspace.0.tree.lock(), &id, LeafKind::Hash);
     focus_key(&app.keyspace.0, id.clone());
     crate::tabs::select_key(app, id);
 }
 
-/// Keys renamed, as (old id, new id): moved in the tree, their tabs following them.
-fn moved(app: &App, window: &MainWindow, moves: Vec<(String, String)>) {
-    let connection = window.connection_id().to_string();
+/// Keys renamed on `connection`, as (old id, new id): moved in the tree, their tabs following them.
+fn moved(app: &App, window: &MainWindow, connection: &str, moves: Vec<(String, String)>) {
     {
         let mut tree = app.keyspace.0.tree.lock();
         for (old, new) in &moves {
@@ -96,9 +126,9 @@ fn moved(app: &App, window: &MainWindow, moves: Vec<(String, String)>) {
         rebuild(window, &mut tree);
     }
     for (old, new) in &moves {
-        if app.key_detail.is_new(&connection, old) {
-            app.key_detail.forget_new(&connection, |k| k == old);
-            app.key_detail.mark_new(&connection, new);
+        if app.key_detail.is_new(connection, old) {
+            app.key_detail.forget_new(connection, |k| k == old);
+            app.key_detail.mark_new(connection, new);
         }
         if window.global::<KeyTree>().get_selected().as_str() == old {
             window.global::<KeyTree>().set_selected(new.as_str().into());
@@ -107,9 +137,8 @@ fn moved(app: &App, window: &MainWindow, moves: Vec<(String, String)>) {
     crate::tabs::rename_keys(app, window, &moves);
 }
 
-/// Key or folder `row` was deleted: it leaves the tree, and its tabs close.
-fn removed(app: &App, window: &MainWindow, row: &str) {
-    let connection = window.connection_id().to_string();
+/// Key or folder `row` was deleted on `connection`: it leaves the tree, and its tabs close.
+fn removed(app: &App, window: &MainWindow, connection: &str, row: &str) {
     let folder = row.ends_with(DELIMITER);
     let gone = |k: &str| if folder { k.starts_with(row) } else { k == row };
     {
@@ -124,155 +153,165 @@ fn removed(app: &App, window: &MainWindow, row: &str) {
         }
         rebuild(window, tree);
     }
-    app.key_detail.forget_new(&connection, gone);
+    app.key_detail.forget_new(connection, gone);
     crate::tabs::close_keys(app, window, gone);
 }
 
 /// "Add key…": the dialog, its name starting with the folder of `row` ("" for none).
-fn open_add(window: &MainWindow, target: &RefCell<String>, row: &str) {
-    target.replace(String::new());
+fn open_add(app: &App, window: &MainWindow, asked: &RefCell<NameDialog>, row: &str) {
+    let mut asked = asked.borrow_mut();
+    asked.target = String::new();
+    asked.on = Some(On::shown(app, window));
+    asked.opened.next();
     open_dialog(window, KeyNameAction::Add, "", folder_of(row));
 }
 
 /// "Rename…" on key or folder `row`: the dialog, holding its name.
-fn open_rename(window: &MainWindow, target: &RefCell<String>, row: &str) {
-    target.replace(row.to_string());
+fn open_rename(app: &App, window: &MainWindow, asked: &RefCell<NameDialog>, row: &str) {
+    let mut asked = asked.borrow_mut();
+    asked.target = row.to_string();
+    asked.on = Some(On::shown(app, window));
+    asked.opened.next();
     match row.strip_suffix(DELIMITER) {
         Some(folder) => open_dialog(window, KeyNameAction::RenameFolder, row, folder),
         None => open_dialog(window, KeyNameAction::RenameKey, row, row),
     }
 }
 
-/// Whether `connection` is still the one shown: a write that ends after a switch
-/// leaves the other connection's tree and tabs alone.
-fn shown(window: &MainWindow, connection: &str) -> bool {
-    window.connection_id().as_str() == connection
-}
-
 /// The dialog's Create: once no key has the name, the key is made (in the app only).
-fn submit_add(app: &App, window: &MainWindow, id: String) {
+fn submit_add(app: &App, on: On, asked: Ticket, id: String) {
+    let Some(window) = app.window.upgrade() else { return };
     let problem = check_key_name(&id);
     if !problem.is_empty() {
-        return finish(window, Some(problem));
+        return finish(&window, &asked, Some(problem));
     }
-    if app.keyspace.0.tree.lock().index.leaf(&id).is_some() {
-        return finish(window, Some(t!("A key with this name already exists").into_owned()));
+    if on.shown.is_latest() && app.keyspace.0.tree.lock().index.leaf(&id).is_some() {
+        return finish(&window, &asked, Some(t!("A key with this name already exists").into_owned()));
     }
-    let (state, connection) = (app.state.clone(), window.connection_id().to_string());
-    let (asked, name) = (connection.clone(), KeyName::from_id(&id));
-    let exists = async move { explorer::key_exists(&state, Some(&asked), &name).await };
+    let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&id));
+    let exists = async move { explorer::key_exists(&state, Some(&connection), &name).await };
     crate::app::spawn(&app.rt, exists, move |app, window, exists| match exists.flatten() {
-        Ok(true) => finish(window, Some(t!("A key with this name already exists").into_owned())),
+        Ok(true) => finish(window, &asked, Some(t!("A key with this name already exists").into_owned())),
         Ok(false) => {
-            finish(window, None);
-            if shown(window, &connection) {
-                created(app, window, id);
+            finish(window, &asked, None);
+            if on.shown.is_latest() {
+                created(app, window, &on.id, id);
             }
         }
-        Err(e) => finish(window, Some(t!("Creating failed: %{error}", error = e.localized()).into_owned())),
+        Err(e) => finish(window, &asked, Some(t!("Creating failed: %{error}", error = e.localized()).into_owned())),
     });
 }
 
 /// The dialog's Rename on key `from`: renamed unless `to` is a key already.
-fn submit_rename_key(app: &App, window: &MainWindow, from: String, to: String) {
+fn submit_rename_key(app: &App, on: On, asked: Ticket, from: String, to: String) {
+    let Some(window) = app.window.upgrade() else { return };
     let problem = check_key_name(&to);
     if !problem.is_empty() {
-        return finish(window, Some(problem));
+        return finish(&window, &asked, Some(problem));
     }
     if to == from {
-        return finish(window, None);
+        return finish(&window, &asked, None);
     }
-    // a new hash isn't in Redis yet: only its name in the app changes
-    if app.key_detail.is_new(window.connection_id().as_str(), &from) {
-        if app.keyspace.0.tree.lock().index.leaf(&to).is_some() {
-            return finish(window, Some(t!("A key with this name already exists").into_owned()));
-        }
-        finish(window, None);
-        return moved(app, window, vec![(from, to)]);
+    // a new hash isn't in Redis yet: only its name in the app changes, once no key has the new one
+    if app.key_detail.is_new(&on.id, &from) {
+        return rename_new_key(app, &window, on, asked, from, to);
     }
-    let (state, connection) = (app.state.clone(), window.connection_id().to_string());
-    let (asked, old, new) = (connection.clone(), KeyName::from_id(&from), KeyName::from_id(&to));
-    let renamed = async move { explorer::rename_key(&state, Some(&asked), &old, &new).await };
+    let (state, connection, old, new) = (app.state.clone(), on.id.clone(), KeyName::from_id(&from), KeyName::from_id(&to));
+    let renamed = async move { explorer::rename_key(&state, Some(&connection), &old, &new).await };
     crate::app::spawn(&app.rt, renamed, move |app, window, renamed| match renamed.flatten() {
         Ok(true) => {
-            finish(window, None);
+            finish(window, &asked, None);
             crate::toast::show(window, &t!("Renamed"));
-            if shown(window, &connection) {
-                moved(app, window, vec![(from, to)]);
+            if on.shown.is_latest() {
+                moved(app, window, &on.id, vec![(from, to)]);
             }
         }
-        Ok(false) => finish(window, Some(t!("A key with this name already exists").into_owned())),
-        Err(e) => finish(window, Some(t!("Renaming failed: %{error}", error = e.localized()).into_owned())),
+        Ok(false) => finish(window, &asked, Some(t!("A key with this name already exists").into_owned())),
+        Err(e) => finish(window, &asked, Some(t!("Renaming failed: %{error}", error = e.localized()).into_owned())),
+    });
+}
+
+/// Renames key `from`, made in the app and not in Redis yet, to `to` unless the tree or the
+/// server already has a key of that name.
+fn rename_new_key(app: &App, window: &MainWindow, on: On, asked: Ticket, from: String, to: String) {
+    if on.shown.is_latest() && app.keyspace.0.tree.lock().index.leaf(&to).is_some() {
+        return finish(window, &asked, Some(t!("A key with this name already exists").into_owned()));
+    }
+    let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&to));
+    let exists = async move { explorer::key_exists(&state, Some(&connection), &name).await };
+    crate::app::spawn(&app.rt, exists, move |app, window, exists| match exists.flatten() {
+        Ok(true) => finish(window, &asked, Some(t!("A key with this name already exists").into_owned())),
+        Ok(false) => {
+            finish(window, &asked, None);
+            if on.shown.is_latest() {
+                moved(app, window, &on.id, vec![(from, to)]);
+            }
+        }
+        Err(e) => finish(window, &asked, Some(t!("Renaming failed: %{error}", error = e.localized()).into_owned())),
     });
 }
 
 /// The dialog's Rename on folder `from`: every key under it moved under `to`, unless
 /// one of their new names is a key already.
-fn submit_rename_folder(app: &App, window: &MainWindow, from: String, text: &str) {
+fn submit_rename_folder(app: &App, on: On, asked: Ticket, from: String, text: &str) {
+    let Some(window) = app.window.upgrade() else { return };
     let name = text.strip_suffix(DELIMITER).unwrap_or(text);
     if name.is_empty() {
-        return finish(window, Some(t!("A folder needs a name").into_owned()));
+        return finish(&window, &asked, Some(t!("A folder needs a name").into_owned()));
     }
     let to = format!("{name}{DELIMITER}");
     if to == from {
-        return finish(window, None);
+        return finish(&window, &asked, None);
     }
-    let (state, connection) = (app.state.clone(), window.connection_id().to_string());
-    let asked = connection.clone();
-    let renamed = async move { explorer::rename_folder(&state, Some(&asked), &KeyName::from_id(&from), &KeyName::from_id(&to)).await };
+    let (state, connection) = (app.state.clone(), on.id.clone());
+    let renamed = async move { explorer::rename_folder(&state, Some(&connection), &KeyName::from_id(&from), &KeyName::from_id(&to)).await };
     crate::app::spawn(&app.rt, renamed, move |app, window, renamed| match renamed.flatten() {
         Ok(FolderMove::Moved { moves, failed }) => {
             match failed {
                 None => {
-                    finish(window, None);
+                    finish(window, &asked, None);
                     crate::toast::show(window, &t!("Renamed"));
                 }
-                Some(e) => finish(window, Some(t!("Renaming failed: %{error}", error = e.localized()).into_owned())),
+                Some(e) => finish(window, &asked, Some(t!("Renaming failed: %{error}", error = e.localized()).into_owned())),
             }
-            if shown(window, &connection) {
-                moved(app, window, moves.into_iter().map(|(old, new)| (old.id(), new.id())).collect());
+            if on.shown.is_latest() {
+                moved(app, window, &on.id, moves.into_iter().map(|(old, new)| (old.id(), new.id())).collect());
             }
         }
         Ok(FolderMove::Taken(key)) => {
-            finish(window, Some(t!("The key %{name} already exists", name = KeyName::display_id(&key.id())).into_owned()))
+            let taken = t!("The key %{name} already exists", name = KeyName::display_id(&key.id())).into_owned();
+            finish(window, &asked, Some(taken))
         }
-        Err(e) => finish(window, Some(t!("Renaming failed: %{error}", error = e.localized()).into_owned())),
+        Err(e) => finish(window, &asked, Some(t!("Renaming failed: %{error}", error = e.localized()).into_owned())),
     });
 }
 
 /// "Delete" on key `row` (the menu asked twice): removed from Redis.
 fn delete_key(app: &App, window: &MainWindow, row: String) {
-    if app.key_detail.is_new(window.connection_id().as_str(), &row) {
-        return removed(app, window, &row);
+    let on = On::shown(app, window);
+    if app.key_detail.is_new(&on.id, &row) {
+        return removed(app, window, &on.id, &row);
     }
-    let (state, connection) = (app.state.clone(), window.connection_id().to_string());
-    let (asked, name) = (connection.clone(), KeyName::from_id(&row));
-    let deleted = async move { explorer::delete_key(&state, Some(&asked), &name).await };
+    let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&row));
+    let deleted = async move { explorer::delete_key(&state, Some(&connection), &name).await };
     crate::app::spawn(&app.rt, deleted, move |app, window, deleted| match deleted.flatten() {
         Ok(()) => {
             crate::toast::show(window, &t!("Deleted"));
-            if shown(window, &connection) {
-                removed(app, window, &row);
+            if on.shown.is_latest() {
+                removed(app, window, &on.id, &row);
             }
         }
         Err(e) => crate::notifications::failed(t!("Deleting failed"), e.localized()),
     });
 }
 
-/// The folder deletion being asked: the folder, and the count of its keys under way.
+/// The folder deletion being asked: the folder, the connection it is on, and the count of
+/// its keys (a ticket per count, which another connection shown also stops).
 #[derive(Default)]
 struct FolderDeletion {
     folder: String,
-    counting: Option<AbortHandle>,
-}
-
-impl FolderDeletion {
-    /// Stops the count, if it is still running.
-    fn stop_counting(&mut self) {
-        if let Some(counting) = self.counting.take() {
-            counting.abort();
-        }
-    }
+    on: Option<On>,
+    counting: Latest,
 }
 
 /// "Delete" on folder `row`: the dialog opens and counts the keys under it, to ask with the count.
@@ -284,15 +323,24 @@ fn ask_delete_folder(app: &App, window: &MainWindow, deletion: &Rc<RefCell<Folde
     dialog.set_busy(false);
     dialog.set_error("".into());
     dialog.set_open(true);
-    let (state, connection) = (app.state.clone(), window.connection_id().to_string());
-    let (asked, name) = (connection.clone(), KeyName::from_id(&row));
-    let counted = async move { explorer::count_keys_under(&state, Some(&asked), &name).await };
+    let on = On::shown(app, window);
+    let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&row));
     let mut current = deletion.borrow_mut();
-    current.stop_counting();
+    let ticket = current.counting.next_within(&on.shown);
+    let counted = ticket.clone().run(async move { explorer::count_keys_under(&state, Some(&connection), &name).await });
     current.folder = row;
-    current.counting = Some(crate::app::spawn(&app.rt, counted, move |_, window, counted| {
+    current.on = Some(on);
+    crate::app::spawn(&app.rt, counted, move |_, window, counted| {
+        let counted = match counted {
+            Ok(Some(counted)) => counted,
+            Ok(None) => return,
+            Err(e) => Err(e),
+        };
+        if !ticket.is_latest() {
+            return;
+        }
         let dialog = window.global::<FolderDeleteDialog>();
-        match counted.flatten() {
+        match counted {
             Ok(count) => {
                 dialog.set_count(i32::try_from(count).unwrap_or(i32::MAX));
                 dialog.set_counting(false);
@@ -302,17 +350,16 @@ fn ask_delete_folder(app: &App, window: &MainWindow, deletion: &Rc<RefCell<Folde
                 crate::notifications::failed(t!("Counting failed"), e.localized());
             }
         }
-    }));
+    });
 }
 
-/// The dialog's Delete: every key under the folder removed from Redis.
-fn delete_folder(app: &App, window: &MainWindow, row: String) {
+/// The dialog's Delete: every key under the folder removed from Redis, on the connection it was asked on.
+fn delete_folder(app: &App, window: &MainWindow, on: On, row: String) {
     let dialog = window.global::<FolderDeleteDialog>();
     dialog.set_busy(true);
     dialog.set_error("".into());
-    let (state, connection) = (app.state.clone(), window.connection_id().to_string());
-    let (asked, name) = (connection.clone(), KeyName::from_id(&row));
-    let deleted = async move { explorer::delete_folder(&state, Some(&asked), &name).await };
+    let (state, connection, name) = (app.state.clone(), on.id.clone(), KeyName::from_id(&row));
+    let deleted = async move { explorer::delete_folder(&state, Some(&connection), &name).await };
     crate::app::spawn(&app.rt, deleted, move |app, window, deleted| {
         let dialog = window.global::<FolderDeleteDialog>();
         dialog.set_busy(false);
@@ -320,8 +367,8 @@ fn delete_folder(app: &App, window: &MainWindow, row: String) {
             Ok(count) => {
                 dialog.set_open(false);
                 crate::toast::show(window, &t!("%{count} keys deleted", count = count));
-                if shown(window, &connection) {
-                    removed(app, window, &row);
+                if on.shown.is_latest() {
+                    removed(app, window, &on.id, &row);
                 }
             }
             Err(e) => dialog.set_error(t!("Deleting failed: %{error}", error = e.localized()).into_owned().into()),
@@ -331,16 +378,15 @@ fn delete_folder(app: &App, window: &MainWindow, row: String) {
 
 /// Wires the row menu's writing entries and the name dialog.
 pub(super) fn init(app: &Rc<App>, window: &MainWindow) {
-    // the key or folder the dialog renames ("" while it makes a key)
-    let target: Rc<RefCell<String>> = Rc::default();
+    let asked: Rc<RefCell<NameDialog>> = Rc::default();
     let tree = window.global::<KeyTree>();
     tree.on_add_key_requested({
-        let target = target.clone();
-        move |row| crate::app::with(|_, window| open_add(window, &target, &row))
+        let asked = asked.clone();
+        move |row| crate::app::with(|app, window| open_add(app, window, &asked, &row))
     });
     tree.on_rename_requested({
-        let target = target.clone();
-        move |row| crate::app::with(|_, window| open_rename(window, &target, &row))
+        let asked = asked.clone();
+        move |row| crate::app::with(|app, window| open_rename(app, window, &asked, &row))
     });
     let deletion: Rc<RefCell<FolderDeletion>> = Rc::default();
     tree.on_delete_requested({
@@ -361,15 +407,19 @@ pub(super) fn init(app: &Rc<App>, window: &MainWindow) {
         move || {
             crate::app::with(|app, window| {
                 let dialog = window.global::<FolderDeleteDialog>();
-                if !dialog.get_counting() && !dialog.get_busy() {
-                    delete_folder(app, window, deletion.borrow().folder.clone());
+                let asked = deletion.borrow();
+                if !dialog.get_counting()
+                    && !dialog.get_busy()
+                    && let Some(on) = asked.on.clone()
+                {
+                    delete_folder(app, window, on, asked.folder.clone());
                 }
             })
         }
     });
     // (a deletion under way still ends: the dialog only stops asking)
     dialog.on_cancelled(move || {
-        deletion.borrow_mut().stop_counting();
+        deletion.borrow().counting.stop();
         crate::app::with(|_, window| {
             let dialog = window.global::<FolderDeleteDialog>();
             if !dialog.get_busy() {
@@ -385,12 +435,16 @@ pub(super) fn init(app: &Rc<App>, window: &MainWindow) {
             if dialog.get_busy() {
                 return;
             }
+            let (from, on, ticket) = {
+                let asked = asked.borrow();
+                let Some(on) = asked.on.clone() else { return };
+                (asked.target.clone(), on, asked.opened.current())
+            };
             dialog.set_busy(true);
-            let from = target.borrow().clone();
             match dialog.get_action() {
-                KeyNameAction::Add => submit_add(&app, &window, KeyName::from_id(&text).id()),
-                KeyNameAction::RenameKey => submit_rename_key(&app, &window, from, KeyName::from_id(&text).id()),
-                KeyNameAction::RenameFolder => submit_rename_folder(&app, &window, from, &KeyName::from_id(&text).id()),
+                KeyNameAction::Add => submit_add(&app, on, ticket, KeyName::from_id(&text).id()),
+                KeyNameAction::RenameKey => submit_rename_key(&app, on, ticket, from, KeyName::from_id(&text).id()),
+                KeyNameAction::RenameFolder => submit_rename_folder(&app, on, ticket, from, &KeyName::from_id(&text).id()),
             }
         }
     });

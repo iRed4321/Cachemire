@@ -10,6 +10,8 @@ license = "GPL-3.0-only"
 [dependencies]
 cachemire-core = { path = "../cachemire-core" }
 tokio.workspace = true
+# `CancellationToken`, under the stale-answer guard (see latest.rs)
+tokio-util = { version = "0.7", default-features = false }
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 # YAML and XML values: read to check them and to lay them out as a table, YAML written from JSON

@@ -29,6 +29,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 - **Connection**: going back to a connection during a long export or search no longer reopens it, stopping that work
 - **Connection**: the first click after the server closed an idle connection, or after a sleep, no longer fails
+- **Connection**: switching to another connection stops the key listing still running for the one left
 - **Connection form**: the buttons no longer run out of the window when confirming a deletion
 - **Connection import**: connections keep their profile (read-only, tint) and Kubernetes settings through an export and import
 - **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
@@ -42,7 +43,10 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Key tabs**: editing or renaming a hash field keeps the field's expiry (Redis 7.4+, Valkey 9)
 - **Key tabs**: listing a big hash's fields on Redis before 7.4 no longer downloads every value
 - **Key tabs**: an internal error while showing a hash page no longer stops the rest of the hash from loading
+- **Key tabs**: a JSON path applied while a hash is still loading keeps every page
 - **Key tree**: the right-click menu's delete confirmation fits in French too
+- **Key tree**: a folder delete, rename or new key acts on the connection it was asked on, even after switching
+- **Key tree**: the name dialog stays open while saving; renaming a key not yet saved checks the server first
 - **Kubernetes**: after the computer sleeps, EKS and relay pod connections work again at once instead of failing for minutes
 - **Linux**: the .deb names the system libraries it needs, so it no longer installs where it can't start
 - **Redisql**: picking a completion right after an edit, or on names like `İstanbul`, no longer crashes the app

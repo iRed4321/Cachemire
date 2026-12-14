@@ -75,13 +75,12 @@ TabQuery
   results        Vec<ResultTable>   one per executed query of the last run
   active         which result is shown
   error          Option<(Range<usize>, String)>   where the last error is, and the text it was run on
-  run            Arc<AtomicU64>     run counter, bumped to drop stale answers
-  task           the running task's AbortHandle
+  run            Latest             a ticket per run: a newer one stops it and drops its answer
 
 QueryTabs
   tabs: FxHashMap<id, TabQuery>      last_id        active: Option<id>
   navigation     history stepping state     history_shown   rows of the history popup
-  offered        the Completion the list shows    suggest_generation   completion request counter
+  offered        the Completion the list shows    suggesting   a ticket per completion request
 ```
 
 The *active* tab's data is mirrored into the `QueryTab` Slint global, which the panel binds to:
@@ -91,7 +90,7 @@ The *active* tab's data is mirrored into the `QueryTab` Slint global, which the 
 | a tab opens | [`QueryTabs::create`](crate::redisql::QueryTabs::create) | new id, text pre-filled (empty, or a saved query), not run |
 | a tab is shown | [`enter`](crate::redisql::enter) | copies text/ran/loading/status/error into the global, shows the result |
 | a tab is left | [`QueryTabs::leave`](crate::redisql::QueryTabs::leave) | stores the box's text; the last result is already kept |
-| a tab closes | [`QueryTabs::forget`](crate::redisql::QueryTabs::forget) | bumps the run counter, aborts the task, drops the data |
+| a tab closes | [`QueryTabs::forget`](crate::redisql::QueryTabs::forget) | stops the run (`run.stop()`), drops the data |
 
 Because every tab keeps its own `TabQuery`, a run in a tab that is not shown still lands in its own
 entry (`apply_outcome` only touches the global when the tab is the active one).
@@ -126,12 +125,12 @@ result instead of a run.
 
 `run` does, in order:
 
-1. Bumps the tab's run counter (`run_number`), keeps the text, sets status "running...", clears the
+1. Takes a ticket from the tab's `run` (stopping a run still under way), keeps the text, sets status "running...", clears the
    previous error mark.
 2. Computes the script. If empty, applies an error result and returns.
 3. Starts a delayed task: after `LOADING_DELAY` (150 ms), if the run is not done and still the
    latest, sets `loading` (the Run button's spinner). A fast query never flashes it.
-4. Spawns the real work with [`app::spawn`](crate::app::spawn):
+4. Spawns the real work, under the ticket (`Ticket::run`), with [`app::spawn`](crate::app::spawn):
    [`run_script`](cachemire_core::redisql::run_script) on the window's connection id (not the
    "active" one: the box belongs to the connection shown), then:
    - maps the last result's `error_span` into the box with `to_box`;
@@ -140,9 +139,8 @@ result instead of a run.
      result and a connection;
    - builds the result tables on a blocking thread (`result_of`).
 5. On the UI thread, `apply_outcome` stores the results unless the
-   run counter moved on (a newer run or a closed tab: the answer is dropped), switches to the last
-   result, and updates the status and error mark.
-6. The new task's `AbortHandle` replaces and aborts the previous one.
+   ticket was superseded (a newer run or a closed tab: the answer is dropped), switches to the last
+   result, and updates the status and error mark. A run stopped by its ticket shows nothing.
 
 If the task itself fails (`outcome` is an `Err`), one error result with the localised message is shown.
 
@@ -218,7 +216,7 @@ The highlighter's keyword list is separate from the parser's and the completer's
 
 ```mermaid
 flowchart LR
-    A["edited / Ctrl+Space: QueryTab.suggest(text, cursor, force)"] --> B["suggest(): generation++, (not forced) sleep SUGGEST_DELAY 150 ms, stale? stop"]
+    A["edited / Ctrl+Space: QueryTab.suggest(text, cursor, force)"] --> B["suggest(): suggesting.next(), (not forced) sleep SUGGEST_DELAY 150 ms under the ticket, superseded? stop"]
     B --> C["cachemire_core::redisql::complete::complete (off the UI thread: may SCAN)"]
 ```
 
@@ -229,8 +227,9 @@ flowchart LR
     E --> F["CompletionEdit { text, cursor }"]
 ```
 
-- A request carries a generation number from `suggest_generation`; an answer that is not the latest
-  (typing went on) or whose text no longer equals the box's is dropped.
+- A request takes a ticket from `suggesting`; a newer one stops it during its pause (the work after
+  goes on, filling the caches), and an answer that is not the latest (typing went on) or whose text
+  no longer equals the box's is dropped.
 - Rows are `SuggestionRow { before, matched, after }`
   split on the item's matched range, so the popup can emphasise the match.
 - The full [`Completion`](cachemire_core::redisql::complete::Completion) is kept in

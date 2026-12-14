@@ -10,6 +10,8 @@ Where to look:
 - `crates/cachemire/src/app.rs`: `App`, [`install`](crate::app::install), [`with`](crate::app::with),
   [`later`](crate::app::later), [`spawn`](crate::app::spawn), [`spawn_blocking`](crate::app::spawn_blocking).
 - `crates/cachemire-core/src/runtime.rs`: [`runtime::spawn`](cachemire_core::runtime::spawn).
+- `crates/cachemire/src/latest.rs`: [`Latest`](crate::latest::Latest) and [`Ticket`](crate::latest::Ticket),
+  the guard against stale answers that also stops the work behind them.
 
 ## Memory
 
@@ -89,13 +91,41 @@ Details that matter:
 - A task that awaits `tokio::task::spawn_blocking` inside `spawn` turns its `JoinError` into an
   [`Error`](cachemire_core::error::Error) and handles it as the task's own failure.
 
+## Stale answers and stopping work: `Latest`
+
+A [`Latest`](crate::latest::Latest) hands out [`Ticket`](crate::latest::Ticket)s; only the last one
+handed out is still wanted. It is a Tokio `CancellationToken` (tokio-util) behind a mutex: taking a
+new ticket (`next`) cancels the token of the one before, so the guard does two things at once.
+
+| Call | Does |
+|---|---|
+| `latest.next()` | a ticket for new work; every earlier ticket stops being the latest |
+| `latest.next_within(&parent)` | the same, the work also stopping when `parent` is superseded |
+| `latest.current()` | the latest ticket, superseding none (work tied to what is shown now) |
+| `latest.stop()` | no work wanted any more (a tab closing, a dialog closing) |
+| `ticket.is_latest()` | checked on the UI thread before an answer is shown |
+| `ticket.run(future)` | runs the future until it ends (`Some`) or the ticket is superseded (`None`, the future dropped) |
+
+The work under `run` is stopped where it awaits (a Redis command, a sleep): the connections are
+multiplexed (`ConnectionManager`), so dropping a command half way leaves them usable. A `then`
+still checks `is_latest`, since the ticket may be superseded after the work ended but before its
+answer reaches the UI thread. Writes (rename, delete) never run under a ticket: half a write is
+worse than a late answer, so only what they show is guarded.
+
+[`App::connection`](crate::app::App::connection) is the `Latest` of the connection shown: `connect.rs`
+(`show`) calls `stop` when the title bar's connection id changes. The keyspace walk and the folder
+count run `next_within` its current ticket, so they stop with the connection left; the tree's
+writes keep its ticket to tell whether the tree they would update is still that connection's.
+Search and query tabs are not tied to it: their tabs are parked with their connection and pick up
+where they were (a parked search is paused, see [keys_and_tabs](crate::wiki::keys_and_tabs)).
+
 ## Plain-data contexts
 
 Long-running features cannot hold `App`, so each keeps a small `Clone` context of `Send` pieces:
 
 | Context | Holds | In |
 |---|---|---|
-| `ScanContext` | `Weak<MainWindow>`, `Arc<AppState>`, runtime handle, `Arc<Mutex<Tree>>`, generation counter, export-cancel flag | `keyspace/mod.rs` |
+| `ScanContext` | `Weak<MainWindow>`, `Arc<AppState>`, runtime handle, `Arc<Mutex<Tree>>`, the walk's `Latest` and the connection's, export-cancel flag | `keyspace/mod.rs` |
 | `Ctx` (key panel) | `Weak<MainWindow>`, `Arc<AppState>`, runtime handle, shared fetched data | `key_detail/mod.rs` |
 
 The tree is `Arc<Mutex<Tree>>` with *plain data only*: the comment in the source says that mutation
@@ -120,8 +150,8 @@ contention. Slint models (`VecModel`, the tree's row model) are touched on the U
    store setters persist to disk while the lock is held, and several handlers call them directly on
    the UI thread (for example saving a preference): small JSON writes are accepted there, large or
    slow work is not.
-6. **Check that an answer is still wanted** before applying it (see "tickets" in
-   [state](crate::wiki::state)).
+6. **Check that an answer is still wanted** before applying it, and stop work that no longer is:
+   a [`Latest`](crate::latest::Latest) does both (above; the list in "tickets" in [state](crate::wiki::state)).
 
 ## Other threads and timers
 

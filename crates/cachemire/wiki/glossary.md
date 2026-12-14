@@ -68,8 +68,13 @@ The project's terms, in alphabetical order, each with the chapter or item that e
   `DELIMITER`). See [keys_and_tabs](crate::wiki::keys_and_tabs).
 
 **Epoch / generation**
-: Counters that let a result know it is stale (`view_epoch` in the key panel, `generation` of a
-  keyspace walk). See [state](crate::wiki::state).
+: Counters that let a result know it is stale (`view_epoch` in the key panel). Most such checks go
+  through a [Latest / ticket](crate::latest::Latest) instead. See [state](crate::wiki::state).
+
+**Latest / ticket**
+: The guard against stale answers: a [`Latest`](crate::latest::Latest) hands out
+  [`Ticket`](crate::latest::Ticket)s, a new one dropping the older ones' answers and stopping their
+  work. See [runtime](crate::wiki::runtime).
 
 **`ErrorKind`**
 : What an error means for the UI. [`ErrorKind`](cachemire_core::error::ErrorKind). See

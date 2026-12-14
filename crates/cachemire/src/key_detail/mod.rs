@@ -197,6 +197,9 @@ struct PanelContent {
     search: SearchFilter,
     // the filter bar's path as `current` was last built with, and its match count
     path: AppliedPath,
+    // bumped when `loaded` or `current` change in place (a page added, rows dropped, a value
+    // read whole): a rebuild made from the lists as they were runs again
+    changes: u64,
 }
 
 impl PanelContent {

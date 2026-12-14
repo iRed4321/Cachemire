@@ -129,10 +129,11 @@ Points worth noticing:
   part runs elsewhere.
 - **Answer on the UI thread** (steps 5-6): the closure given to `app::spawn` runs with the
   [`App`](crate::app::App) and the window, so it may touch Slint freely.
-- **Stale answers are dropped by tickets.** The connect attempt number
-  ([`AppState::connect_attempt`](cachemire_core::state::AppState::connect_attempt)), the keyspace
-  walk generation and the key panel's epoch all serve the same purpose: an answer that is not for
-  the latest request is ignored. See [state](crate::wiki::state).
+- **Stale answers are dropped by tickets.** A [`Latest`](crate::latest::Latest) hands out tickets
+  (the keyspace walk, a search, a query run, the connection shown...): a newer one drops the older
+  one's answer and stops its work. The connect attempt number
+  ([`AppState::connect_attempt`](cachemire_core::state::AppState::connect_attempt)) and the key
+  panel's epoch do the same as counters. See [runtime](crate::wiki::runtime) and [state](crate::wiki::state).
 - **Errors become text at the edge.** The core returns typed errors; the app turns them into the
   interface language with [`Localize`](crate::error::Localize) right where it sets a property or a
   toast. See [errors](crate::wiki::errors).

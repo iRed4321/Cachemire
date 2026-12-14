@@ -198,9 +198,9 @@ The pieces:
 - **Models.** Lists are `ModelRc<VecModel<Row>>` set whole with `set_xxx(ModelRc::new(VecModel::from(rows)))`.
   Big, incrementally changing lists use a custom model: the keyspace tree's `TreeRows`
   (`keyspace/rows.rs`) inserts and removes many rows in one pass.
-- **Epoch counters.** Late results are dropped by comparing a counter taken at start (`view_epoch` in
-  the key panel, `generation` in the keyspace walk, `run` in search tabs); see
-  [keys_and_tabs](crate::wiki::keys_and_tabs).
+- **Tickets.** Late results are dropped by a ticket taken at start (a [`Latest`](crate::latest::Latest):
+  the keyspace walk, `run` in search and query tabs), which also stops the work, or by a counter
+  (`view_epoch` in the key panel); see [state](crate::wiki::state).
 - **Ticks.** To trigger something that is not a value (re-scroll the same row, refocus, pulse), Rust or
   Slint bumps an `int` property (`KeyTree.scroll-tick`, `KeyScroll.refocus-tick`, `toast-tick`,
   `pretty-ready-tick`) and the other side reacts with `changed` or a re-read.

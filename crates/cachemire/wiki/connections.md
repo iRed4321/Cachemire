@@ -257,8 +257,8 @@ under it (eight rows, then it scrolls); a pick fills the box, which stays typeab
 
 [`cluster_browser`](crate::cluster_browser) drives the `ClusterBrowser` global
 (`components/cluster-browser.slint`): it runs
-[`kube_tunnel::discover`](cachemire_core::connection::kube_tunnel::discover) on a cluster (a `generation`
-drops stale looks) and lists what it found with why, how it is reached and where its password is. Two ways in:
+[`kube_tunnel::discover`](cachemire_core::connection::kube_tunnel::discover) on a cluster (a ticket per look,
+`looks`, stops and drops a stale one) and lists what it found with why, how it is reached and where its password is. Two ways in:
 
 - an EKS cluster's row in the connection list (ids `eks:<cluster>`, `PickerRow.browse`: no pin, no pencil;
   [`cloud`](crate::cloud) lists them after the ElastiCache endpoints, and shows only them, with a toast, when

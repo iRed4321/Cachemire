@@ -22,9 +22,16 @@ export global KeyNameDialog {
     callback submit(text: string);
 }
 
-// Over the whole window; a click outside the card closes it, nothing done.
+// Over the whole window; a click outside the card closes it, nothing done. While a write
+// is under way (`busy`) it stays open, to tell how it ended.
 export component KeyNameModal inherits Rectangle {
     callback clipboard-has-text() -> bool;
+
+    function close() {
+        if !KeyNameDialog.busy {
+            KeyNameDialog.open = false;
+        }
+    }
 
     function submit() {
         if !KeyNameDialog.busy {
@@ -37,7 +44,7 @@ export component KeyNameModal inherits Rectangle {
 
     background: #000000aa;
     BackdropArea {
-        clicked => { KeyNameDialog.open = false; }
+        clicked => { root.close(); }
     }
 
     card := Rectangle {
@@ -60,7 +67,7 @@ export component KeyNameModal inherits Rectangle {
             focus-on-click: false;
             key-pressed(event) => {
                 if event.text == Key.Escape {
-                    KeyNameDialog.open = false;
+                    root.close();
                     return accept;
                 }
                 return reject;
@@ -113,7 +120,7 @@ export component KeyNameModal inherits Rectangle {
                     }
                     ModalButton {
                         text: @tr("Cancel");
-                        clicked => { KeyNameDialog.open = false; }
+                        clicked => { root.close(); }
                     }
                     ModalButton {
                         text: KeyNameDialog.busy ? @tr("Saving...")

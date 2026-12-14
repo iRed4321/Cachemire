@@ -143,6 +143,7 @@ impl Ctx {
             let mut content = shared.content.lock();
             replace(&mut content.loaded, old, &new);
             replace(&mut content.current, old, &new);
+            content.changes += 1;
         }
         set_field_expanded(&window, &new.name, true);
         let (_, rows) =

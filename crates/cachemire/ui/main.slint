@@ -102,6 +102,13 @@ export component MainWindow inherits Window {
     // opening or closing the connection profile form drops what the last action said
     property <bool> conn-profile-editing: Preferences.conn-profile-editing;
     changed conn-profile-editing => { Preferences.error = ""; }
+    // another connection shown: the tree's menu and dialogs, asked about the one left, close
+    property <string> shown-connection: ConnectionState.view.connection-id;
+    changed shown-connection => {
+        root.row-menu-open = false;
+        KeyNameDialog.open = false;
+        FolderDeleteDialog.cancelled();
+    }
 
     // the title bar's dropdowns: open or not, and where; whether the form edits a connection
     property <bool> connections-open: false;

@@ -4,12 +4,13 @@
 
 use crate::app::App;
 use crate::error::Localize;
+use crate::latest::Latest;
 use crate::t;
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::AtomicBool;
 
 use slint::{ComponentHandle, Model, ModelRc, Weak};
 use tokio::runtime::Handle;
@@ -350,10 +351,11 @@ struct ScanContext {
     state: Arc<AppState>,
     rt: Handle,
     tree: SharedTree,
-    // Bumped on every new walk. A walk remembers its starting value and stops
-    // (dropping queued pages) once it no longer matches, so a reload can't
-    // splice stale keys into the new index.
-    generation: Arc<AtomicU64>,
+    // a ticket per walk: a newer walk, or another connection shown, stops it and drops
+    // its queued pages, so a reload can't splice stale keys into the new index
+    walk: Latest,
+    // the connection shown (`App::connection`), whose work the walk is part of
+    connection: Latest,
     // set to stop the export under way
     export_cancel: Arc<AtomicBool>,
 }
@@ -485,7 +487,7 @@ pub struct Keyspace(ScanContext);
 impl Keyspace {
     /// An empty tree; nothing is connected at startup, so it is only filled by
     /// [`reload`], once the user connects.
-    pub fn new(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> Self {
+    pub fn new(window: &MainWindow, state: Arc<AppState>, rt: Handle, connection: Latest) -> Self {
         // one persistent model, mutated incrementally (insert/remove/set_row_data)
         // so a batch of new rows never rebuilds the rows already on screen
         window.global::<KeyTree>().set_rows(ModelRc::new(TreeRows::default()));
@@ -505,7 +507,8 @@ impl Keyspace {
             state,
             rt,
             tree: Arc::new(Mutex::new(tree)),
-            generation: Arc::new(AtomicU64::new(0)),
+            walk: Latest::default(),
+            connection,
             export_cancel: Arc::new(AtomicBool::new(false)),
         })
     }

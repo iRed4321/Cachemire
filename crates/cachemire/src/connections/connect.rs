@@ -169,9 +169,12 @@ fn with_shown(view: ConnectionView, shown: Shown) -> ConnectionView {
 /// How long asking what the server is may take once connected.
 const SERVER_KIND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Puts `view` in the title bar. With no connection in it, none stays active in the
-/// store either, so whatever falls back to the active connection finds none.
+/// Puts `view` in the title bar. With no connection in it, none stays active in the store
+/// either; another connection shown stops the work of the one left (`App::connection`).
 fn show(app: &Rc<App>, window: &MainWindow, view: ConnectionView) {
+    if view.connection_id != window.connection_id() {
+        app.connection.stop();
+    }
     if view.connection_id.is_empty()
         && let Err(e) = app.state.connections.lock().clear_active()
     {

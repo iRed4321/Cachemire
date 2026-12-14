@@ -6,11 +6,12 @@ use rustc_hash::FxHashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use crate::app::App;
 use crate::error::Localize;
 use crate::key_detail::ScrollPos;
+use crate::latest::{Latest, Ticket};
 use crate::t;
 use crate::{CompletionEdit, HistoryRow, MainWindow, QueryTab, SuggestionRow};
 use cachemire_core::error::Error;
@@ -46,6 +47,7 @@ struct ResultTable {
     rows: Vec<Map<String, Value>>,
 }
 
+#[derive(Default)]
 struct TabQuery {
     /// the box's text
     text: String,
@@ -60,27 +62,8 @@ struct TabQuery {
     active: usize,
     /// where in the box the last run's error is, and the text that was run
     error: Option<(Range<usize>, String)>,
-    /// bumped to drop what a running query still sends (a newer run, a closed tab)
-    run: Arc<AtomicU64>,
-    /// the run under way, stopped by a newer one or when the tab closes
-    task: Option<tokio::task::AbortHandle>,
-}
-
-impl Default for TabQuery {
-    fn default() -> Self {
-        Self {
-            text: String::new(),
-            ran: false,
-            loading: false,
-            status: String::new(),
-            status_is_error: false,
-            results: Vec::new(),
-            active: 0,
-            error: None,
-            run: Arc::new(AtomicU64::new(0)),
-            task: None,
-        }
-    }
+    /// a ticket per run: a newer run, or the tab closing, stops it and drops what it still sends
+    run: Latest,
 }
 
 impl TabQuery {
@@ -101,8 +84,8 @@ pub struct QueryTabs {
     history_shown: Vec<String>,
     /// what the completion list offers now, for accepting one of its rows
     offered: Option<Completion>,
-    /// numbers the completion requests: an answer that isn't the latest is dropped
-    suggest_generation: Arc<AtomicU64>,
+    /// a ticket per completion request: a newer one stops it, and its answer is dropped
+    suggesting: Latest,
 }
 
 impl QueryTabs {
@@ -137,10 +120,7 @@ impl QueryTabs {
     /// The tab is closed: its query stops (if still running) and its result goes.
     pub fn forget(&mut self, id: &str) {
         if let Some(tab) = self.tabs.remove(id) {
-            tab.run.fetch_add(1, Ordering::Relaxed);
-            if let Some(task) = tab.task {
-                task.abort();
-            }
+            tab.run.stop();
         }
         self.drop_active(id);
     }
@@ -228,7 +208,7 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
         let mut queries = app.queries.borrow_mut();
         let Some(id) = queries.active.clone() else { return };
         let Some(tab) = queries.tabs.get_mut(&id) else { return };
-        let run = tab.run.fetch_add(1, Ordering::Relaxed) + 1;
+        let run = tab.run.next();
         tab.text.clone_from(&query);
         tab.ran = true;
         // cleared right away: the old row count must never sit next to a
@@ -236,9 +216,9 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
         tab.status = t!("running...").into_owned();
         tab.status_is_error = false;
         tab.error = None;
-        (id, tab.run.clone(), run)
+        (id, run)
     };
-    let (id, run_counter, run_number) = started;
+    let (id, ticket) = started;
     let (state, rt) = (&app.state, &app.rt);
     window.global::<QueryTab>().set_ran(true);
     window.global::<QueryTab>().set_status(t!("running...").as_ref().into());
@@ -246,7 +226,7 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
     show_error(window, None);
     let Some(to_run) = script_to_run(&query, cursor, anchor, whole).filter(|to_run| !to_run.script.trim().is_empty()) else {
         let empty = ResultTable { status: t!("The query is empty.").into_owned(), status_is_error: true, ..Default::default() };
-        apply_outcome(app, window, &id, run_number, vec![empty], None);
+        apply_outcome(app, window, &id, &ticket, vec![empty], None);
         return;
     };
 
@@ -255,9 +235,9 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
     let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     {
-        let (id, run_counter, done) = (id.clone(), run_counter.clone(), done.clone());
+        let (id, ticket, done) = (id.clone(), ticket.clone(), done.clone());
         crate::app::spawn(rt, async { tokio::time::sleep(LOADING_DELAY).await }, move |app, window, _| {
-            if done.load(Ordering::Relaxed) || run_counter.load(Ordering::Relaxed) != run_number {
+            if done.load(Ordering::Relaxed) || !ticket.is_latest() {
                 return;
             }
             let mut queries = app.queries.borrow_mut();
@@ -293,22 +273,23 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
         .await;
         built.map(|built| (built, error))
     };
-    let shown_in = id.clone();
-    let task = crate::app::spawn(rt, run, move |app, window, outcome| {
+    let run = ticket.clone().run(run);
+    crate::app::spawn(rt, run, move |app, window, outcome| {
         finished.store(true, Ordering::Relaxed);
-        match outcome.and_then(|built| built.map_err(Into::into)) {
-            Ok((built, error)) => apply_outcome(app, window, &shown_in, run_number, built, error),
+        let outcome = match outcome {
+            // stopped by a newer run, or the tab closing
+            Ok(None) => return,
+            Ok(Some(built)) => built.map_err(Into::into),
+            Err(e) => Err(e),
+        };
+        match outcome {
+            Ok((built, error)) => apply_outcome(app, window, &id, &ticket, built, error),
             Err(e) => {
                 let failed = ResultTable { status: e.localized(), status_is_error: true, ..Default::default() };
-                apply_outcome(app, window, &shown_in, run_number, vec![failed], None);
+                apply_outcome(app, window, &id, &ticket, vec![failed], None);
             }
         }
     });
-    if let Some(tab) = app.queries.borrow_mut().tabs.get_mut(&id)
-        && let Some(previous) = tab.task.replace(task)
-    {
-        previous.abort();
-    }
 }
 
 /// Where Ctrl+Up / Ctrl+Down are in the connection's history: the entry shown and what was in the
@@ -369,12 +350,12 @@ fn status_text(shown: usize, truncated: bool, sources_truncated: bool) -> String
 }
 
 /// Puts the results of a run into the tab, showing the last.
-fn apply_outcome(app: &App, window: &MainWindow, id: &str, run_number: u64, results: Vec<ResultTable>, error: Option<Range<usize>>) {
+fn apply_outcome(app: &App, window: &MainWindow, id: &str, run: &Ticket, results: Vec<ResultTable>, error: Option<Range<usize>>) {
     let mut queries = app.queries.borrow_mut();
     let is_active = queries.active.as_deref() == Some(id);
     let Some(tab) = queries.tabs.get_mut(id) else { return };
     // a newer run (or a closed tab) has taken over
-    if tab.run.load(Ordering::Relaxed) != run_number {
+    if !run.is_latest() {
         return;
     }
     tab.loading = false;
@@ -425,16 +406,12 @@ const SUGGEST_DELAY: std::time::Duration = std::time::Duration::from_millis(150)
 /// The completion list of the query box: worked out off the UI thread (it may list the keyspace)
 /// and shown if the text is still what it was asked about.
 fn suggest(app: &App, caches: &Arc<Caches>, text: String, cursor: usize, force: bool) {
-    let latest = app.queries.borrow().suggest_generation.clone();
-    let generation = latest.fetch_add(1, Ordering::SeqCst) + 1;
-    let (state, caches, asked, typed) = (app.state.clone(), caches.clone(), latest.clone(), text.clone());
-    // `None`: a newer edit asked again during the pause
+    let ticket = app.queries.borrow().suggesting.next();
+    let (state, caches, typed, pause) = (app.state.clone(), caches.clone(), text.clone(), ticket.clone());
+    // `None`: a newer edit asked again during the pause; the work itself goes on, filling the caches
     let work = async move {
-        if !force {
-            tokio::time::sleep(SUGGEST_DELAY).await;
-            if asked.load(Ordering::SeqCst) != generation {
-                return None;
-            }
+        if !force && pause.run(tokio::time::sleep(SUGGEST_DELAY)).await.is_none() {
+            return None;
         }
         Some(complete(&state, &caches, &typed, cursor, force).await)
     };
@@ -444,7 +421,7 @@ fn suggest(app: &App, caches: &Arc<Caches>, text: String, cursor: usize, force: 
             Ok(None) => return,
             Err(e) => return tracing::error!("working out the completions failed: {e}"),
         };
-        if latest.load(Ordering::SeqCst) != generation || window.global::<QueryTab>().get_text().as_str() != text {
+        if !ticket.is_latest() || window.global::<QueryTab>().get_text().as_str() != text {
             return;
         }
         let rows: Vec<SuggestionRow> = found
