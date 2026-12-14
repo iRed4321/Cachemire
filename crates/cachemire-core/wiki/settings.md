@@ -180,8 +180,10 @@ A [`ConnectionProfile`](crate::settings::ConnectionProfile) is a name, a
 [`ProfileColor`](crate::settings::ProfileColor) (fixed palette of eight, each checked against the
 app background), a `read_only` flag and a `light_tint` flag (only the connection pill takes the color). The default profile has the fixed id `production`.
 The store does not know which connections use a profile: `remove_connection_profile` leaves that
-check to the caller. Read-only is enforced by [`is_read_only`](crate::state::is_read_only) /
-[`ensure_writable`](crate::state::ensure_writable).
+check to the caller, which also asks [`cloud_entries_using`](crate::settings::SettingsStore::cloud_entries_using)
+for the cloud accounts and endpoints set to it. Read-only is enforced by [`is_read_only`](crate::state::is_read_only) /
+[`ensure_writable`](crate::state::ensure_writable): a profile id that names no profile (deleted, or the settings
+lost) counts as read-only, so a lost Production profile never leaves its connections writable.
 
 ### Saved queries (`saved_queries.rs`)
 
@@ -199,7 +201,7 @@ name to the `account/region` it last listed, used to resolve links).
 
 - Inheritance: an endpoint's own setting wins over its account's (`cloud_effective`); an unset
   field inherits, a disabled tunnel (`CloudSsh::none`) means "no tunnel even if the account has
-  one". A profile id that no longer exists counts as none.
+  one". A profile id that no longer exists is kept as it is: it shows no tint, and counts as read-only.
 - [`apply_cloud`](crate::settings::SettingsStore::apply_cloud) stamps a listing's items with the
   effective profile and tunnel (without secrets); `fill_cloud_secrets` adds them at connect time.
 - Pruning: [`observe_cloud_listing`](crate::settings::SettingsStore::observe_cloud_listing) counts

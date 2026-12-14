@@ -142,7 +142,8 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
         let app = app.clone();
         move |id| {
             let Some(window) = app.window.upgrade() else { return };
-            let names = names_using(&state.connections.lock().list_state().connections, &id);
+            let mut names = names_using(&state.connections.lock().list_state().connections, &id);
+            names.extend(state.settings.lock().cloud_entries_using(&id));
             if !names.is_empty() {
                 window.global::<Preferences>().set_error(in_use_message(&names).into());
                 return;

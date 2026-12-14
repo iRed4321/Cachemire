@@ -190,13 +190,18 @@ fn lookup(state: &AppState, connection_id: Option<&str>) -> Result<(ConnectionIt
     Ok((connection, cloud_key))
 }
 
-/// Whether no write may be made through the connection: its own setting, or its
-/// profile's (a cloud endpoint has the profile set for it).
+/// Whether no write may be made through the connection: its own setting, or its profile's
+/// (a cloud endpoint has the profile set for it). A profile named but gone, as after the
+/// settings were lost, may have been read-only: the connection is then too.
 pub fn is_read_only(state: &AppState, connection_id: Option<&str>) -> Result<bool, Error> {
     let (connection, cloud_key) = lookup(state, connection_id)?;
     let settings = state.settings.lock();
     let profile = cloud_key.map_or_else(|| connection.profile_id.clone(), |key| settings.cloud_profile_id(&key));
-    Ok(connection.read_only || settings.connection_profile(&profile).is_some_and(|p| p.read_only))
+    let profile_read_only = match settings.connection_profile(&profile) {
+        Some(found) => found.read_only,
+        None => !profile.is_empty(),
+    };
+    Ok(connection.read_only || profile_read_only)
 }
 
 /// Refuses with [`Error::ReadOnly`] when the connection is read-only: every write to Redis goes through this.

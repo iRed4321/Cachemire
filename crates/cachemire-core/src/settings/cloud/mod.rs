@@ -185,8 +185,6 @@ impl SettingsStore {
             .and_then(|e| e.connection_profile.clone())
             .or_else(|| account.and_then(|a| a.connection_profile.clone()))
             .unwrap_or_default();
-        // a profile that no longer exists counts as none
-        let profile = if self.state.connection_profiles.iter().any(|p| p.id == profile) { profile } else { String::new() };
         let ssh = match (endpoint.and_then(|e| e.ssh.as_ref()), account.and_then(|a| a.ssh.as_ref())) {
             (Some(ssh), _) => Some((CloudScope::Endpoint(key.clone()), ssh)),
             (None, Some(ssh)) => Some((CloudScope::Account(key.account.clone()), ssh)),
@@ -195,9 +193,20 @@ impl SettingsStore {
         (profile, ssh.filter(|(_, ssh)| ssh.enabled))
     }
 
-    /// The connection profile an endpoint ends up with ("" for none).
+    /// The connection profile an endpoint ends up with ("" for none; it may name one since deleted).
     pub fn cloud_profile_id(&self, key: &CloudKey) -> String {
         self.cloud_effective(key).0
+    }
+
+    /// The accounts and endpoints whose own setting is connection profile `id`, by their labels.
+    pub fn cloud_entries_using(&self, id: &str) -> Vec<String> {
+        let accounts = self.state.cloud.accounts.iter().map(|(account, entry)| (account.as_str(), entry));
+        let endpoints = self.state.cloud.endpoints.iter().map(|(endpoint, entry)| (endpoint.as_str(), entry));
+        accounts
+            .chain(endpoints)
+            .filter(|(_, entry)| entry.connection_profile.as_deref() == Some(id))
+            .map(|(key, entry)| if entry.label.is_empty() { key.to_string() } else { entry.label.clone() })
+            .collect()
     }
 
     /// Gives each of `items`, listed from `account` and `region`, the connection profile and
