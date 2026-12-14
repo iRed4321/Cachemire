@@ -11,7 +11,11 @@ every primary and spreads what spans several keys over their slots (see [session
 
 | File | What it holds |
 |------|---------------|
-| `src/explorer.rs` | everything described below |
+| `src/explorer/mod.rs` | re-exports the four parts below, so every item is `explorer::…` |
+| `src/explorer/browse.rs` | `scan_namespaces` (a level of the tree), `walk_keyspace` (the whole keyspace) |
+| `src/explorer/search.rs` | `scan_entries`: every key's entries for the global search, plain or prefiltered in Lua |
+| `src/explorer/read.rs` | one key: `get_key_details`, the hash pages, `read_for_export` |
+| `src/explorer/write.rs` | values, hash fields, keys and folders, refused on a read-only connection |
 | `src/key_name/mod.rs` | [`KeyName`](crate::key_name::KeyName) and the byte/text encoding |
 | `src/redis_value_type.rs` | [`RedisValueType`](crate::redis_value_type::RedisValueType) |
 | `src/server_info.rs` | [`used_memory`](crate::server_info::used_memory), [`format_bytes`](crate::server_info::format_bytes) |

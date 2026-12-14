@@ -13,7 +13,7 @@ connection pool of the [connection](crate::wiki::connection) chapter.
 | `src/session/search.lua` | the server-side prefilter of the global search |
 | `src/session/tests.rs` | unit tests of the reply decoding |
 | `src/key_name/mod.rs` | `KeyName` and the `\xNN` text encoding of bytes |
-| `src/explorer.rs` | the callers: see [explorer](crate::wiki::explorer) |
+| `src/explorer/` | the callers: see [explorer](crate::wiki::explorer) |
 
 ## What a Session is
 

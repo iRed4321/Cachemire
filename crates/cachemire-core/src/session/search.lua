@@ -1,4 +1,4 @@
--- The global search's server-side prefilter (see `read_entries_lua` in explorer.rs).
+-- The global search's server-side prefilter (see `read_entries_lua` in explorer/search.rs).
 --
 -- KEYS: the keys to look at.
 -- ARGV[1]: the word searched for, already lowercased (and accents decomposed) by the caller.
