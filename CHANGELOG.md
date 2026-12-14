@@ -41,6 +41,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Title bar**: a long address no longer runs out of the connection's details
 - **Value editor**: a number field changed to text is saved without quotes; Windows line ends survive editing as text
 - **Window**: tooltips and short messages raised from a dialog now show above it, not behind
+- **Windows**: uninstalling with "delete my data" also removes the saved passwords from the Credential Manager
 
 ## 3.4.1 - 2026-12-13
 

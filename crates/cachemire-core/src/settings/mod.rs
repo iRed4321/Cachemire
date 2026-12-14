@@ -205,6 +205,14 @@ impl SettingsStore {
         Self::with_vault(file_path, Arc::new(OsVault))
     }
 
+    /// Deletes from the credential store whatever every SSH profile and cloud entry may have
+    /// there, for an uninstall that deletes the data; how many deletions failed.
+    pub fn delete_vault_secrets(&mut self) -> usize {
+        let mut keys: Vec<String> = self.state.ssh_profiles.iter().map(|p| ssh_profiles::vault_key(&p.id)).collect();
+        keys.extend(cloud::cloud_entries(&mut self.state.cloud).map(|(key, _)| key));
+        keys.iter().filter(|key| self.vault.delete(key).is_err()).count()
+    }
+
     /// A store whose secrets stay in memory, for the tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn in_memory(file_path: PathBuf) -> Self {

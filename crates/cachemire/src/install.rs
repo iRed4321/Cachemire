@@ -135,6 +135,11 @@ mod windows {
                     std::process::exit(1);
                 }
             }
+            // the MSI's uninstall that deletes the data, before it does
+            Some("--forget-secrets") => {
+                let _log = crate::logging::init(&crate::logging::dir());
+                install::forget_secrets();
+            }
             Some("--uninstall") => {
                 if !uninstall(next() == "--quiet") {
                     std::process::exit(1);

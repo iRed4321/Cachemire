@@ -136,6 +136,12 @@ impl AppState {
         .following_host_key_setting()
     }
 
+    /// Deletes from the credential store the secrets of every saved connection, SSH profile
+    /// and cloud entry (its files stay); how many deletions failed.
+    pub fn delete_vault_secrets(&self) -> usize {
+        self.connections.lock().delete_vault_secrets() + self.settings.lock().delete_vault_secrets()
+    }
+
     /// Makes the SSH tunnels follow the saved setting for accepting new host keys.
     fn following_host_key_setting(self) -> Self {
         let accept = self.settings.lock().accept_new_ssh_host_keys();

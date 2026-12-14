@@ -201,8 +201,8 @@ pub fn switched() -> Option<bool> {
     std::env::var(SWITCHED).ok().map(|note| note == "done")
 }
 
-/// Removes the user install this process runs from, and the data folder with `delete_data`:
-/// `lock` is let go before that.
+/// Removes the user install this process runs from, and with `delete_data` the data folder
+/// and the secrets in the credential store: `lock` is let go before that.
 pub fn uninstall(lock: InstanceLock, delete_data: bool) -> Result<(), InstallError> {
     let exe = user_dir()?.join(EXE);
     std::env::set_current_dir(std::env::temp_dir())?;
@@ -210,12 +210,23 @@ pub fn uninstall(lock: InstanceLock, delete_data: bool) -> Result<(), InstallErr
     unregister();
     remove_user_folder();
     drop(lock);
+    if delete_data {
+        forget_secrets();
+    }
     let data = crate::state::resolve_data_file().parent().map(Path::to_path_buf);
     // never another folder than the app's own in %APPDATA%
     if let Some(data) = data.filter(|data| delete_data && dirs::data_dir().is_some_and(|parent| *data == parent.join("Cachemire"))) {
         std::fs::remove_dir_all(data)?;
     }
     Ok(())
+}
+
+/// Deletes the secrets the saved data has in the credential store, before the data goes.
+pub fn forget_secrets() {
+    let failed = crate::state::AppState::load().delete_vault_secrets();
+    if failed > 0 {
+        tracing::warn!(failed, "some secrets couldn't be deleted from the credential store");
+    }
 }
 
 /// Where the executables that can't be deleted yet go: on the same drive as the user's folder.

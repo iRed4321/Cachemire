@@ -48,10 +48,12 @@
     </Feature>
 
     <!-- Uninstall with DELETEUSERDATA=1 (the checkbox of StartDlg): removes the user's data folder
-         (connections, settings, history), as the user who runs the uninstall. -->
+         (connections, settings, history) and its secrets in the Credential Manager, as the user who runs it. -->
+    <CustomAction Id="ForgetSecrets" FileRef="CachemireExe" ExeCommand="--forget-secrets" Execute="deferred" Impersonate="yes" Return="ignore" />
     <SetProperty Id="DeleteUserDataCmd" Value="[System64Folder]cmd.exe" Before="DeleteUserData" Sequence="execute" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND DELETEUSERDATA=1" />
     <CustomAction Id="DeleteUserData" Property="DeleteUserDataCmd" ExeCommand="/c rmdir /s /q &quot;[AppDataFolder]Cachemire&quot;" Execute="deferred" Impersonate="yes" Return="ignore" />
     <InstallExecuteSequence>
+      <Custom Action="ForgetSecrets" Before="DeleteUserData" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND DELETEUSERDATA=1" />
       <Custom Action="DeleteUserData" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND DELETEUSERDATA=1" />
       <Custom Action="DeleteShortcuts" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND NOT KEEPSHORTCUTS" />
       <Custom Action="CreateDesktopShortcut" Before="InstallFinalize" Condition="ADDDESKTOP = 1 AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />

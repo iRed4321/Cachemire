@@ -440,6 +440,12 @@ impl ConnectionStore {
         Self::with_vault(file_path, Arc::new(OsVault))
     }
 
+    /// Deletes from the credential store whatever every saved connection may have there, for
+    /// an uninstall that deletes the data; how many deletions failed.
+    pub fn delete_vault_secrets(&self) -> usize {
+        self.state.connections.iter().filter(|c| self.vault.delete(&c.id).is_err()).count()
+    }
+
     /// A store whose secrets stay in memory, for the tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn in_memory(file_path: PathBuf) -> Self {
