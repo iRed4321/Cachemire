@@ -18,12 +18,15 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Windows**: an update installed in the background puts a "Restart to update" button in the title bar, which opens the new version
 - **Table view**: edit a cell with the pencil shown on the selected one, or F2; only that cell changes in the value
 - **Theme**: pick a dark and a light theme; following the system (the default), Cachemire switches between them as its mode changes, or stays dark or light
+- **Kubernetes**: a setting (Tunnels) picks the image of the temporary relay pods of connections that name none
 
 ### Changed
 
 - **Refresh**: one refresh button, above the key tree, reloads both the keys and the open key; F5 does it too (changeable in Settings, Key bindings)
 - **Key header**: a copy button copies the key's name, in place of the refresh button; clicking the name only selects text now
 - **Key tabs**: when a key can't be loaded, a notification says why
+- **Settings**: the SSH profiles page is now called Tunnels
+- **Kubernetes**: temporary relay pods run busybox 1.38 by default
 
 ### Fixes
 

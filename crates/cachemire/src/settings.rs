@@ -3,6 +3,7 @@
 //! persistence and the credential store stay in core.
 
 use crate::error::Localize;
+use cachemire_core::connection::kube_tunnel;
 use cachemire_core::error::Error;
 use cachemire_core::secret_vault::{SecretsPolicy, staged};
 use std::rc::Rc;
@@ -12,7 +13,9 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::runtime::Handle;
 
 use crate::app::App;
-use crate::{ExportPrefs, KeyView, LanguageSetting, MainWindow, OpeningView, Preferences, SshProfileForm, SshProfileRowData, Theme};
+use crate::{
+    ConnectionEditor, ExportPrefs, KeyView, LanguageSetting, MainWindow, OpeningView, Preferences, SshProfileForm, SshProfileRowData, Theme,
+};
 use cachemire_core::i18n::Language;
 use cachemire_core::settings::OpeningView as StoredView;
 use cachemire_core::state::AppState;
@@ -105,6 +108,21 @@ fn saved(window: &MainWindow, result: Result<(), Error>, apply: impl FnOnce(&Mai
         }
         Err(e) => window.global::<Preferences>().set_error(e.localized().into()),
     }
+}
+
+/// The image a temporary relay pod runs when neither its connection nor the settings name one,
+/// without its digest.
+fn builtin_relay_image() -> &'static str {
+    kube_tunnel::DEFAULT_RELAY_IMAGE.split('@').next().unwrap_or_default()
+}
+
+/// Shows the connection form's relay image field the image it falls back to.
+fn show_default_relay_image(window: &MainWindow, image: &str) {
+    let image = match image.trim() {
+        "" => builtin_relay_image(),
+        image => image,
+    };
+    window.global::<ConnectionEditor>().set_kube_default_relay_image(image.into());
 }
 
 /// The handler of a setting picked in the window: `save` stores the value, then the outcome
@@ -273,6 +291,17 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
         &state,
         |s, on: bool| s.set_accept_new_ssh_host_keys(on),
         |w, _, on| w.global::<Preferences>().set_accept_new_ssh_host_keys(on),
+    ));
+
+    // the default relay image: the field keeps what is typed, the connection form's placeholder follows
+    prefs.set_builtin_relay_image(builtin_relay_image().into());
+    prefs.set_relay_image(state.settings.lock().relay_image().into());
+    show_default_relay_image(window, state.settings.lock().relay_image());
+    prefs.on_relay_image_edited(bind(
+        window,
+        &state,
+        |s, image: SharedString| s.settings.lock().set_relay_image(&image),
+        |w, _, image| show_default_relay_image(w, &image),
     ));
 
     // reopening the last connection at startup: saved; turned off, what was kept of it goes

@@ -44,7 +44,7 @@ pub struct KubeSettings {
     pub namespace: String,
     pub relay_pod: String,
     /// a relay pod is started for the connection and deleted after it (then `relay_pod` is unused),
-    /// running `relay_image` ("" for [`kube_tunnel::DEFAULT_RELAY_IMAGE`])
+    /// running `relay_image` ("" for the settings' default one, else [`kube_tunnel::DEFAULT_RELAY_IMAGE`])
     pub temporary_relay: bool,
     pub relay_image: String,
     /// the Secret of the namespace ("" for none) whose key `password_key` holds the Redis
@@ -223,6 +223,9 @@ pub async fn test_connection(state: &Arc<AppState>, mut connection: ConnectionIt
     }
     if let Some(ssh) = connection.ssh.as_mut() {
         state.settings.lock().fill_ssh(ssh)?;
+    }
+    if let Some(kube) = connection.kubernetes.as_mut() {
+        state.settings.lock().fill_kube(kube);
     }
     state.redis_connections.test(&connection).await
 }

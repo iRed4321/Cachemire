@@ -207,9 +207,9 @@ pub fn ensure_writable(state: &AppState, connection_id: &str) -> Result<(), Erro
     if is_read_only(state, connection_id)? { Err(Error::ReadOnly) } else { Ok(()) }
 }
 
-/// Resolves an explicit connection id if provided (`""` being none), otherwise the
-/// connection marked active. An SSH tunnel with no username of its own comes back
-/// completed with the active SSH profile.
+/// The connection `connection_id` names (`""`: none, an error). An SSH tunnel with no username of its
+/// own comes back completed with the active SSH profile, and a relay pod with no image with the
+/// settings' default one.
 pub fn resolve_connection(state: &AppState, connection_id: &str) -> Result<ConnectionItem, Error> {
     let (mut connection, cloud_key) = lookup(state, connection_id)?;
     if let Some(ssh) = connection.ssh.as_mut() {
@@ -218,6 +218,9 @@ pub fn resolve_connection(state: &AppState, connection_id: &str) -> Result<Conne
             settings.fill_cloud_secrets(&key, ssh);
         }
         settings.fill_ssh(ssh)?;
+    }
+    if let Some(kube) = connection.kubernetes.as_mut() {
+        state.settings.lock().fill_kube(kube);
     }
     Ok(connection)
 }

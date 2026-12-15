@@ -122,9 +122,9 @@ echo "it has none of socat, nc or bash to connect with" >&2
 exit 127
 "#;
 
-/// The image a temporary relay pod runs unless the connection names another: busybox has the
-/// `sh`, `nc` and `mkfifo` that [`RELAY_SCRIPT`] needs, in about 2 MB.
-pub const DEFAULT_RELAY_IMAGE: &str = "busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec";
+/// The image a temporary relay pod runs unless the connection or the settings name another:
+/// busybox has the `sh`, `nc` and `mkfifo` that [`RELAY_SCRIPT`] needs, in about 2 MB.
+pub const DEFAULT_RELAY_IMAGE: &str = "busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5";
 
 /// How long a temporary relay pod may take to run, the first pull of its image included.
 pub const RELAY_START_TIMEOUT: Duration = Duration::from_secs(90);

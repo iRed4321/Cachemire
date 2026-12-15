@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::connection::KubeSettings;
 use crate::error::{Error, Invalid};
 use crate::i18n::Language;
 use crate::persist;
@@ -102,6 +103,9 @@ struct StoredSettings {
     // whether an SSH server's host key seen for the first time is trusted without asking
     #[serde(default)]
     accept_new_ssh_host_keys: bool,
+    // the image of the relay pods started for connections that name none ("": the app's own)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    relay_image: String,
     // experimental: the global search filters inside Redis, with a script
     #[serde(default)]
     server_search: bool,
@@ -499,6 +503,25 @@ impl SettingsStore {
         let mut next = self.state.clone();
         next.accept_new_ssh_host_keys = accept;
         self.commit(next, false)
+    }
+
+    /// The image of the temporary relay pods of the connections that name none ("": the app's
+    /// own, [`DEFAULT_RELAY_IMAGE`](crate::connection::kube_tunnel::DEFAULT_RELAY_IMAGE)).
+    pub fn relay_image(&self) -> &str {
+        &self.state.relay_image
+    }
+
+    pub fn set_relay_image(&mut self, image: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.relay_image = image.trim().to_string();
+        self.commit(next, false)
+    }
+
+    /// Gives a temporary relay pod with no image of its own the default one picked here, if any.
+    pub fn fill_kube(&self, kube: &mut KubeSettings) {
+        if kube.relay_image.trim().is_empty() {
+            kube.relay_image.clone_from(&self.state.relay_image);
+        }
     }
 
     /// The keys picked for `action` in place of its default ones, if any: the

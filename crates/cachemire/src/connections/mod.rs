@@ -182,9 +182,6 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     connection.on_disconnect_requested(|| crate::app::with(|app, window| disconnect(app, window)));
 
     let editor = window.global::<ConnectionEditor>();
-    // the default relay image, without its digest
-    let image = kube_tunnel::DEFAULT_RELAY_IMAGE.split('@').next().unwrap_or_default();
-    editor.set_kube_default_relay_image(image.into());
     editor.on_deleted(|id| crate::app::with(|app, window| delete(app, window, &id)));
     editor.on_test_requested(|form| crate::app::with(|app, window| test_form(app, window, &form)));
     editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form)));

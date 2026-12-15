@@ -404,8 +404,9 @@ dialer owns it, so it lives as long as the tunnel and its pool:
 
 - **Start**: first deletes the pods a previous run left in the namespace (labels `RELAY_LABELS`: ended, or
   still not running five minutes on), then creates `cachemire-relay-<random>` (`generateName`) running
-  `relay_image`, else [`DEFAULT_RELAY_IMAGE`](crate::connection::kube_tunnel::DEFAULT_RELAY_IMAGE) (busybox,
-  pinned by digest). Its spec meets the "restricted" Pod Security level: user 65534, no capability, no
+  `relay_image`, else the settings' default one (filled in by
+  [`SettingsStore::fill_kube`](crate::settings::SettingsStore::fill_kube) when the connection is resolved), else
+  [`DEFAULT_RELAY_IMAGE`](crate::connection::kube_tunnel::DEFAULT_RELAY_IMAGE) (busybox, pinned by digest). Its spec meets the "restricted" Pod Security level: user 65534, no capability, no
   privilege escalation, `RuntimeDefault` seccomp, no service account token, small requests and limits, an
   `emptyDir` on `/tmp` (the script's fifo). It is polled until `Running` within
   [`RELAY_START_TIMEOUT`](crate::connection::kube_tunnel::RELAY_START_TIMEOUT) (90 s, added to the pool's

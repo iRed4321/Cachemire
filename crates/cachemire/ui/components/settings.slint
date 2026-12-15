@@ -303,7 +303,7 @@ component CategoryIcon inherits Rectangle {
     if !root.results && root.category == SettingsCategory.general: IconSettings { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.display: IconDisplay { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.key-bindings: IconKeyboard { size: Theme.icon-md; tint: root.tint; }
-    if !root.results && root.category == SettingsCategory.ssh-profiles: IconKey { size: Theme.icon-md; tint: root.tint; }
+    if !root.results && root.category == SettingsCategory.tunnels: IconKey { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.conn-profiles: IconPalette { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.advanced: IconSliders { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.about: IconInfo { size: Theme.icon-md; tint: root.tint; }
@@ -636,6 +636,7 @@ global SettingTexts {
     out property <string> server-search-hint: @tr("The global search lets Redis filter the data itself, so far less of it travels. It uses the server's CPU while it runs, needs permission to run scripts, and goes back to the normal search if the server refuses.");
     out property <string> ssh-hint: @tr("The active profile logs in to the SSH tunnels that have no username of their own. A connection that fills in its own username and password uses those instead.");
     out property <string> host-keys-hint: @tr("An SSH server whose host key isn't in the app's list or in ~/.ssh/known_hosts is normally shown with its fingerprint for you to trust. Turn this on to trust and remember it without asking; a key that changes is always refused.");
+    out property <string> relay-hint: @tr("The image a Kubernetes connection's temporary relay pod runs when the connection names none of its own. It needs sh, and socat, nc or bash to reach the server. Left blank: busybox.");
     out property <string> conn-hint: @tr("A connection that has one of these profiles tints the app's background while you are connected to it, to tell environments apart.");
 }
 
@@ -1510,16 +1511,28 @@ component AboutSettings inherits VerticalLayout {
     }
 }
 
-// the SSH profiles under their hint: on their own page (`scrolls`) the list grows with its
-// rows and scrolls once the page is full; in the search's results it shows every row
+// the SSH profiles under their title and hint: on their own page (`scrolls`) the list grows with
+// its rows and scrolls once the page is full; in the search's results it shows every row
 component SshProfileList inherits VerticalLayout {
     in property <bool> scrolls: true;
+    callback add();
     callback edit(id: string, name: string, username: string);
     property <[SshProfileRowData]> profiles: Preferences.ssh-profiles;
     property <length> row-height: Theme.px(46px);
 
     spacing: Theme.px(12px);
-    SettingHint { text: SettingTexts.ssh-hint; }
+    VerticalLayout {
+        spacing: Theme.px(6px);
+        HorizontalLayout {
+            height: Theme.px(24px);
+            SettingTitle { text: @tr("SSH profiles"); vertical-alignment: center; horizontal-stretch: 1; }
+            AddLink {
+                text: @tr("Add profile");
+                clicked => { root.add(); }
+            }
+        }
+        SettingHint { text: SettingTexts.ssh-hint; }
+    }
     VerticalLayout {
         spacing: Theme.px(4px);
         CheckRow {
@@ -1582,7 +1595,25 @@ component SshProfileList inherits VerticalLayout {
             }
         }
     }
-    if root.scrolls: Rectangle { vertical-stretch: 1; }
+}
+
+// the image of the relay pods Kubernetes connections start when they name none
+component RelayImageSetting inherits VerticalLayout {
+    callback clipboard-has-text() -> bool;
+
+    // its own height: the page's room left over goes below it
+    vertical-stretch: 0;
+    alignment: start;
+    spacing: Theme.px(6px);
+    SettingTitle { text: @tr("Kubernetes relay pods"); }
+    ConnectionModalField {
+        clipboard-has-text() => { return root.clipboard-has-text(); }
+        label: @tr("Default image");
+        placeholder: Preferences.builtin-relay-image;
+        text <=> Preferences.relay-image;
+        changed text => { Preferences.relay-image-edited(self.text); }
+    }
+    SettingHint { text: SettingTexts.relay-hint; }
 }
 
 // the connection profiles under their hint, laid out like SshProfileList
@@ -1717,16 +1748,17 @@ export component SettingsModal inherits Rectangle {
     property <bool> found-install: (About.install == InstallKind.user || About.install == InstallKind.system)
         && root.hit(@tr("About") + " " + @tr("Installation") + " " + @tr("Switch to system install") + " " + @tr("Switch to user install") + " " + (About.install == InstallKind.user ? SettingTexts.user-install-hint : SettingTexts.system-install-hint));
     property <bool> found-logs: root.hit(@tr("About") + " " + @tr("Logs") + " " + @tr("Open the log folder") + " " + SettingTexts.logs-hint);
-    property <bool> found-ssh: root.hit(@tr("SSH profiles") + " " + @tr("Add profile") + " " + SettingTexts.ssh-hint + " " + @tr("Accept new SSH host keys automatically") + " " + SettingTexts.host-keys-hint);
+    property <bool> found-ssh: root.hit(@tr("Tunnels") + " " + @tr("SSH profiles") + " " + @tr("Add profile") + " " + SettingTexts.ssh-hint + " " + @tr("Accept new SSH host keys automatically") + " " + SettingTexts.host-keys-hint);
+    property <bool> found-relay: root.hit(@tr("Tunnels") + " " + @tr("Kubernetes relay pods") + " " + @tr("Default image") + " " + SettingTexts.relay-hint + " " + Preferences.builtin-relay-image);
     property <bool> found-conn: root.hit(@tr("Connection profiles") + " " + @tr("Add profile") + " " + SettingTexts.conn-hint);
-    property <bool> found-any: root.found(SettingsCategory.general) || root.found(SettingsCategory.display) || root.found(SettingsCategory.key-bindings) || root.found(SettingsCategory.ssh-profiles)
+    property <bool> found-any: root.found(SettingsCategory.general) || root.found(SettingsCategory.display) || root.found(SettingsCategory.key-bindings) || root.found(SettingsCategory.tunnels)
         || root.found(SettingsCategory.conn-profiles) || root.found(SettingsCategory.advanced) || root.found(SettingsCategory.about);
 
     pure function found(category: SettingsCategory) -> bool {
         return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-pins || root.found-restore || root.found-shutdown
             : category == SettingsCategory.display ? root.found-language || root.found-zoom || root.found-theme || root.found-syntax || root.found-fonts
             : category == SettingsCategory.key-bindings ? root.query == "" || Shortcuts.rows.length > 0 || Shortcuts.standard.length > 0
-            : category == SettingsCategory.ssh-profiles ? root.found-ssh
+            : category == SettingsCategory.tunnels ? root.found-ssh || root.found-relay
             : category == SettingsCategory.conn-profiles ? root.found-conn
             : category == SettingsCategory.advanced ? root.found-server-search
             : root.found-version || root.found-updates || root.found-install || root.found-logs;
@@ -1741,7 +1773,7 @@ export component SettingsModal inherits Rectangle {
     changed searching => { root.select(root.category); }
 
     property <bool> confirming-delete: false;
-    property <bool> on-ssh-form: root.editing && (root.searching || root.category == SettingsCategory.ssh-profiles);
+    property <bool> on-ssh-form: root.editing && (root.searching || root.category == SettingsCategory.tunnels);
     property <bool> on-conn-form: root.editing-conn-profile && (root.searching || root.category == SettingsCategory.conn-profiles);
 
     // Esc not taken inside (the search box empties first, a key being recorded stops): an open
@@ -1872,8 +1904,8 @@ export component SettingsModal inherits Rectangle {
                             clicked => { root.select(self.category); }
                         }
                         if !root.searching: CategoryItem {
-                            category: SettingsCategory.ssh-profiles;
-                            text: @tr("SSH profiles");
+                            category: SettingsCategory.tunnels;
+                            text: @tr("Tunnels");
                             selected: root.category == self.category;
                             clicked => { root.select(self.category); }
                         }
@@ -1918,7 +1950,7 @@ export component SettingsModal inherits Rectangle {
                                 : root.searching ? @tr("Settings found")
                                 : root.category == SettingsCategory.display ? @tr("Display")
                                 : root.category == SettingsCategory.key-bindings ? @tr("Key bindings")
-                                : root.category == SettingsCategory.ssh-profiles ? @tr("SSH profiles")
+                                : root.category == SettingsCategory.tunnels ? @tr("Tunnels")
                                 : root.category == SettingsCategory.conn-profiles ? @tr("Connection profiles")
                                 : root.category == SettingsCategory.advanced ? @tr("Advanced")
                                 : root.category == SettingsCategory.about ? @tr("About")
@@ -1929,10 +1961,6 @@ export component SettingsModal inherits Rectangle {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                             overflow: elide;
-                        }
-                        if !root.searching && root.category == SettingsCategory.ssh-profiles && !root.on-ssh-form: AddLink {
-                            text: @tr("Add profile");
-                            clicked => { root.show-form("", "", ""); }
                         }
                         if !root.searching && root.category == SettingsCategory.conn-profiles && !root.on-conn-form: AddLink {
                             text: @tr("Add profile");
@@ -1956,9 +1984,18 @@ export component SettingsModal inherits Rectangle {
                     if !root.searching && root.category == SettingsCategory.about: SettingsPage {
                         AboutSettings { }
                     }
-                    if !root.searching && root.category == SettingsCategory.ssh-profiles && !root.editing: SshProfileList {
+                    if !root.searching && root.category == SettingsCategory.tunnels && !root.editing: VerticalLayout {
                         vertical-stretch: 1;
-                        edit(id, name, username) => { root.show-form(id, name, username); }
+                        spacing: Theme.px(20px);
+                        SshProfileList {
+                            vertical-stretch: 1;
+                            add => { root.show-form("", "", ""); }
+                            edit(id, name, username) => { root.show-form(id, name, username); }
+                        }
+                        RelayImageSetting {
+                            clipboard-has-text() => { return root.clipboard-has-text(); }
+                        }
+                        Rectangle { vertical-stretch: 1; }
                     }
                     if !root.searching && root.category == SettingsCategory.conn-profiles && !root.editing-conn-profile: ConnProfileList {
                         vertical-stretch: 1;
@@ -1995,14 +2032,16 @@ export component SettingsModal inherits Rectangle {
                             text: @tr("Key bindings");
                             KeyBindingSettings { }
                         }
-                        if root.found(SettingsCategory.ssh-profiles): ResultSection {
-                            category: SettingsCategory.ssh-profiles;
-                            text: @tr("SSH profiles");
-                            add-text: @tr("Add profile");
-                            add => { root.show-form("", "", ""); }
-                            SshProfileList {
+                        if root.found(SettingsCategory.tunnels): ResultSection {
+                            category: SettingsCategory.tunnels;
+                            text: @tr("Tunnels");
+                            if root.found-ssh: SshProfileList {
                                 scrolls: false;
+                                add => { root.show-form("", "", ""); }
                                 edit(id, name, username) => { root.show-form(id, name, username); }
+                            }
+                            if root.found-relay: RelayImageSetting {
+                                clipboard-has-text() => { return root.clipboard-has-text(); }
                             }
                         }
                         if root.found(SettingsCategory.conn-profiles): ResultSection {

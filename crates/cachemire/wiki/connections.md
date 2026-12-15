@@ -236,7 +236,8 @@ The form has two exclusive tunnel sections, SSH and "Inside a Kubernetes cluster
 turns the other off). The Kubernetes one holds the context (a dropdown read by
 [`kube_tunnel::contexts`](cachemire_core::connection::kube_tunnel::contexts) when the switch is turned
 on or the form opens, still typeable), the namespace, then "Start a temporary relay pod" with its image
-(placeholder: the default image without its digest, `kube-default-relay-image`), or else the relay pod's
+(placeholder: the default image of the Tunnels settings, else the app's own without its digest,
+`kube-default-relay-image`), or else the relay pod's
 name, all blank by default; the payload carries them as `kube_*` and the URL host is the name inside the
 cluster. The title bar's details add "temporary relay pod" after the context and namespace.
 "EKS cluster, signed in with an AWS profile" swaps the context for an AWS profile (a dropdown of the
