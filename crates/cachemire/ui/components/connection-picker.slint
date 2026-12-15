@@ -1286,6 +1286,8 @@ export component ConnectionModal inherits Rectangle {
     property <bool> profile-read-only: field-profile-enabled && ConnectionEditor.profile-read-only(field-profile-id);
     callback save();
     save => { ConnectionEditor.saved(ConnectionEditor.form()); }
+    callback save-and-open();
+    save-and-open => { ConnectionEditor.saved-and-opened(ConnectionEditor.form()); }
     callback cancel();
     cancel => { ConnectionEditor.open = false; }
     // checks that the form's connection can be reached; Rust fills the three below
@@ -1322,7 +1324,8 @@ export component ConnectionModal inherits Rectangle {
         cross-axis-alignment: center;
 
         card := Rectangle {
-            width: Theme.px(440px);
+            // wider when the buttons need it (longer in some languages)
+            width: max(Theme.px(440px), buttons.min-width + 2 * Theme.px(16px));
             background: Theme.bg-elevated;
             border-radius: Theme.radius-lg;
             border-width: 1px;
@@ -1563,7 +1566,7 @@ export component ConnectionModal inherits Rectangle {
                     overflow: elide;
                 }
 
-                HorizontalLayout {
+                buttons := HorizontalLayout {
                     height: Theme.px(28px);
                     spacing: Theme.px(8px);
                     // removing is one click to arm, a second to do it: while armed, the button
@@ -1595,7 +1598,8 @@ export component ConnectionModal inherits Rectangle {
                             }
                         }
                     }
-                    if !root.confirming-delete: ModalButton { text: @tr("Save"); primary: true; clicked => { root.save(); } }
+                    if !root.confirming-delete: ModalButton { text: @tr("Save"); primary: root.is-edit; clicked => { root.save(); } }
+                    if !root.is-edit: ModalButton { text: @tr("Save and open"); primary: true; clicked => { root.save-and-open(); } }
                 }
             }
         }

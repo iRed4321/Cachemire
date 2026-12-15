@@ -184,7 +184,8 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     let editor = window.global::<ConnectionEditor>();
     editor.on_deleted(|id| crate::app::with(|app, window| delete(app, window, &id)));
     editor.on_test_requested(|form| crate::app::with(|app, window| test_form(app, window, &form)));
-    editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form)));
+    editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form, false)));
+    editor.on_saved_and_opened(|form| crate::app::with(|app, window| save_form(app, window, &form, true)));
     editor.on_kube_contexts_requested(|| crate::app::with(|_, window| kube_lists::fill_contexts(&window.global::<ConnectionEditor>())));
     editor.on_aws_profiles_requested(|| crate::app::with(|app, _| kube_lists::fill_aws_profiles(app)));
     editor.on_kube_picked(|field, name| kube_lists::picked(&field, &name));
@@ -316,7 +317,8 @@ fn test_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
 }
 
 /// "Save" in the form: creates the connection, or updates the one it edits.
-fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
+/// Saves the form's connection, then with `open` opens it.
+fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm, open: bool) {
     if form.kube_enabled {
         tracing::info!(
             new = form.id.is_empty(),
@@ -337,12 +339,13 @@ fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
             return;
         }
     };
-    save_payload(app, form.id.to_string(), payload, SecretsPolicy::VaultOrFail);
+    save_payload(app, form.id.to_string(), payload, SecretsPolicy::VaultOrFail, open);
 }
 
 /// Saves `payload` as the connection `id` (a new one when empty), as `policy` says for the
-/// secrets the keyring can't take. If it is unavailable, the user is asked what to do.
-fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, policy: SecretsPolicy) {
+/// secrets the keyring can't take, then with `open` opens it. If the keyring is unavailable,
+/// the user is asked what to do.
+fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, policy: SecretsPolicy, open: bool) {
     // off the UI thread: storing the secrets can wait on the OS credential
     // store (a first-time setup, an unlock prompt)
     let (state, edited, input) = (app.state.clone(), id.clone(), payload.clone());
@@ -359,12 +362,12 @@ fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, poli
         if result.is_ok() && !edited.is_empty() {
             state.redis_connections.invalidate(&edited);
         }
-        result
+        result.map(|()| if edited.is_empty() { new_id } else { edited })
     };
     crate::app::spawn_blocking(&app.rt, save, move |app, window, saved| {
         let result = saved.inspect_err(|e| tracing::error!("saving the connection failed: {e}")).flatten();
         match result {
-            Ok(_) => {
+            Ok(saved_id) => {
                 window.global::<ConnectionEditor>().set_error("".into());
                 window.global::<ConnectionEditor>().set_open(false);
                 refresh(app, window);
@@ -372,9 +375,12 @@ fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, poli
                 crate::connections::profiles::apply_tint(window, &app.state);
                 // a link that waited for a connection to its server
                 crate::links::retry_pending(app, window);
+                if open {
+                    select(app, window, &saved_id);
+                }
             }
             Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
-                crate::keyring_dialogs::ask_keyring(app, window, true, move |app, _, policy| save_payload(app, id, payload, policy));
+                crate::keyring_dialogs::ask_keyring(app, window, true, move |app, _, policy| save_payload(app, id, payload, policy, open));
             }
             Err(e) => window.global::<ConnectionEditor>().set_error(e.localized().into()),
         }

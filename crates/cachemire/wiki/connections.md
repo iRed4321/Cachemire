@@ -31,7 +31,7 @@ The callbacks live on Slint globals (generated, so shown as plain code):
 - `ConnectionState`: `selected(id)`, `established()`, `disconnect-requested()`,
   `copy-connection-string()`; properties `view` (a `ConnectionView`: status, address, name,
   `ssh_via`, `ssh_failed`, `status_detail`...), `connections`, `cloud_connections`.
-- `ConnectionEditor`: `saved(form)`, `test-requested(form)`, `deleted(id)`, `browse-key()`;
+- `ConnectionEditor`: `saved(form)`, `saved-and-opened(form)`, `test-requested(form)`, `deleted(id)`, `browse-key()`;
   output properties `error`, `testing`, `test_ok`, `test_status`.
 - `KeyringDialog`, `SecretsPrompt`, `HostKeyDialog`: the three dialogs.
 - `AwsAccount`, `CloudSettings`, `ConnectionTransfer`.
@@ -276,8 +276,9 @@ with no selector (unless a relay pod is named), the password's Secret, and the n
   the closure (the rehearsal and the real run must agree). After an update the pool is
   invalidated so it does not keep reaching the server as before the edit. On success the form closes,
   the list refreshes, the tint is applied and [`links::retry_pending`](crate::links::retry_pending) runs
-  (a link may have been waiting for a connection to its server). `CantStore` opens the keyring dialog; anything
-  else is shown in `ConnectionEditor.error`.
+  (a link may have been waiting for a connection to its server). **Save and open**, on a new connection's form
+  (`saved-and-opened`), then opens it as a click in the list does (`select`). `CantStore` opens the keyring
+  dialog, which saves again the same way; anything else is shown in `ConnectionEditor.error`.
 - **Test** (`test_form`): validates the payload, asks for any missing
   passwords the form leaves blank, then `staged(unlock_secrets + preview)` builds the connection **as the
   form would save it, without saving**, and [`test_connection`](cachemire_core::connection::test_connection)

@@ -145,6 +145,8 @@ export global ConnectionEditor {
     // "Browse…" for the SSH private key: Rust picks the file and fills `ssh-key`
     callback browse-key();
     callback saved(ConnectionForm);
+    // "Save and open" of a new connection: saved, then opened as a click in the list does
+    callback saved-and-opened(ConnectionForm);
     callback test-requested(ConnectionForm);
     callback deleted(id: string);
 
