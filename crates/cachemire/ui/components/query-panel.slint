@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { IconSpinner, IconUndo, IconRedo, IconHistory } from "icons.slint";
-import { CheckBox, IconButton, TextMenuPopup, KeyActivation, FocusRing } from "widgets.slint";
+import { CheckBox, EdgeFade, IconButton, TextMenuPopup, KeyActivation, FocusRing } from "widgets.slint";
 import { SuggestionRow, CompletionEdit } from "key-detail-types.slint";
 import { SuggestionPopup } from "key-detail-widgets.slint";
 import { HistoryRow } from "types.slint";
@@ -222,11 +222,12 @@ component HistoryPopup inherits PopupWindow {
                         }
                     }
                 }
-                // more rows below: the end of the list fades out
-                if history-flick.content-height > history-flick.height && -history-flick.content-y < history-flick.content-height - history-flick.height - Theme.px(2px): Rectangle {
-                    y: parent.height - self.height;
-                    height: Theme.px(26px);
-                    background: @linear-gradient(180deg, Theme.bg-elevated.with-alpha(0) 0%, Theme.bg-elevated 100%);
+                EdgeFade {
+                    width: 100%;
+                    height: 100%;
+                    content-size: history-flick.content-height;
+                    offset: history-flick.content-y;
+                    backdrop: Theme.bg-elevated;
                 }
             }
             if root.rows.length > 0: Rectangle { height: Theme.px(1px); background: Theme.border-soft; }
@@ -555,6 +556,15 @@ export component QueryEditor inherits Rectangle {
                                 && !input.has-selection;
                         }
                     }
+                    EdgeFade {
+                        x: query-flick.x;
+                        y: query-flick.y;
+                        width: query-flick.width;
+                        height: query-flick.height;
+                        content-size: query-flick.content-height;
+                        offset: query-flick.content-y;
+                        backdrop: Theme.bg-sunken;
+                    }
                     // the grip in the corner: drag it up or down to resize the box, like a text area
                     Rectangle {
                         width: Theme.px(20px);
@@ -805,7 +815,7 @@ export component ResultTabs inherits Rectangle {
     selected(index) => { QueryTab.result-selected(index); }
     height: Theme.px(32px);
 
-    Flickable {
+    result-flick := Flickable {
         content-width: result-row.preferred-width;
         interactive: true;
         result-row := HorizontalLayout {
@@ -844,5 +854,13 @@ export component ResultTabs inherits Rectangle {
                 }
             }
         }
+    }
+    EdgeFade {
+        width: 100%;
+        height: 100%;
+        vertical: false;
+        content-size: result-flick.content-width;
+        offset: result-flick.content-x;
+        backdrop: Theme.bg-panel;
     }
 }

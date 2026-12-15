@@ -912,6 +912,8 @@ export component KeyspacePanel inherits FloatingCard {
                         VScrollBar {
                             content-height: tree-flick.content-height;
                             content-y <=> tree-flick.content-y;
+                            fade-width: tree-flick.width;
+                            fade-color: Theme.bg-panel;
                         }
                     }
                 }
@@ -1139,6 +1141,8 @@ export component KeyspacePanel inherits FloatingCard {
                     VScrollBar {
                         content-height: queries-flick.content-height;
                         content-y <=> queries-flick.content-y;
+                        fade-width: queries-flick.width;
+                        fade-color: Theme.bg-panel;
                     }
                 }
             }

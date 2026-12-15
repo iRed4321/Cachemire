@@ -393,6 +393,8 @@ export component SearchPanel inherits Rectangle {
                     VScrollBar {
                         content-height: results-flick.content-height;
                         content-y <=> results-flick.content-y;
+                        fade-width: results-flick.width;
+                        fade-color: Theme.bg-panel;
                     }
                 }
             }

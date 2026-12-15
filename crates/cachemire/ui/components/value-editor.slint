@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ModalButton, TextMenuPopup, BackdropArea } from "widgets.slint";
+import { ModalButton, TextMenuPopup, BackdropArea, EdgeFade } from "widgets.slint";
 import { ConnectionModalField } from "connection-picker.slint";
 import { Shortcuts } from "../globals.slint";
 import { FormatPicker } from "key-detail-widgets.slint";
@@ -246,135 +246,146 @@ export component ValueEditorModal inherits Rectangle {
 
                         // the line numbers and the text scroll as one: an invisible copy of each line, drawn
                         // like the text, counts its rows, so its number stays level with its first row
-                        if box.fits: flick := Flickable {
-                            x: box.gutter-x;
-                            y: Theme.px(8px);
-                            width: parent.width - box.gutter-x - Theme.px(10px);
-                            height: parent.height - Theme.px(16px);
-                            content-height: max(self.height, input.preferred-height);
-                            interactive: true;
-                            property <length> text-dx: box.text-x - box.gutter-x;
+                        if box.fits: Rectangle {
+                            flick := Flickable {
+                                x: box.gutter-x;
+                                y: Theme.px(8px);
+                                width: parent.width - box.gutter-x - Theme.px(10px);
+                                height: parent.height - Theme.px(16px);
+                                content-height: max(self.height, input.preferred-height);
+                                interactive: true;
+                                property <length> text-dx: box.text-x - box.gutter-x;
 
-                            VerticalLayout {
-                                x: 0px;
-                                y: 0px;
-                                width: box.gutter-w;
-                                alignment: start;
-                                for line[i] in ValueEditor.lines: Rectangle {
-                                    height: max(1, round(measure.preferred-height / box.line-h)) * box.line-h;
-                                    measure := StyledText {
-                                        x: 0px;
-                                        y: 0px;
-                                        width: box.text-w;
-                                        text: ValueEditor.highlight(line, ValueEditor.kind);
-                                        default-font-family: Theme.font-mono;
-                                        default-font-size: Theme.pt(12px);
-                                        opacity: 0;
-                                    }
-                                    Text {
-                                        x: 0px;
-                                        y: 0px;
-                                        width: box.gutter-w;
-                                        text: i + 1;
-                                        horizontal-alignment: right;
-                                        font-size: Theme.pt(12px);
-                                        font-family: Theme.font-mono;
-                                        color: Theme.text-tertiary;
-                                    }
-                                }
-                            }
-
-                            // the colored copy of the text, drawn under the edit box (whose own text is
-                            // near-invisible) since StyledText can't be typed into; both are pinned at the top
-                            StyledText {
-                                x: flick.text-dx;
-                                y: 0px;
-                                width: box.text-w;
-                                text: ValueEditor.highlight(ValueEditor.text, ValueEditor.kind);
-                                default-color: Theme.text-primary;
-                                default-font-family: Theme.font-mono;
-                                default-font-size: Theme.pt(12px);
-                            }
-
-                            // right-click menu: a TouchArea wrapping the input, which keeps its own mouse
-                            // handling (cursor placement, drag-to-select)
-                            input-area := TouchArea {
-                                x: flick.text-dx;
-                                y: 0px;
-                                width: box.text-w;
-                                height: max(parent.height, input.preferred-height);
-                                mouse-cursor: MouseCursor.text;
-                                pointer-event(event) => {
-                                    if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
-                                        input.focus();
-                                        root.show-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
-                                            input.has-selection);
-                                    }
-                                }
-                                property <int> menu-tick: root.menu-tick;
-                                changed menu-tick => {
-                                    if root.menu-command == 0 {
-                                        input.cut();
-                                    } else if root.menu-command == 1 {
-                                        input.copy();
-                                    } else if root.menu-command == 2 {
-                                        input.paste();
-                                    } else {
-                                        input.select-all();
-                                    }
-                                }
-
-                                input := TextInput {
-                                    accessible-label: @tr("Value");
+                                VerticalLayout {
                                     x: 0px;
                                     y: 0px;
-                                    width: parent.width;
-                                    text <=> ValueEditor.text;
-                                    single-line: false;
-                                    wrap: word-wrap;
-                                    font-size: Theme.pt(12px);
-                                    font-family: Theme.font-mono;
-                                    // near-invisible (the colored copy shows the glyphs): fully transparent
-                                    // would skip drawing the selection too; the caret is drawn by `caret`
-                                    color: #00000001;
-                                    selection-foreground-color: transparent;
-                                    selection-background-color: Theme.accent-blue.with-alpha(0.35);
-                                    init => {
-                                        self.focus();
-                                        self.set-selection-offsets(0, 0);
-                                        if ValueEditor.small {
-                                            self.select-all();
+                                    width: box.gutter-w;
+                                    alignment: start;
+                                    for line[i] in ValueEditor.lines: Rectangle {
+                                        height: max(1, round(measure.preferred-height / box.line-h)) * box.line-h;
+                                        measure := StyledText {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: box.text-w;
+                                            text: ValueEditor.highlight(line, ValueEditor.kind);
+                                            default-font-family: Theme.font-mono;
+                                            default-font-size: Theme.pt(12px);
+                                            opacity: 0;
                                         }
-                                    }
-                                    changed text => {
-                                        let clean = ValueEditor.sanitize(self.text);
-                                        if clean != self.text {
-                                            self.text = clean;
+                                        Text {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: box.gutter-w;
+                                            text: i + 1;
+                                            horizontal-alignment: right;
+                                            font-size: Theme.pt(12px);
+                                            font-family: Theme.font-mono;
+                                            color: Theme.text-tertiary;
                                         }
-                                    }
-                                    cursor-position-changed(position) => {
-                                        caret.x = flick.text-dx + position.x;
-                                        caret.y = position.y;
-                                        caret-blink-on = true;
-                                        // (the input scrolls its Flickable itself to keep the caret in view)
                                     }
                                 }
-                            }
 
-                            property <bool> caret-blink-on: true;
-                            Timer {
-                                interval: 530ms;
-                                running: input.has-focus;
-                                triggered => { caret-blink-on = !caret-blink-on; }
+                                // the colored copy of the text, drawn under the edit box (whose own text is
+                                // near-invisible) since StyledText can't be typed into; both are pinned at the top
+                                StyledText {
+                                    x: flick.text-dx;
+                                    y: 0px;
+                                    width: box.text-w;
+                                    text: ValueEditor.highlight(ValueEditor.text, ValueEditor.kind);
+                                    default-color: Theme.text-primary;
+                                    default-font-family: Theme.font-mono;
+                                    default-font-size: Theme.pt(12px);
+                                }
+
+                                // right-click menu: a TouchArea wrapping the input, which keeps its own mouse
+                                // handling (cursor placement, drag-to-select)
+                                input-area := TouchArea {
+                                    x: flick.text-dx;
+                                    y: 0px;
+                                    width: box.text-w;
+                                    height: max(parent.height, input.preferred-height);
+                                    mouse-cursor: MouseCursor.text;
+                                    pointer-event(event) => {
+                                        if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                                            input.focus();
+                                            root.show-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
+                                                input.has-selection);
+                                        }
+                                    }
+                                    property <int> menu-tick: root.menu-tick;
+                                    changed menu-tick => {
+                                        if root.menu-command == 0 {
+                                            input.cut();
+                                        } else if root.menu-command == 1 {
+                                            input.copy();
+                                        } else if root.menu-command == 2 {
+                                            input.paste();
+                                        } else {
+                                            input.select-all();
+                                        }
+                                    }
+
+                                    input := TextInput {
+                                        accessible-label: @tr("Value");
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width;
+                                        text <=> ValueEditor.text;
+                                        single-line: false;
+                                        wrap: word-wrap;
+                                        font-size: Theme.pt(12px);
+                                        font-family: Theme.font-mono;
+                                        // near-invisible (the colored copy shows the glyphs): fully transparent
+                                        // would skip drawing the selection too; the caret is drawn by `caret`
+                                        color: #00000001;
+                                        selection-foreground-color: transparent;
+                                        selection-background-color: Theme.accent-blue.with-alpha(0.35);
+                                        init => {
+                                            self.focus();
+                                            self.set-selection-offsets(0, 0);
+                                            if ValueEditor.small {
+                                                self.select-all();
+                                            }
+                                        }
+                                        changed text => {
+                                            let clean = ValueEditor.sanitize(self.text);
+                                            if clean != self.text {
+                                                self.text = clean;
+                                            }
+                                        }
+                                        cursor-position-changed(position) => {
+                                            caret.x = flick.text-dx + position.x;
+                                            caret.y = position.y;
+                                            caret-blink-on = true;
+                                            // (the input scrolls its Flickable itself to keep the caret in view)
+                                        }
+                                    }
+                                }
+
+                                property <bool> caret-blink-on: true;
+                                Timer {
+                                    interval: 530ms;
+                                    running: input.has-focus;
+                                    triggered => { caret-blink-on = !caret-blink-on; }
+                                }
+                                caret := Rectangle {
+                                    // pinned so it doesn't start centered; moved by the input's cursor
+                                    x: flick.text-dx;
+                                    y: 0px;
+                                    width: input.text-cursor-width;
+                                    height: box.line-h;
+                                    background: Theme.text-primary;
+                                    visible: input.has-focus && caret-blink-on && !input.has-selection;
+                                }
                             }
-                            caret := Rectangle {
-                                // pinned so it doesn't start centered; moved by the input's cursor
-                                x: flick.text-dx;
-                                y: 0px;
-                                width: input.text-cursor-width;
-                                height: box.line-h;
-                                background: Theme.text-primary;
-                                visible: input.has-focus && caret-blink-on && !input.has-selection;
+                            EdgeFade {
+                                x: flick.x;
+                                y: flick.y;
+                                width: flick.width;
+                                height: flick.height;
+                                content-size: flick.content-height;
+                                offset: flick.content-y;
+                                backdrop: Theme.bg-sunken;
                             }
                         }
                     }

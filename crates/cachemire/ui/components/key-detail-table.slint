@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { HDivider, HResizeHandle, VScrollBar, HScrollBar, WheelScroller, CheckBox, IconButton, KeyActivation, FocusRing } from "widgets.slint";
+import { HDivider, HResizeHandle, VScrollBar, HScrollBar, EdgeFade, WheelScroller, CheckBox, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyScroll, TableRowData } from "key-detail-types.slint";
 import { ScrollTopButton } from "key-detail-widgets.slint";
 import { IconPencil, IconSortTriangle } from "icons.slint";
@@ -769,6 +769,25 @@ export component TableView inherits Rectangle {
                                 }
                                 Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
                             }
+                        }
+                        // under the button below: the rows fade out at an edge with more past it
+                        EdgeFade {
+                            x: table-flick.x;
+                            width: table-flick.width;
+                            height: table-flick.height;
+                            content-size: table-flick.content-height;
+                            offset: table-flick.content-y;
+                            backdrop: Theme.bg-panel;
+                            inset: header-h;
+                        }
+                        EdgeFade {
+                            vertical: false;
+                            x: table-flick.x;
+                            width: table-flick.width;
+                            height: table-flick.height;
+                            content-size: table-flick.content-width;
+                            offset: table-flick.content-x;
+                            backdrop: Theme.bg-panel;
                         }
                         // once scrolled down a little: back to the first row
                         if root.view-top > Theme.px(120px): ScrollTopButton {

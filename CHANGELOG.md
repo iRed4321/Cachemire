@@ -26,6 +26,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Key header**: a copy button copies the key's name, in place of the refresh button; clicking the name only selects text now
 - **Key tabs**: when a key can't be loaded, a notification says why
 - **Settings**: the SSH profiles page is now called Tunnels
+- **Scrolling**: lists, pages and editors fade out at an edge with more to scroll to, even while their scroll bar is hidden
 - **Kubernetes**: temporary relay pods run busybox 1.38 by default
 
 ### Fixes

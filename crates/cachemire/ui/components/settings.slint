@@ -614,6 +614,8 @@ component SettingsPage inherits HorizontalLayout {
     VScrollBar {
         content-height: page-flick.content-height;
         content-y <=> page-flick.content-y;
+        fade-width: page-flick.width;
+        fade-color: Theme.bg-elevated;
     }
 }
 
@@ -1045,6 +1047,8 @@ component FontList inherits Rectangle {
             if list-flick.content-height > list-flick.height: VScrollBar {
                 content-height: list-flick.content-height;
                 content-y <=> list-flick.content-y;
+                fade-width: list-flick.width;
+                fade-color: Theme.bg-elevated;
             }
         }
     }
@@ -1582,6 +1586,8 @@ component SshProfileList inherits VerticalLayout {
             VScrollBar {
                 content-height: list-flick.content-height;
                 content-y <=> list-flick.content-y;
+                fade-width: list-flick.width;
+                fade-color: Theme.bg-sunken;
             }
         }
         if root.profiles.length > 0 && !root.scrolls: VerticalLayout {
@@ -1663,6 +1669,8 @@ component ConnProfileList inherits VerticalLayout {
             VScrollBar {
                 content-height: conn-flick.content-height;
                 content-y <=> conn-flick.content-y;
+                fade-width: conn-flick.width;
+                fade-color: Theme.bg-sunken;
             }
         }
         if root.profiles.length > 0 && !root.scrolls: VerticalLayout {

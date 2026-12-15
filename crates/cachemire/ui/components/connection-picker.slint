@@ -753,6 +753,8 @@ export component ConnectionDropdown inherits Rectangle {
             if list-flick.content-height > list-flick.height: VScrollBar {
                 content-height: list-flick.content-height;
                 content-y <=> list-flick.content-y;
+                fade-width: list-flick.width;
+                fade-color: Theme.bg-elevated;
             }
         }
 
@@ -1036,6 +1038,8 @@ export component ConnectionModalField inherits Rectangle {
                         if root.choices.length > 8: VScrollBar {
                             content-height: choices-flick.content-height;
                             content-y <=> choices-flick.content-y;
+                            fade-width: choices-flick.width;
+                            fade-color: Theme.bg-elevated;
                         }
                     }
                 }
@@ -1129,6 +1133,8 @@ export component ProfileChoiceList inherits Rectangle {
         VScrollBar {
             content-height: choice-flick.content-height;
             content-y <=> choice-flick.content-y;
+            fade-width: choice-flick.width;
+            fade-color: Theme.bg-sunken;
         }
     }
 }

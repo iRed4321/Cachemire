@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { IconKey, IconClose, IconSearch, IconQuery, IconSidebar } from "icons.slint";
-import { Hint, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
+import { EdgeFade, Hint, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { TabData } from "types.slint";
 import { TabStrip } from "../globals.slint";
 export { TabData }
@@ -367,6 +367,15 @@ export component TabBar inherits Rectangle {
                 y: 0;
             }
         }
+        }
+        // tabs past an end fade out there
+        EdgeFade {
+            width: 100%;
+            height: 100%;
+            vertical: false;
+            content-size: tabs-flick.content-width;
+            offset: tabs-flick.content-x;
+            backdrop: Theme.bg-panel;
         }
     }
 

@@ -36,6 +36,8 @@ UI-thread glue between `ui/*.slint` and `cachemire-core`. No business logic here
 - Messages: a failure goes to `notifications::failed(t!("Saving failed"), reason)` (5 s, or until dismissed if it has a button); a
   confirmation or what a click can't do to `toast::show` (gone after 1.3 s).
 - UI tests: `src/ui_tests/` (`Harness` in `mod.rs`, headless, software renderer). Add only when asked.
+- A scroll area fades out at an edge with more past it (`EdgeFade`, wiki `ui`): a `VScrollBar`/`HScrollBar` takes
+  `fade-width`/`fade-height` and `fade-color` (the area's background); an area with no bar places its own.
 - Accessibility (wiki `ui`, "Accessibility"): each control has a role, a name and keyboard use (`KeyActivation`,
   `FocusRing` in `widgets.slint`); an `IconButton` always gets a `hint`, its name for screen readers.
 - After editing `@tr(...)`: `cargo xtask i18n`. Skills: `add-setting`, `add-ui-dialog`, `translations`.

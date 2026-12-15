@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Hint, IconButton, PastePopup, KeyActivation, FocusRing } from "widgets.slint";
+import { EdgeFade, Hint, IconButton, PastePopup, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyView, SearchScope, ExportTarget } from "types.slint";
 import { IconCopy, IconDownload, IconExternalLink, IconSearch, IconFunnel, IconClose, IconChevron, IconCheck, IconLink } from "icons.slint";
 import { BadgeData, SuggestionRow } from "key-detail-types.slint";
@@ -1193,6 +1193,15 @@ export component SuggestionPopup inherits Rectangle {
                 }
             }
         }
+    }
+    EdgeFade {
+        x: list.x;
+        y: list.y;
+        width: list.width;
+        height: list.height;
+        content-size: list.content-height;
+        offset: list.content-y;
+        backdrop: Theme.bg-elevated;
     }
     if root.footer != "": VerticalLayout {
         x: root.pad;

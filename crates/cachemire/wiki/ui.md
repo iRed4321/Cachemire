@@ -74,7 +74,7 @@ main.slint            MainWindow  (root, overlays, shortcuts, zoom, toast, hint)
 | `globals.slint` | the feature globals (table below) and the `ConnectionView` struct |
 | `components/theme.slint` | `Theme` global: colors, fonts, zoom, metrics |
 | `components/types.slint` | enums (`ConnectionStatus`, `TreeRowKind`, `KeyView`, `SearchScope`, `ProfileTint`, `ShortcutAction`...) and structs (`KeyspaceRowData`, `TabData`, `SearchRowData`...) |
-| `components/widgets.slint` | `Hint` global, `IconButton`, `CheckBox`, `FloatingCard`, `PastePopup`/`TextMenuPopup`, `VScrollBar`/`HScrollBar`, `WheelScroller`, `HResizeHandle`/`VResizeHandle`, `ModalButton`, `SegmentedToggle`... |
+| `components/widgets.slint` | `Hint` global, `IconButton`, `CheckBox`, `FloatingCard`, `PastePopup`/`TextMenuPopup`, `VScrollBar`/`HScrollBar`, `EdgeFade`, `WheelScroller`, `HResizeHandle`/`VResizeHandle`, `ModalButton`, `SegmentedToggle`... |
 | `components/icons.slint` | ~40 `Icon*` components |
 | `components/title-bar.slint` | the custom title bar (the window has `no-frame: true`) |
 | `components/connection-picker.slint` | `ConnectionDropdown` (the connection list), `ProfileChip`, `ConnectionModal` (the connection form), SSH fields |
@@ -370,6 +370,11 @@ left out (icons are, being `Path`s). The conventions:
   with velocity, optionally sideways; the key panel's list and table use custom `VScrollBar`/`HScrollBar`
   (thicker, appear near the edge: `view-scrollbar-reach`, `linger`). Scroll *restore* per tab is in the
   `KeyScroll` global (see [keys_and_tabs](crate::wiki::keys_and_tabs)).
+- **Edge fades**: every scroll area fades its content into its background at an edge with more past it
+  (`EdgeFade`, `widgets.slint`), so it shows it scrolls while its bar is hidden. A scroll bar draws it
+  over its area given `fade-width` (`fade-height`) and `fade-color`; an area with no bar, or with
+  something drawn over it that the fade must stay under (a table's titles, the button back to the top),
+  places its own `EdgeFade`. A new scroll area gets one too.
 - **Tab dragging**: tab items have `drag-started`/`drag-moved`/`drag-ended`; the bar then calls
   `TabStrip.reordered(key, index)`.
 
