@@ -19,6 +19,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Table view**: edit a cell with the pencil shown on the selected one, or F2; only that cell changes in the value
 - **Theme**: pick a dark and a light theme; following the system (the default), Cachemire switches between them as its mode changes, or stays dark or light
 - **Kubernetes**: a setting (Tunnels) picks the image of the temporary relay pods of connections that name none
+- **Linux**: a Flatpak bundle is released beside the .deb and the AppImage
 
 ### Changed
 

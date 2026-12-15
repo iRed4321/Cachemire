@@ -115,8 +115,9 @@ Download the file for your system from the [releases page](https://github.com/iR
 | Windows | `Cachemire-Portable-<version>-x64.zip` | the portable exe: unzip it and run it |
 | Linux (Debian, Ubuntu) | `cachemire_<version>-1_amd64.deb` | install it with `sudo apt install ./cachemire_<version>-1_amd64.deb` |
 | Linux (any distribution) | `Cachemire-<version>-x86_64.AppImage` | make it executable (`chmod +x`) and run it |
+| Linux (any distribution) | `Cachemire-<version>-x86_64.flatpak` | install it with `flatpak install --user ./Cachemire-<version>-x86_64.flatpak`, which also fetches the Freedesktop runtime from Flathub |
 
-**Updates**: on Windows, **Settings › About** checks for a new version and installs it: an install for you only (the default) or the portable version replaces itself, in the background at startup if you ask, and an install for every user runs its installer. On Linux, it opens the release page, from where you download the new file; the AppImage can also be updated by AppImageUpdate, Gear Lever and similar tools. With the check at startup, a new version is offered in a notification, in the bottom right corner; the first start after an update shows another, with a link to what's new.
+**Updates**: on Windows, **Settings › About** checks for a new version and installs it: an install for you only (the default) or the portable version replaces itself, in the background at startup if you ask, and an install for every user runs its installer. On Linux, it opens the release page, from where you download the new file; the AppImage can also be updated by AppImageUpdate, Gear Lever and similar tools, and the Flatpak by installing the new file over it. With the check at startup, a new version is offered in a notification, in the bottom right corner; the first start after an update shows another, with a link to what's new.
 
 ## Build from source
 
@@ -142,7 +143,7 @@ Add a connection from the title bar (**New connection…**), pick it, and browse
 
 `cargo test` runs the unit tests and the headless UI ones. `cargo xtask e2e` runs the end-to-end tests: the app and its core against a throwaway Redis server, a local `redis-server` (or `valkey-server`) if there is one, else Docker's `redis:7.4-alpine`, else on Windows the `redis-server` of WSL. Each test takes an emptied database of its own.
 
-Installers are built with `cargo xtask build-windows` (MSI and portable zip), `cargo xtask build-deb` and `cargo xtask build-appimage` (or both from one build with `cargo xtask build-linux`).
+Installers are built with `cargo xtask build-windows` (MSI and portable zip), `cargo xtask build-deb`, `cargo xtask build-appimage` and `cargo xtask build-flatpak` (or all three from one build with `cargo xtask build-linux`).
 
 To try the MSI alone, `cargo xtask build-installer-test --version 1.2.0` packs a stand-in app, quick to build, as any version; on GitHub, run the *Installer test* workflow and download its artifact.
 

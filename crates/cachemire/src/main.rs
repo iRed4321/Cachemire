@@ -185,10 +185,10 @@ fn main() -> Result<(), slint::PlatformError> {
             .show();
         return Ok(());
     }
-    // Wayland has no per-window icon: the shell finds it through the app id,
-    // as the icon of the cachemire.desktop entry (resources/cachemire.desktop)
+    // Wayland has no per-window icon: the shell finds it through the app id, as the icon of the
+    // cachemire.desktop entry (resources/cachemire.desktop), or in a Flatpak of the one named after it
     select_backend()?;
-    slint::set_xdg_app_id("cachemire")?;
+    slint::set_xdg_app_id(std::env::var("FLATPAK_ID").as_deref().unwrap_or("cachemire"))?;
     let window = MainWindow::new()?;
     let save_window_state = window_state::install(&window);
     toast::init(&window);

@@ -13,7 +13,7 @@ targets (CI runs both).
 - `src/links/mod.rs` and core [`link`](cachemire_core::link): `cachemire://` links and the inbox.
 - `src/updates.rs` and core [`updates`](cachemire_core::updates).
 - `src/logging.rs`: [`init`](crate::logging::init).
-- `build.rs` (Windows resources), `resources/cachemire.desktop`, `resources/cachemire.wxs`, `crates/xtask/src/{windows,appimage,deb}.rs`.
+- `build.rs` (Windows resources), `resources/cachemire.desktop`, `resources/cachemire.wxs`, `resources/cachemire.metainfo.xml`, `crates/xtask/src/{windows,appimage,deb,flatpak}.rs`.
 
 ## Differences at a glance
 
@@ -30,7 +30,7 @@ targets (CI runs both).
 | Update | a system install: downloads the MSI, checks its SHA-256, quits; a copy of the app runs `msiexec /passive` and reopens it. A user or portable install replaces its own executable (see Installs on Windows) | opens the release page in the browser |
 | Passing focus on link hand-over | `AllowSetForegroundWindow` | not needed |
 | File mode | no mode bits | files `0600`, directories `0700` |
-| Packages | MSI, portable zip | AppImage (carries glibc, its loader and every library, started through that loader by `AppRun`; its update information and `.zsync` let AppImageUpdate update it), `.deb` |
+| Packages | MSI, portable zip | AppImage (carries glibc, its loader and every library, started through that loader by `AppRun`; its update information and `.zsync` let AppImageUpdate update it), `.deb`, Flatpak bundle (on the Freedesktop runtime; the window's app id is then `FLATPAK_ID`, the name of its desktop entry) |
 
 ## Backend and renderer
 
@@ -247,7 +247,7 @@ If the log directory cannot be written the app prints a line to stderr and goes 
   Credential Manager (`--forget-secrets`, `install::forget_secrets`), then the data folder.
 - `resources/cachemire.desktop`: `Exec=cachemire %u`, `MimeType=x-scheme-handler/cachemire;`, `StartupWMClass=cachemire`.
 - `crates/xtask`: `build-windows` (exe, MSI, portable zip with the empty `portable` file), `build-appimage`,
-  `build-deb`; the `fast` cargo profile builds without LTO for quick tries. `docs/releasing.md` has the release process.
+  `build-deb`, `build-flatpak`; the `fast` cargo profile builds without LTO for quick tries. `docs/releasing.md` has the release process.
 - `crates/installer-test`: a stand-in app used to test the real MSI (`build-installer-test`).
 
 ## Gotchas

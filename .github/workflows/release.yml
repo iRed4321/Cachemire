@@ -304,7 +304,7 @@ jobs:
             target/windows*/Cachemire-Portable-*.zip
 
   linux:
-    name: Linux (deb and AppImage)
+    name: Linux (deb, AppImage and Flatpak)
     needs: plan
     # not ubuntu-latest: 26.04 runners have libraries made for x86-64-v3 CPUs, which the AppImage would
     # carry, and a newer glibc, which the .deb would need
@@ -338,6 +338,17 @@ jobs:
           path: target/notes/release-notes.md
       - *fetch
       - *linux-libraries
+      # the Flatpak is laid out and bundled by `flatpak` itself, which checks its icons in a bwrap sandbox:
+      # the runner's AppArmor blocks the user namespaces that needs. appstream-compose writes what software
+      # centers show; librsvg2-common reads the SVG icon for both
+      - name: Install Flatpak tools
+        timeout-minutes: 10
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo -E apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends \
+            flatpak appstream-compose librsvg2-common
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Wait for cargo-deb
         wait-all:
       - name: Build
@@ -362,6 +373,7 @@ jobs:
             target/debian/*.deb
             target/appimage*/*.AppImage
             target/appimage*/*.AppImage.zsync
+            target/flatpak*/*.flatpak
 
   # the tag is made here, on the released commit: it only exists once everything passed
   publish:
@@ -389,6 +401,7 @@ jobs:
             dist/**/*.zip
             dist/**/*.deb
             dist/**/*.AppImage
+            dist/**/*.flatpak
       # SHA256SUMS: one line per package, by file name (`sha256sum --check SHA256SUMS` next to the downloads)
       - name: Checksums
         run: |
@@ -413,7 +426,7 @@ jobs:
           [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
           # a stable one has hand-written notes, put before the generated ones (the full changelog link)
           [[ -f notes/release-notes.md ]] && flags+=(--notes-file notes/release-notes.md)
-          # every file, as an artifact keeps the folders of its files (the linux one: debian/, appimage/)
+          # every file, as an artifact keeps the folders of its files (the linux one: debian/, appimage/, flatpak/)
           mapfile -t files < <(find dist -type f)
           files+=(sums/SHA256SUMS)
           gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$SHA" \

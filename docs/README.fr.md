@@ -117,8 +117,9 @@ Téléchargez le fichier correspondant à votre système sur la [page des versio
 | Windows | `Cachemire-Portable-<version>-x64.zip` | l'exécutable portable : décompressez-le et lancez-le |
 | Linux (Debian, Ubuntu) | `cachemire_<version>-1_amd64.deb` | à installer avec `sudo apt install ./cachemire_<version>-1_amd64.deb` |
 | Linux (toute distribution) | `Cachemire-<version>-x86_64.AppImage` | rendez-le exécutable (`chmod +x`) puis lancez-le |
+| Linux (toute distribution) | `Cachemire-<version>-x86_64.flatpak` | à installer avec `flatpak install --user ./Cachemire-<version>-x86_64.flatpak`, qui récupère aussi le runtime Freedesktop sur Flathub |
 
-**Mises à jour** : sous Windows, **Paramètres › À propos** cherche une nouvelle version et l'installe : une installation pour vous seul (par défaut) ou la version portable se remplace elle-même, en arrière-plan au démarrage si vous le demandez, et une installation pour tous les utilisateurs lance son installeur. Sous Linux, il ouvre la page de la version, d'où vous téléchargez le nouveau fichier ; l'AppImage peut aussi être mise à jour par AppImageUpdate, Gear Lever et les outils du même genre. Avec la vérification au démarrage, une nouvelle version est proposée dans une notification, en bas à droite ; le premier démarrage après une mise à jour en affiche une autre, avec un lien vers les nouveautés.
+**Mises à jour** : sous Windows, **Paramètres › À propos** cherche une nouvelle version et l'installe : une installation pour vous seul (par défaut) ou la version portable se remplace elle-même, en arrière-plan au démarrage si vous le demandez, et une installation pour tous les utilisateurs lance son installeur. Sous Linux, il ouvre la page de la version, d'où vous téléchargez le nouveau fichier ; l'AppImage peut aussi être mise à jour par AppImageUpdate, Gear Lever et les outils du même genre, et le Flatpak en installant le nouveau fichier par-dessus. Avec la vérification au démarrage, une nouvelle version est proposée dans une notification, en bas à droite ; le premier démarrage après une mise à jour en affiche une autre, avec un lien vers les nouveautés.
 
 ## Compiler depuis les sources
 
@@ -144,7 +145,7 @@ Ajoutez une connexion depuis la barre de titre (**Nouvelle connexion…**), sél
 
 `cargo test` lance les tests unitaires et ceux de l'interface sans fenêtre. `cargo xtask e2e` lance les tests de bout en bout : l'application et son cœur face à un serveur Redis jetable, un `redis-server` (ou `valkey-server`) local s'il y en a un, sinon le `redis:7.4-alpine` de Docker, sinon sous Windows le `redis-server` de WSL. Chaque test prend une base vidée rien que pour lui.
 
-Les installeurs se construisent avec `cargo xtask build-windows` (MSI et zip portable), `cargo xtask build-deb` et `cargo xtask build-appimage` (ou les deux à partir d'une seule compilation avec `cargo xtask build-linux`).
+Les installeurs se construisent avec `cargo xtask build-windows` (MSI et zip portable), `cargo xtask build-deb`, `cargo xtask build-appimage` et `cargo xtask build-flatpak` (ou les trois à partir d'une seule compilation avec `cargo xtask build-linux`).
 
 Pour essayer le MSI seul, `cargo xtask build-installer-test --version 1.2.0` y met une application factice, rapide à compiler, à la version voulue ; sur GitHub, lancez le workflow *Installer test* et téléchargez son artefact.
 
