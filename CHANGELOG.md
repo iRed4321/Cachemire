@@ -4,6 +4,8 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.5.0 - 2026-12-16
+
 ### Added
 
 - **Notifications**: messages in the window's bottom right corner report updates, finished exports and failures
