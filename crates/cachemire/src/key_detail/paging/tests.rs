@@ -17,6 +17,7 @@ fn hash(total: usize, start: usize, loaded: usize, more: bool) -> FetchedKey {
         names_cursor: more.then_some(7),
         descending: false,
         editable: true,
+        truncated: false,
     }
 }
 

@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { ConnectionStatus, SettingsCategory, ProfileTint } from "types.slint";
 import { IconCloud, IconDot, IconSpinner, IconChevron, IconMinimize, IconMaximize, IconClose, IconCopy, IconSettings, IconLock, IconUnlinked, IconMore, IconRefresh, IconPencil } from "icons.slint";
-import { ConnectionState, AwsAccount, Preferences, ConnectionView } from "../globals.slint";
+import { ConnectionState, AwsAccount, Preferences, ConnectionView, About } from "../globals.slint";
 import { Hint, KeyActivation, FocusRing } from "widgets.slint";
 
 component WinControlButton inherits Rectangle {
@@ -426,8 +426,47 @@ export component TitleBar inherits Rectangle {
         }
     }
 
+    // an update installed in the background: restarts the app on it, just left of the controls
+    if About.restart-ready: restart-button := Rectangle {
+        x: snap(controls.x - self.width - Theme.px(8px));
+        y: pill.y;
+        width: snap(restart-row.preferred-width);
+        height: pill.height;
+        // only where it leaves the "more" button room
+        visible: self.x > more-button.x + more-button.width + Theme.px(12px);
+        border-radius: Theme.radius-md;
+        background: restart-area.has-hover ? Theme.accent-blue-dim : Theme.accent-blue;
+        accessible-role: button;
+        accessible-label: @tr("Restart to update");
+        accessible-action-default => { restart-area.clicked(); }
+        restart-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { About.restart-requested(); }
+        }
+        restart-keys := KeyActivation {
+            activated => { restart-area.clicked(); }
+        }
+        FocusRing { shown: restart-keys.has-focus; }
+        restart-row := HorizontalLayout {
+            padding-left: Theme.px(10px);
+            padding-right: Theme.px(12px);
+            spacing: Theme.px(6px);
+            VerticalLayout {
+                alignment: center;
+                IconRefresh { size: Theme.icon-sm; tint: Theme.accent-text; }
+            }
+            Text {
+                text: @tr("Restart to update");
+                color: Theme.accent-text;
+                font-size: Theme.pt(11.5px);
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+
     // window controls, pinned far right
-    Rectangle {
+    controls := Rectangle {
         x: parent.width - self.width;
         width: 4 * Theme.px(44px);
         height: parent.height;
@@ -483,7 +522,8 @@ component DetailLine inherits HorizontalLayout {
         color: Theme.text-primary;
         font-size: Theme.pt(root.mono ? 11px : 11.5px);
         font-family: root.mono ? Theme.font-mono : Theme.font-ui;
-        wrap: word-wrap;
+        // an address has no spaces to break at: it breaks anywhere
+        wrap: root.mono ? char-wrap : word-wrap;
     }
 }
 
@@ -543,6 +583,8 @@ export component ConnectionDetails inherits Rectangle {
             color: Theme.text-primary;
             font-size: Theme.pt(11.5px);
             wrap: word-wrap;
+            // lets a word longer than the line (an address) break too
+            overflow: elide;
         }
         if root.view.server != "": DetailLine { label: @tr("Server"); value: root.view.server; }
         if root.view.address != "": DetailLine { label: @tr("Address"); value: root.view.address; mono: true; }

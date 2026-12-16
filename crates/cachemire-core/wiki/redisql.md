@@ -46,7 +46,7 @@ StatementResult { output: Result<QueryOutput, Error>, error_span: Option<Range<u
 
 Rules of `run_script`:
 
-- Statements run in order against the active connection (or the given id).
+- Statements run in order against the connection given.
 - A `var` declaration produces no result; it sets a variable for the statements after it. A script
   of declarations only returns an empty vector.
 - It stops at the first error; that error is the last (and only failed) result. Nothing after it runs.
@@ -153,7 +153,8 @@ the syntax. An unknown name is `UnknownVariable`, pointed at the `&name` inside 
   Each WHERE is checked as soon as its alias's record joins the row.
 - **SELECT.** Empty, or a lone `*`: all fields of all aliases. Otherwise each item gives a column;
   an unknown field is `null`. Column names are `alias.field` when the query has several aliases or
-  the alias was written, else plain `field`. `alias.*` expands all of that alias's fields.
+  the alias was written, else plain `field`. `alias.*` expands all of that alias's fields, and a
+  `*` among other items all fields of all aliases.
 - **Order.** Rows come in the order of the FROM key's rows; for a hash that is the order of the
   `HSCAN`, which Redis does not specify. Not sorted.
 
@@ -206,8 +207,8 @@ Completion { start, end, quote: Option<char>, items: Vec<(String, Range<usize>)>
 ```
 
 `start..end` is the text a chosen item replaces; each item carries the part that matches what was
-typed (for bold rendering). It returns `None` when there is nothing to offer, no active
-connection, or the cursor is not on a char boundary.
+typed (for bold rendering). It returns `None` when there is nothing to offer, no connection
+(`""`), or the cursor is not on a char boundary.
 
 How the token is found: inside an open quote (quotes before the caret on its line open and close in
 turn) it is the whole quoted key up to the closing quote; otherwise the run of ASCII letters, digits

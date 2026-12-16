@@ -2,47 +2,47 @@
 //! current for the connected server, on a timer since it changes while the
 //! app just sits there.
 
-use crate::ConnectionState;
-use std::sync::Arc;
+use crate::app::App;
+use crate::{ConnectionState, MainWindow};
+use std::cell::Cell;
 use std::time::Duration;
 
 use slint::ComponentHandle;
-use tokio::runtime::Handle;
 
-use crate::MainWindow;
 use cachemire_core::server_info::{self, format_bytes};
-use cachemire_core::state::AppState;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 
-pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
-    let weak = window.as_weak();
-    rt.spawn(async move {
-        // what the window currently shows, so an unchanged reading never
-        // wakes the UI thread
-        let mut shown = String::new();
-        loop {
-            // Only poll a server actually connected this session (has an
-            // open pool) — the store's "active" connection may be from a
-            // previous run, and polling it would silently connect at startup.
-            let active_id = state.connections.lock().active_connection_id().to_string();
-            let memory = if state.redis_connections.is_connected(&active_id) {
-                // a transient failure leaves the last value shown
-                server_info::used_memory(&state, Some(&active_id)).await.ok().map(format_bytes)
-            } else {
-                Some(String::new())
-            };
+thread_local! {
+    /// a reading is under way: the next tick waits for it
+    static READING: Cell<bool> = const { Cell::new(false) };
+}
 
-            if let Some(memory) = memory
-                && memory != shown
-            {
-                shown.clone_from(&memory);
-                let weak = weak.clone();
-                let _ = weak.upgrade_in_event_loop(move |window| {
-                    window.global::<ConnectionState>().set_memory(memory.into());
-                });
-            }
-            tokio::time::sleep(REFRESH_INTERVAL).await;
+pub fn init() {
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, REFRESH_INTERVAL, || crate::app::with(|app, window| read(app, window)));
+    std::mem::forget(timer);
+}
+
+/// Reads the memory of the connection shown, if its pool is open (polling one not
+/// connected would connect to it); a transient failure leaves the last value shown.
+fn read(app: &App, window: &MainWindow) {
+    let id = window.connection_id().to_string();
+    if !app.state.redis_connections.is_connected(&id) {
+        window.global::<ConnectionState>().set_memory("".into());
+        return;
+    }
+    if READING.replace(true) {
+        return;
+    }
+    let (state, ticket, asked) = (app.state.clone(), app.connection.current(), id.clone());
+    let reading = async move { ticket.run(server_info::used_memory(&state, &asked)).await };
+    crate::app::spawn(&app.rt, reading, move |_, window, read| {
+        READING.set(false);
+        if let Ok(Some(Ok(bytes))) = read
+            && window.connection_id() == id.as_str()
+        {
+            window.global::<ConnectionState>().set_memory(format_bytes(bytes).into());
         }
     });
 }

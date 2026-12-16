@@ -46,6 +46,30 @@ export component FocusRing inherits Rectangle {
     border-color: Theme.accent-blue;
 }
 
+// Laid over a control: while it's grayed out, tells `why` ("" when it isn't) as a hint, once the
+// pointer rests on it.
+export component DisabledHint inherits TouchArea {
+    in property <string> why;
+    visible: root.why != "";
+    changed why => { root.hide-hint(); }
+    property <bool> shown: false;
+    function hide-hint() {
+        if root.shown {
+            root.shown = false;
+            Hint.hide();
+        }
+    }
+    changed has-hover => { if !self.has-hover { root.hide-hint(); } }
+    Timer {
+        interval: 300ms;
+        running: root.has-hover && root.why != "" && !root.shown;
+        triggered => {
+            root.shown = true;
+            Hint.show-below(root.why, root.absolute-position.x, root.absolute-position.y + root.height + Theme.px(6px));
+        }
+    }
+}
+
 // What makes a control work from the keyboard: Tab reaches it, Enter or Space activates it.
 export component KeyActivation inherits FocusScope {
     callback activated();
@@ -321,6 +345,51 @@ export component VResizeHandle inherits Rectangle {
     }
 }
 
+// Fades a scroll area's content into `backdrop` at each edge with more content past it, more as
+// more is left that way. Laid over the area (same position and size), it takes no clicks;
+// `offset` is the area's `viewport-y` (or `-x`), `content-size` its `viewport-height` (or width).
+export component EdgeFade inherits Rectangle {
+    // down the area, or across it
+    in property <bool> vertical: true;
+    in property <length> content-size;
+    in property <length> offset;
+    in property <color> backdrop;
+    // where the first fade starts, past what stays put over the area's edge (a table's titles)
+    in property <length> inset: 0px;
+
+    property <length> span: root.vertical ? root.height : root.width;
+    property <length> size: min(Theme.px(28px), root.span / 4);
+    property <float> before: root.size > 0px ? clamp(-root.offset / root.size, 0, 1) : 0;
+    property <float> after: root.size > 0px ? clamp((root.content-size - root.span + root.offset) / root.size, 0, 1) : 0;
+
+    if root.vertical && root.before > 0: Rectangle {
+        y: root.inset;
+        width: root.width;
+        height: root.size;
+        background: @linear-gradient(180deg, root.backdrop.with-alpha(root.before) 0%, root.backdrop.with-alpha(0) 100%);
+    }
+    if root.vertical && root.after > 0: Rectangle {
+        y: root.height - root.size;
+        width: root.width;
+        height: root.size;
+        background: @linear-gradient(0deg, root.backdrop.with-alpha(root.after) 0%, root.backdrop.with-alpha(0) 100%);
+    }
+    if !root.vertical && root.before > 0: Rectangle {
+        x: root.inset;
+        y: 0px;
+        width: root.size;
+        height: root.height;
+        background: @linear-gradient(90deg, root.backdrop.with-alpha(root.before) 0%, root.backdrop.with-alpha(0) 100%);
+    }
+    if !root.vertical && root.after > 0: Rectangle {
+        x: root.width - root.size;
+        y: 0px;
+        width: root.size;
+        height: root.height;
+        background: @linear-gradient(270deg, root.backdrop.with-alpha(root.after) 0%, root.backdrop.with-alpha(0) 100%);
+    }
+}
+
 // Vertical scrollbar for a `Flickable`: a draggable thumb, sized/positioned
 // proportionally, shown only while scrolling or hovering its strip. It takes
 // no width: its strip and thumb overlay the left edge of its slot.
@@ -342,6 +411,11 @@ export component VScrollBar inherits Rectangle {
     in property <bool> nearby: false;
     // how much longer the bar stays after a scroll, a hover or `nearby` end
     in property <duration> linger: 0ms;
+    // the width of the area the bar scrolls, at its left, and that area's background: its
+    // content fades into it at an edge with more past it (see EdgeFade); 0px for no fade
+    in property <length> fade-width: 0px;
+    in property <color> fade-color: Theme.bg-panel;
+    in property <length> fade-inset: 0px;
     property <length> strip: Theme.scrollbar-size * scale;
 
     property <bool> scrolling: false;
@@ -351,6 +425,15 @@ export component VScrollBar inherits Rectangle {
     property <bool> lingering: false;
     property <duration> left-at: 0ms;
     property <bool> engaged: scrolling || pointed || lingering;
+    if root.fade-width > 0px: EdgeFade {
+        x: -root.fade-width;
+        width: root.fade-width;
+        height: root.height;
+        content-size: root.content-height;
+        offset: root.content-y;
+        backdrop: root.fade-color;
+        inset: root.fade-inset;
+    }
     changed content-y => {
         root.scrolling = true;
         root.last-scroll = animation-tick();
@@ -436,6 +519,10 @@ export component HScrollBar inherits Rectangle {
     in property <bool> nearby: false;
     // how much longer the bar stays after a scroll, a hover or `nearby` end
     in property <duration> linger: 0ms;
+    // the height of the area the bar scrolls, above it, and that area's background: its
+    // content fades into it at an edge with more past it (see EdgeFade); 0px for no fade
+    in property <length> fade-height: 0px;
+    in property <color> fade-color: Theme.bg-panel;
     property <length> strip: Theme.scrollbar-size * scale;
 
     property <bool> scrolling: false;
@@ -445,6 +532,15 @@ export component HScrollBar inherits Rectangle {
     property <bool> lingering: false;
     property <duration> left-at: 0ms;
     property <bool> engaged: scrolling || pointed || lingering;
+    if root.fade-height > 0px: EdgeFade {
+        vertical: false;
+        y: -root.fade-height;
+        width: root.width;
+        height: root.fade-height;
+        content-size: root.content-width;
+        offset: root.content-x;
+        backdrop: root.fade-color;
+    }
     changed content-x => {
         root.scrolling = true;
         root.last-scroll = animation-tick();
@@ -565,9 +661,6 @@ export component WheelScroller inherits TouchArea {
     }
 }
 
-// A button of the modal windows (connection form, settings): as wide as its
-// label needs (a translation can be longer than English), and never narrower
-// than a standard button.
 // A dialog's backdrop or a menu's outside: what it covers neither scrolls under the wheel
 // nor takes clicks; Ctrl+wheel goes on to the window's zoom
 export component BackdropArea inherits TouchArea {
@@ -579,6 +672,9 @@ export component BackdropArea inherits TouchArea {
     }
 }
 
+// A button of the modal windows (connection form, settings): as wide as its
+// label needs (a translation can be longer than English), and never narrower
+// than a standard button.
 export component ModalButton inherits Rectangle {
     in property <string> text;
     // the blue call to action, or the outlined neutral one

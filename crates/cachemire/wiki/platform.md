@@ -13,7 +13,7 @@ targets (CI runs both).
 - `src/links/mod.rs` and core [`link`](cachemire_core::link): `cachemire://` links and the inbox.
 - `src/updates.rs` and core [`updates`](cachemire_core::updates).
 - `src/logging.rs`: [`init`](crate::logging::init).
-- `build.rs` (Windows resources), `resources/cachemire.desktop`, `resources/cachemire.wxs`, `crates/xtask/src/{windows,appimage,deb}.rs`.
+- `build.rs` (Windows resources), `resources/cachemire.desktop`, `resources/cachemire.wxs`, `resources/cachemire.metainfo.xml`, `crates/xtask/src/{windows,appimage,deb,flatpak}.rs`.
 
 ## Differences at a glance
 
@@ -27,10 +27,10 @@ targets (CI runs both).
 | Resize/move latch workaround | `drag_latch` | not compiled |
 | Shutdown or restart | `shutdown`: saves the session and quits, or holds it (setting `hold_shutdown`); registered to be restarted by an installer or after a reboot | the process just ends |
 | Link scheme registration | registry keys in the MSI (`resources/cachemire.wxs`) | `MimeType=x-scheme-handler/cachemire;` in `cachemire.desktop` |
-| Update | downloads the MSI, checks its SHA-256, runs `msiexec /passive` from a hidden PowerShell that reopens the app, quits | opens the release page in the browser |
+| Update | a system install: downloads the MSI, checks its SHA-256, quits; a copy of the app runs `msiexec /passive` and reopens it. A user or portable install replaces its own executable (see Installs on Windows) | opens the release page in the browser |
 | Passing focus on link hand-over | `AllowSetForegroundWindow` | not needed |
 | File mode | no mode bits | files `0600`, directories `0700` |
-| Packages | MSI, portable zip | AppImage (carries glibc, its loader and every library, started through that loader by `AppRun`), `.deb` |
+| Packages | MSI, portable zip | AppImage (carries glibc, its loader and every library, started through that loader by `AppRun`; its update information and `.zsync` let AppImageUpdate update it), `.deb`, Flatpak bundle (on the Freedesktop runtime; the window's app id is then `FLATPAK_ID`, the name of its desktop entry) |
 
 ## Backend and renderer
 
@@ -153,8 +153,8 @@ path filter. It never carries credentials; unknown parameters are ignored; a new
 | `Connection(id)` and already in use | open the key in the current window |
 | `Connection(id)` otherwise | park the target on that connection, then `connect_to` |
 | `CloudProfile` | park, then `cloud::resume` with that AWS profile |
-| `CloudGone` | toast: no longer among the account's endpoints |
-| `CloudUnknown` | link kept pending, toast asks to sign in with a profile that lists it |
+| `CloudGone` | notification: no longer among the account's endpoints |
+| `CloudUnknown` | link kept pending, a notification asks to sign in with a profile that lists it |
 | `NewServer` | opens the connection form filled in; link kept pending |
 
 A pending link (thread-local `PENDING`) is retried by `retry_pending` when a connection is saved or
@@ -173,19 +173,47 @@ setting asks and the build is not a dev build, looks for a release at startup.
 - [`newer_release`](cachemire_core::updates::newer_release) lists up to 50 GitHub releases (30 s timeout). On
   HTTP 403/429 (rate limit) it falls back to the releases Atom feed, inventing the MSI name by
   convention (`Cachemire-<v>-x64.msi`). Drafts are ignored; the newest offered version above the
-  running one wins. The MSI's SHA-256 comes from the API's `digest` field when present (never from the feed).
-- Off the UI thread: `rt.spawn` then `spawn_blocking` (ureq is blocking); the result returns with
-  `upgrade_in_event_loop`. At startup only a found update is shown (and the About page is opened);
-  other outcomes stay silent. The last session waits for this check (10 s at most), then, when an update
-  is offered, for the settings window to be closed with no download under way (`Startup` in `updates.rs`);
-  an installed update restores it at the next start. A link opened at launch doesn't wait. The result is kept in the thread-local `FOUND`; changing the channel clears it.
-- Download (Windows only, `cfg(windows)` in core): to `%TEMP%\cachemire-update`, written as `.part`,
-  hashed while streaming, renamed when the checksum matches (no checksum means no check), then
-  [`run_installer`](cachemire_core::updates) starts a hidden PowerShell (`-EncodedCommand`, script from
-  [`update_script`](cachemire_core::updates::update_script)) and the event loop quits so the installer can
-  replace the files. The script runs `msiexec /i … /passive /norestart` (a progress bar and the
-  administrator prompt, no page to click), waits for it, then starts the app again as the user, unless
-  the Restart Manager already did. On other platforms `launch` is a stub and `on_download` opens the release page instead.
+  running one wins. The API's `digest` field is kept in `Release`, but what an install checks is the release's `SHA256SUMS`.
+- Off the UI thread: [`app::spawn_blocking`](crate::app::spawn_blocking) (ureq is blocking), a panic
+  ending as a failed check or download. At startup only a found update is shown: on the About page and in a notification,
+  whose button (Windows) calls `About.download` and whose link opens the release page; other outcomes stay
+  silent, and nothing waits for the check. The download a notification started reports its failure in
+  another (`DOWNLOADING`). The result is kept in the thread-local `FOUND`; changing the channel clears it.
+- [`announce_update`](crate::updates::announce_update) records the version running in the settings (`last_version`);
+  a newer one than recorded gets a notification linking to its release. None on a first start nor for a dev build.
+- Download (Windows, system installs; the others: see below):
+  [`close_then_update_system`](cachemire_core::install) downloads the MSI to `%TEMP%\cachemire-update`, written as
+  `.part`, hashed while streaming and renamed only when it matches its line of the release's `SHA256SUMS` (no line,
+  no install). It copies the app beside it and starts the copy as the helper `--update-system <pid> <msi>`, and the
+  event loop quits so the installer can replace the files. The helper (`update_system`) waits for the app to close,
+  holds its instance lock (so nothing opens meanwhile), runs `msiexec /i … /passive /norestart` (a progress bar and
+  the administrator prompt), then opens the app again as the user; a failed or cancelled install opens the old one,
+  told the installer's code (`CACHEMIRE_UPDATE_FAILED`), which shows it in a notification. `clean_leftovers` removes the
+  copy at a later start. On other platforms `launch` is a stub and `on_download` opens the release page instead.
+
+## Installs on Windows
+
+[`install::kind`](cachemire_core::install::kind) tells how the running executable is installed: `System` (the MSI, Program
+Files), `User` (`%LOCALAPPDATA%\Programs\Cachemire`), `Portable`, or `Other` (development builds, other systems). The MSI only
+registers system installs; a user install is the app's own work (`cachemire_core::install`): HKCU keys that mirror the MSI's,
+its entry in the list of installed apps, its shortcuts and its uninstaller.
+
+- First install: the MSI's first page makes a user install unless "Install for every user" is ticked. It unpacks itself in
+  the temporary folder (`msiexec /a`, no administrator) and runs the app there with `--install`, its own install skipped
+  (`JUSTME`). Without that page (`/passive`, `/qn`, an update) the MSI always makes or updates a system install.
+
+- Updates: `User` and `Portable` replace their own executable. `install::update` downloads the portable zip, checked against
+  the release's `SHA256SUMS` (required), runs the new executable with `--check-version`, renames the running one to
+  `cachemire-old-….exe` and gives its name to the new one. "Update in the background" does it at startup without holding
+  the last session, then shows "Restart to update" in the title bar (`About.restart-ready`); the About page's button does
+  it, then restarts the app. Every release must answer `--check-version`.
+- Switching: the app starts the user folder's executable as a helper (`--switch-to-user`, `--switch-to-system`) and closes.
+  The helper waits for it, holds the instance lock, runs `msiexec` (the administrator prompt) and reopens the app, which
+  shows how it went (`CACHEMIRE_SWITCHED`). To a user install, keys and shortcuts are written before the MSI's removal
+  (`KEEPSHORTCUTS=1`) and undone if it fails; to a system one, the user install goes only once the MSI (`SWITCHINGTOSYSTEM=1`) is in.
+- A running executable can't be deleted, only renamed: one whose folder goes is moved to `%LOCALAPPDATA%\Temp`
+  (`cachemire-removed-….exe`), deleted at a later start or by the uninstaller's last command.
+- These arguments only count in first place, where a `cachemire://` link always is: a link can't ask for them.
 
 ## Logging
 
@@ -197,6 +225,10 @@ setting asks and the build is not a dev build, looks for a release at startup.
   `windows_subsystem` attribute at the top of `main.rs`).
 - Filter: `warn,cachemire=info` by default, overridden by `CACHEMIRE_LOG` (e.g. `warn,cachemire=debug`).
 - Panics are logged with a forced backtrace, then the previous hook runs.
+- On Unix the folder is made `0700` and the files already in it `0600`, even if an older version made
+  them open: the log holds host and key names. A link that can't be parsed is logged without its text.
+
+The About page's "Open the log folder" ([`logging::open_dir`](crate::logging::open_dir)) shows it in the file explorer.
 
 If the log directory cannot be written the app prints a line to stderr and goes on without a file.
 
@@ -211,9 +243,11 @@ If the log directory cannot be written the app prints a line to stderr and goes 
   `Cachemire.Link` ProgID (Settings > Default apps), the GitHub links and install folder of Apps & features
   (`ARPURLINFOABOUT`, `ARPHELPLINK`, `ARPURLUPDATEINFO`, `ARPINSTALLLOCATION`), and the uninstall of the shortcuts.
   Windows' own Uninstall button skips the first page, so deleting the user's data is only offered through Modify.
+  Deleting it (`DELETEUSERDATA`, or Yes in a user install's `--uninstall`) first deletes the saved secrets from the
+  Credential Manager (`--forget-secrets`, `install::forget_secrets`), then the data folder.
 - `resources/cachemire.desktop`: `Exec=cachemire %u`, `MimeType=x-scheme-handler/cachemire;`, `StartupWMClass=cachemire`.
 - `crates/xtask`: `build-windows` (exe, MSI, portable zip with the empty `portable` file), `build-appimage`,
-  `build-deb`; the `fast` cargo profile builds without LTO for quick tries. `docs/releasing.md` has the release process.
+  `build-deb`, `build-flatpak`; the `fast` cargo profile builds without LTO for quick tries. `docs/releasing.md` has the release process.
 - `crates/installer-test`: a stand-in app used to test the real MSI (`build-installer-test`).
 
 ## Gotchas

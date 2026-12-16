@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { IconKey, IconClose, IconSearch, IconQuery, IconSidebar } from "icons.slint";
-import { Hint, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
+import { EdgeFade, Hint, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { TabData } from "types.slint";
 import { TabStrip } from "../globals.slint";
 export { TabData }
@@ -368,6 +368,15 @@ export component TabBar inherits Rectangle {
             }
         }
         }
+        // tabs past an end fade out there
+        EdgeFade {
+            width: 100%;
+            height: 100%;
+            vertical: false;
+            content-size: tabs-flick.content-width;
+            offset: tabs-flick.content-x;
+            backdrop: Theme.bg-panel;
+        }
     }
 
     Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: Theme.border; }
@@ -483,7 +492,7 @@ export component RowContextMenu inherits Rectangle {
 
     property <length> row-h: Theme.px(28px);
     property <length> pad: Theme.px(4px);
-    width: Theme.px(200px);
+    width: Theme.px(230px);
     height: ((!on-row ? 1 : (selection-count > 0 ? 7 : 6)) - (read-only ? 3 : 0)) * row-h + 2 * pad;
     background: Theme.bg-elevated;
     border-radius: Theme.radius-md;

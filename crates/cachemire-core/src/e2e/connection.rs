@@ -4,6 +4,7 @@ use super::*;
 use crate::connection::{ConnectionItem, connect_connection, test_connection};
 use crate::error::ErrorKind;
 use crate::session::Session;
+
 use crate::test_support::e2e_state;
 use std::time::Duration;
 
@@ -41,7 +42,7 @@ fn connecting_opens_the_pool_once_and_reuses_it() {
         assert!(state.redis_connections.is_connected("e2e"));
         assert!(state.redis_connections.responds("e2e", Duration::from_secs(3)).await);
 
-        let mut session = Session::open(&state, None).await.unwrap();
+        let mut session = Session::open(&state, E2E).await.unwrap();
         assert_eq!(session.get(&key("k")).await.unwrap().as_deref(), Some("v"), "on the database the URL names");
         assert_eq!(session.dbsize().await.unwrap(), 1);
         assert!(session.info("server").await.unwrap().contains("redis_version"));
@@ -106,7 +107,7 @@ fn a_pool_whose_connections_the_server_closed_is_opened_again_on_connecting() {
         assert!(killed >= 3, "the pool's connections were closed ({killed})");
 
         connect_connection(&state, "e2e").await.expect("connecting again finds the pool stale and reopens it");
-        let mut session = Session::open(&state, None).await.unwrap();
+        let mut session = Session::open(&state, E2E).await.unwrap();
         assert_eq!(session.get(&key("k")).await.unwrap().as_deref(), Some("v"));
     });
 }

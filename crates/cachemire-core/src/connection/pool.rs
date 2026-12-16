@@ -1,7 +1,7 @@
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use redis::aio::ConnectionManager;
@@ -29,14 +29,22 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 /// cluster, which reopens its sockets when they drop (see `connection::client`).
 #[derive(Clone)]
 pub enum RedisConnection {
-    Server(ConnectionManager),
+    Server(ServerConnection),
     Cluster(ClusterConnection),
 }
 
 impl redis::aio::ConnectionLike for RedisConnection {
     fn req_packed_command<'a>(&'a mut self, cmd: &'a redis::Cmd) -> redis::RedisFuture<'a, redis::Value> {
         match self {
-            RedisConnection::Server(con) => con.req_packed_command(cmd),
+            RedisConnection::Server(server) => Box::pin(async move {
+                server.wake().await;
+                let mut reply = server.con.req_packed_command(cmd).await;
+                if reply.as_ref().is_err_and(redis::RedisError::is_connection_dropped) && reads_only([cmd]) {
+                    reply = server.con.req_packed_command(cmd).await;
+                }
+                server.answered(reply.as_ref().err());
+                reply
+            }),
             RedisConnection::Cluster(con) => con.req_packed_command(cmd),
         }
     }
@@ -48,15 +56,114 @@ impl redis::aio::ConnectionLike for RedisConnection {
         count: usize,
     ) -> redis::RedisFuture<'a, Vec<redis::Value>> {
         match self {
-            RedisConnection::Server(con) => con.req_packed_commands(pipeline, offset, count),
+            RedisConnection::Server(server) => Box::pin(async move {
+                server.wake().await;
+                let mut reply = server.con.req_packed_commands(pipeline, offset, count).await;
+                if reply.as_ref().is_err_and(redis::RedisError::is_connection_dropped) && reads_only(pipeline.cmd_iter()) {
+                    reply = server.con.req_packed_commands(pipeline, offset, count).await;
+                }
+                server.answered(reply.as_ref().err());
+                reply
+            }),
             RedisConnection::Cluster(con) => con.req_packed_commands(pipeline, offset, count),
         }
     }
 
     fn get_db(&self) -> i64 {
         match self {
-            RedisConnection::Server(con) => con.get_db(),
+            RedisConnection::Server(server) => server.con.get_db(),
             RedisConnection::Cluster(con) => con.get_db(),
+        }
+    }
+}
+
+/// How long a server connection may go without a reply before it is checked with a PING
+/// first: a server's idle timeout, or a sleep, may have closed it.
+const IDLE_CHECK: Duration = Duration::from_secs(60);
+
+/// The commands sent again once when their connection dropped: they change nothing.
+const READ_COMMANDS: &[&str] = &[
+    "DBSIZE",
+    "EXISTS",
+    "GET",
+    "GETRANGE",
+    "HEXISTS",
+    "HGET",
+    "HGETALL",
+    "HKEYS",
+    "HLEN",
+    "HMGET",
+    "HPEXPIRETIME",
+    "HPTTL",
+    "HSCAN",
+    "HSTRLEN",
+    "HTTL",
+    "INFO",
+    "LINDEX",
+    "LLEN",
+    "LRANGE",
+    "MEMORY",
+    "MGET",
+    "OBJECT",
+    "PING",
+    "PTTL",
+    "SCAN",
+    "SCARD",
+    "SISMEMBER",
+    "SMEMBERS",
+    "SSCAN",
+    "STRLEN",
+    "TTL",
+    "TYPE",
+    "XINFO",
+    "XLEN",
+    "XRANGE",
+    "XREVRANGE",
+    "ZCARD",
+    "ZRANGE",
+    "ZSCAN",
+    "ZSCORE",
+];
+
+/// Whether every one of `commands` only reads.
+fn reads_only<'a>(commands: impl IntoIterator<Item = &'a redis::Cmd>) -> bool {
+    commands.into_iter().all(|cmd| {
+        matches!(cmd.args_iter().next(), Some(redis::Arg::Simple(name))
+            if READ_COMMANDS.iter().any(|read| read.as_bytes().eq_ignore_ascii_case(name)))
+    })
+}
+
+/// Now on the wall clock, which goes on during a sleep, in ms since the epoch.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// One server's connection, which checks itself after a long silence: the first command
+/// would otherwise meet the socket the server closed meanwhile, and fail.
+#[derive(Clone)]
+pub struct ServerConnection {
+    con: ConnectionManager,
+    // when it last had an answer, in `wall_ms`
+    last_answer: Arc<AtomicU64>,
+}
+
+impl ServerConnection {
+    fn new(con: ConnectionManager) -> Self {
+        Self { con, last_answer: Arc::new(AtomicU64::new(wall_ms())) }
+    }
+
+    /// A PING after [`IDLE_CHECK`] of silence: one that finds the socket closed has it reopened
+    /// (the next command waits for that), before a write that could not tell whether it ran.
+    async fn wake(&mut self) {
+        if wall_ms().saturating_sub(self.last_answer.load(Ordering::Relaxed)) >= IDLE_CHECK.as_millis() as u64 {
+            let _ = redis::cmd("PING").query_async::<()>(&mut self.con).await;
+        }
+    }
+
+    /// Notes that the server answered, unless `error` says the connection failed.
+    fn answered(&self, error: Option<&redis::RedisError>) {
+        if !error.is_some_and(|e| e.is_io_error() || e.is_timeout()) {
+            self.last_answer.store(wall_ms(), Ordering::Relaxed);
         }
     }
 }
@@ -68,6 +175,8 @@ pub struct ConnectionPool {
     cluster: bool,
     // the server takes `HSCAN ... NOVALUES` (until it is found not to)
     pub(crate) hscan_novalues: AtomicBool,
+    // whether the server runs the script that scans a hash's names without sending values
+    pub(crate) hscan_names_script: AtomicBool,
     // the tunnel the connections go through, when there is one: it lives
     // exactly as long as the pool
     _tunnel: Option<Tunnel>,
@@ -111,13 +220,20 @@ impl ConnectionPool {
             .await?
         } else {
             let connection = connection.clone();
-            open_rest(RedisConnection::Server(first), move || {
+            open_rest(RedisConnection::Server(ServerConnection::new(first)), move || {
                 let connection = connection.clone();
-                async move { create_connection(&connection, via).await.map(RedisConnection::Server) }
+                async move { create_connection(&connection, via).await.map(|con| RedisConnection::Server(ServerConnection::new(con))) }
             })
             .await?
         };
-        Ok(Self { connections, next: AtomicUsize::new(0), cluster, hscan_novalues: AtomicBool::new(true), _tunnel: tunnel })
+        Ok(Self {
+            connections,
+            next: AtomicUsize::new(0),
+            cluster,
+            hscan_novalues: AtomicBool::new(true),
+            hscan_names_script: AtomicBool::new(true),
+            _tunnel: tunnel,
+        })
     }
 
     /// Whether the connections are to a cluster's nodes.
@@ -215,11 +331,11 @@ impl ConnectionCache {
         self.entries.lock().get(connection_id).is_some_and(|cell| cell.initialized())
     }
 
-    /// Whether every connection of the id's open pool answers a PING within
-    /// `timeout`; false when no pool is open.
+    /// Whether every click connection of the id's open pool answers a PING within `timeout`
+    /// (not the background one, which may be busy with a long read); false when no pool is open.
     pub async fn responds(&self, connection_id: &str, timeout: Duration) -> bool {
         let cell = self.entries.lock().get(connection_id).cloned();
-        let Some(connections) = cell.as_ref().and_then(|cell| cell.get()).map(|pool| pool.connections.clone()) else {
+        let Some(connections) = cell.as_ref().and_then(|cell| cell.get()).map(|pool| pool.connections[1..].to_vec()) else {
             return false;
         };
         let mut pings = JoinSet::new();

@@ -1,9 +1,12 @@
-//! A row's "Try to load": reads a hash field's value left out of its page for its
-//! size, and shows it with the row opened.
+//! Swapping one field's value in what is shown, without reading the key again: a row's
+//! "Try to load" (a hash field's value left out of its page for its size, its row then
+//! opened), and a value edited from the table.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use crate::t;
+use serde_json::Value;
 use slint::{ComponentHandle, Model};
 
 use crate::error::{Error, Localize};
@@ -11,9 +14,9 @@ use crate::{AllValuesRowData, KeyPanel, MainWindow};
 use cachemire_core::explorer;
 use cachemire_core::key_name::KeyName;
 
-use super::field::Field;
+use super::field::{Field, single_value_field};
 use super::scroll::{current_expanded_fields, set_field_expanded};
-use super::value_list::build_all_values_table;
+use super::value_list::{build_all_values_table, filter_field, show_filter_status};
 use super::{Ctx, current_search_filter};
 
 /// Changes the value-list row of `name` with `change`, if there is one.
@@ -33,6 +36,58 @@ fn replace(fields: &mut [Arc<Field>], old: &Arc<Field>, new: &Arc<Field>) {
 }
 
 impl Ctx {
+    /// Puts `raw`, just written, as the value of field `name` of the shown key `key`, under the
+    /// filter bar's path: the table keeps its place. False when the field isn't loaded any more.
+    pub(super) fn show_edited_value(&self, window: &MainWindow, connection: &str, key: &str, name: &str, raw: String) -> bool {
+        let shared = &self.shared;
+        let (old, new, kept) = {
+            let mut guard = shared.content.lock();
+            let content = &mut *guard;
+            let Some(old) = content.loaded.iter().find(|f| f.name == name).cloned().filter(|_| content.key == key) else { return false };
+            let new = Arc::new(if content.is_hash() {
+                Field::hash_value(name.to_string(), raw, false)
+            } else {
+                single_value_field(Value::String(raw), false)
+            });
+            replace(&mut content.loaded, &old, &new);
+            let filtered = |field: &Arc<Field>| match &content.path.path {
+                Some(path) => filter_field(field, path),
+                None => Some((field.clone(), 1)),
+            };
+            let (before, after) = (filtered(&old), filtered(&new));
+            if content.path.path.is_some() {
+                content.path.matches -= before.map_or(0, |(_, n)| n).min(content.path.matches);
+                content.path.matches += after.as_ref().map_or(0, |(_, n)| *n);
+            }
+            let kept = after.map(|(field, _)| field);
+            match (content.current.iter().position(|f| f.name == name), &kept) {
+                (Some(i), Some(field)) => content.current[i] = field.clone(),
+                (Some(i), None) => drop(content.current.remove(i)),
+                (None, _) => {}
+            }
+            show_filter_status(&window.global::<KeyPanel>(), content.path.path.as_ref(), content.path.matches, content.current.len());
+            shared.pretty_cache.lock().forget(&std::iter::once(name.to_string()).collect());
+            (old, new, kept)
+        };
+        if let Some(fetch) = shared.fetched.lock().get_mut(&(connection.to_string(), key.to_string())) {
+            replace(&mut fetch.fields, &old, &new);
+        }
+        shared.suggester.forget();
+        shared.table_edited.store(true, Ordering::Relaxed);
+        let rows = kept.map(|field| {
+            build_all_values_table(std::slice::from_ref(&field), &current_search_filter(window), &current_expanded_fields(window)).1
+        });
+        match rows.into_iter().flatten().next() {
+            Some(row) => {
+                update_row(window, name, |shown| *shown = row);
+                self.show_view(window, None);
+            }
+            // the filter or the badges leave it out now: every row is built again
+            None => self.on_search_changed(),
+        }
+        true
+    }
+
     /// Reads the whole value of field `name`, left out of its page for its size, then
     /// shows it in place of its size (see `show_full_value`).
     pub(super) fn load_full_value(&self, name: &str) {
@@ -47,7 +102,7 @@ impl Ctx {
         let connection = window.connection_id().to_string();
         let (state, asked, name, field) = (self.state.clone(), connection.clone(), KeyName::from_id(&key), old.name.clone());
         let read = async move {
-            let read = explorer::hash_full_values(&state, Some(&asked), &name, std::slice::from_ref(&field)).await;
+            let read = explorer::hash_full_values(&state, &asked, &name, std::slice::from_ref(&field)).await;
             // parsing a big value would hold up the runtime's thread
             tokio::task::spawn_blocking(move || -> Result<Option<Arc<Field>>, Error> {
                 Ok(read?.into_iter().next().flatten().map(|(raw, binary)| Arc::new(Field::hash_value(field, raw, binary))))
@@ -76,7 +131,7 @@ impl Ctx {
             }
             Err(e) => {
                 update_row(&window, &old.name, |row| row.loading = false);
-                crate::toast::show(&window, &t!("Loading failed: %{error}", error = e.localized()));
+                crate::notifications::failed(t!("Loading failed"), e.localized());
                 return;
             }
         };
@@ -87,6 +142,7 @@ impl Ctx {
             let mut content = shared.content.lock();
             replace(&mut content.loaded, old, &new);
             replace(&mut content.current, old, &new);
+            content.changes += 1;
         }
         set_field_expanded(&window, &new.name, true);
         let (_, rows) =

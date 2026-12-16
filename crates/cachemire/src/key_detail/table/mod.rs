@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::styled_text::StyledText;
 use crate::t;
 use rayon::prelude::*;
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
@@ -48,6 +49,8 @@ pub(super) struct TableData {
     sort: Option<ColumnSort>,
     /// per row: its field's name, and one cell for each column after "Field"
     rows: Vec<(String, Vec<StyledText>)>,
+    /// per row: which item of its field's array it is, -1 when it is the field's whole value
+    items: Vec<i32>,
     /// said in the filter bar when the table doesn't show every row
     note: String,
 }
@@ -61,6 +64,7 @@ impl TableData {
             sortable: Vec::new(),
             sort: None,
             rows: Vec::new(),
+            items: Vec::new(),
             note: String::new(),
         }
     }
@@ -90,6 +94,12 @@ fn table_source_rows(fields: &[Arc<Field>]) -> Vec<TableSourceRow<'_>> {
         }
     }
     rows
+}
+
+/// Which item of its field's array `row` is (see [`table_source_rows`]), -1 when it is the whole value.
+fn row_item((field, value): &TableSourceRow) -> i32 {
+    let (Some(Value::Array(items)), Some(value)) = (field.table_value(), value) else { return -1 };
+    items.as_ptr_range().contains(&std::ptr::from_ref(*value)).then(|| items.element_offset(value)).flatten().map_or(-1, |i| i as i32)
 }
 
 /// The order asked for a table's rows: by the column with this title (`None` for "Field"),
@@ -270,10 +280,9 @@ fn table_cell_text(value: Option<&Value>, needles: &[String], case_sensitive: bo
     highlight_needle_matches(paragraphs, needles, case_sensitive)
 }
 
-/// Builds the table for `fields` (see [`table_source_rows`] and [`table_columns`]),
-/// empty when there's nothing to tabulate, with its rows in `sort`'s order (ignored if
-/// that column can't be sorted). Cell coloring is spread across cores; `needles` are
-/// highlighted in every cell, case-sensitively per `case_sensitive`.
+/// Builds the table for `fields` (see [`table_source_rows`] and [`table_columns`]), empty when there's
+/// nothing to tabulate, rows in `sort`'s order (ignored if that column can't be sorted). Cells are
+/// colored across cores, `needles` highlighted in each, case-sensitively per `case_sensitive`.
 pub(super) fn build_table(fields: &[Arc<Field>], needles: &[String], case_sensitive: bool, sort: Option<TableSort>) -> TableData {
     let TableLayout { mut rows, columns, sortable, sort } = table_layout(fields, sort);
     let total_rows = rows.len();
@@ -289,6 +298,7 @@ pub(super) fn build_table(fields: &[Arc<Field>], needles: &[String], case_sensit
         })
         .collect();
 
+    let items = rows.iter().map(row_item).collect();
     let mut titles = Vec::with_capacity(columns.len() + 1);
     titles.push(t!("Field").into_owned());
     titles.extend(columns.iter().map(|column| column.title().to_string()));
@@ -311,7 +321,7 @@ pub(super) fn build_table(fields: &[Arc<Field>], needles: &[String], case_sensit
     } else {
         String::new()
     };
-    TableData { columns: titles, widths, wants, sortable, sort, rows: cells, note }
+    TableData { columns: titles, widths, wants, sortable, sort, rows: cells, items, note }
 }
 
 /// The width a column's header needs for `title`, and for its ordering triangle when `sortable`.
@@ -330,23 +340,32 @@ fn column_sizes(mut lengths: Vec<usize>, title_width: f32) -> (f32, f32) {
     (width, (wanted - width).max(0.0))
 }
 
-/// The table `fields` make (as [`build_table`] does, values from `full`) as CSV: every row,
-/// not just [`MAX_TABLE_ROWS`], or with `only` just those indices, in order. Rows are in
-/// `sort`'s order. Empty when there's nothing to tabulate.
+/// The table `fields` make (as [`build_table`] does, values from `full`, plus a column for every
+/// other key a row has) as CSV: every row, or with `only` just those indices, in `sort`'s order.
+/// Empty when there's nothing to tabulate.
 pub(super) fn table_csv(fields: &[Arc<Field>], full: &[Arc<Field>], only: Option<&[usize]>, sort: Option<TableSort>) -> String {
-    let TableLayout { rows, columns, .. } = table_layout(fields, sort);
+    let TableLayout { rows, mut columns, .. } = table_layout(fields, sort);
     let rows = with_full_rows(rows, fields, full);
     if columns.is_empty() {
         return String::new();
     }
+    let exported: Vec<&TableSourceRow> = match only {
+        Some(indices) => indices.iter().filter_map(|&i| rows.get(i)).collect(),
+        None => rows.iter().collect(),
+    };
+    // after the table's columns, every other key an exported row has, so no value is left out
+    if columns.iter().all(|c| matches!(c, Column::Key(_))) {
+        let mut seen: FxHashSet<String> = columns.iter().map(|c| c.title().to_string()).collect();
+        for (_, value) in &exported {
+            if let Some(Value::Object(object)) = value {
+                columns.extend(object.keys().filter(|key| seen.insert((*key).clone())).map(|key| Column::Key(key.clone())));
+            }
+        }
+    }
     let mut out = String::new();
     push_csv_row(&mut out, std::iter::once(t!("Field").into_owned()).chain(columns.iter().map(|c| c.title().to_string())));
-    let mut push_row = |(field, value): &TableSourceRow| {
+    for (field, value) in exported {
         push_csv_row(&mut out, std::iter::once(field.name.clone()).chain(columns.iter().map(|c| cell_text(c.cell(*value)))));
-    };
-    match only {
-        Some(indices) => indices.iter().filter_map(|&i| rows.get(i)).for_each(&mut push_row),
-        None => rows.iter().for_each(&mut push_row),
     }
     out
 }
@@ -408,27 +427,50 @@ pub(super) fn table_cell_left_out(fields: &[Arc<Field>], row: usize, column: usi
     rows.get(row).map(|(field, _)| *field).filter(|field| field.too_long.is_some()).map(|field| field.name.clone())
 }
 
-pub(super) fn apply_table(window: &MainWindow, table: TableData) {
-    let total: f32 = table.widths.iter().sum();
-    let total_want: f32 = table.wants.iter().sum();
-    let columns: Vec<SharedString> = table.columns.into_iter().map(SharedString::from).collect();
+pub(super) fn apply_table(window: &MainWindow, mut table: TableData) {
+    let panel = window.global::<KeyPanel>();
+    let columns: Vec<SharedString> = table.columns.iter().map(SharedString::from).collect();
+    let (widths, wants) = (std::mem::take(&mut table.widths), std::mem::take(&mut table.wants));
+    // a new table starts with nothing selected
+    reset_table_selection(window, table.rows.len());
+    panel.set_table_columns(ModelRc::new(VecModel::from(columns)));
+    panel.set_table_total_w(widths.iter().sum());
+    panel.set_table_col_widths(ModelRc::new(VecModel::from(widths)));
+    panel.set_table_total_want(wants.iter().sum());
+    panel.set_table_col_wants(ModelRc::new(VecModel::from(wants)));
+    apply_rows(window, table);
+}
+
+/// Shows `table`, the one shown with a value edited: with the same columns, their widths and the
+/// focused cell stay, and with the same rows the ticks do.
+pub(super) fn update_table(window: &MainWindow, table: TableData) {
+    let panel = window.global::<KeyPanel>();
+    if !panel.get_table_columns().iter().eq(table.columns.iter().map(SharedString::from)) {
+        return apply_table(window, table);
+    }
+    let shown = panel.get_table_rows();
+    let same_rows = shown.row_count() == table.rows.len()
+        && shown.iter().zip(table.rows.iter().zip(&table.items)).all(|(row, ((field, _), item))| row.field == field && row.item == *item);
+    if !same_rows {
+        reset_table_selection(window, table.rows.len());
+    }
+    apply_rows(window, table);
+}
+
+/// The part of `table` that isn't its columns: its rows, their order and the note.
+fn apply_rows(window: &MainWindow, table: TableData) {
+    let panel = window.global::<KeyPanel>();
     let rows: Vec<TableRowData> = table
         .rows
         .into_iter()
-        .map(|(field, cells)| TableRowData { field: field.into(), cells: ModelRc::new(VecModel::from(cells)) })
+        .zip(table.items)
+        .map(|((field, cells), item)| TableRowData { field: field.into(), item, cells: ModelRc::new(VecModel::from(cells)) })
         .collect();
-    window.global::<KeyPanel>().set_table_note(table.note.into());
-    window.global::<KeyPanel>().set_table_sortable(ModelRc::new(VecModel::from(table.sortable)));
-    window.global::<KeyPanel>().set_table_sort_column(table.sort.map_or(-1, |sort| sort.column as i32));
-    window.global::<KeyPanel>().set_table_sort_descending(table.sort.is_some_and(|sort| sort.descending));
-    // a new table starts with nothing selected
-    reset_table_selection(window, rows.len());
-    window.global::<KeyPanel>().set_table_columns(ModelRc::new(VecModel::from(columns)));
-    window.global::<KeyPanel>().set_table_col_widths(ModelRc::new(VecModel::from(table.widths)));
-    window.global::<KeyPanel>().set_table_total_w(total);
-    window.global::<KeyPanel>().set_table_col_wants(ModelRc::new(VecModel::from(table.wants)));
-    window.global::<KeyPanel>().set_table_total_want(total_want);
-    window.global::<KeyPanel>().set_table_rows(ModelRc::new(VecModel::from(rows)));
+    panel.set_table_note(table.note.into());
+    panel.set_table_sortable(ModelRc::new(VecModel::from(table.sortable)));
+    panel.set_table_sort_column(table.sort.map_or(-1, |sort| sort.column as i32));
+    panel.set_table_sort_descending(table.sort.is_some_and(|sort| sort.descending));
+    panel.set_table_rows(ModelRc::new(VecModel::from(rows)));
 }
 
 /// Nothing selected, for a table of `rows` rows.

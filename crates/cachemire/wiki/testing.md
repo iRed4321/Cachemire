@@ -17,8 +17,8 @@ test is fixed. After any change `cargo test` is run, and `cargo fmt --all` for R
 
 | Kind | Lives in | Needs | Runs with |
 |---|---|---|---|
-| Unit | `tests.rs` beside each module, both crates | nothing | `cargo test` |
-| Headless UI | `crates/cachemire/src/ui_tests/*.rs` | nothing (software renderer) | `cargo test` |
+| Unit | `tests.rs` beside each module, both crates | nothing | `cargo test` (CI: `cargo nextest run`) |
+| Headless UI | `crates/cachemire/src/ui_tests/*.rs` | nothing (software renderer) | `cargo test` (CI: `cargo nextest run`) |
 | Core e2e | `crates/cachemire-core/src/e2e/` | a Redis server | `cargo xtask e2e` |
 | App e2e | `crates/cachemire/src/ui_tests/e2e/` | a Redis server | `cargo xtask e2e` |
 
@@ -68,7 +68,8 @@ Tests then drive the real window:
   renders into `buffer` (RGB565); `settle()` loops it 30 times at 20 ms for animations and inertia.
 - Assertions read Slint globals (`window.global::<KeyPanel>()...`) or the rendered pixels.
 - Nothing reaches the desktop: under `cfg(test)` a copy or a value opened in an editor lands in
-  `value_actions::HANDED` (read with `handed_out`), and the last toast in `toast::take_last()`.
+  `value_actions::HANDED` (read with `handed_out`), the last toast in `toast::take_last()` and the last
+  notification in `notifications::take_last()`.
 
 Design constraints visible in `ui_tests/mod.rs`:
 
@@ -78,8 +79,9 @@ Design constraints visible in `ui_tests/mod.rs`:
 - `EventLoopTurn` is a global mutex: the one test that drives `app::later` (which reaches the app of the
   thread that runs it) holds the turn, so jobs handed by Tokio threads run on the right test's thread.
   The queue is cleared when a turn starts.
-- Tests that need the whole wiring create an `App` (`crate::app::install`) and the relevant `init`s, as `main`
-  does, with `AppState::for_tests`.
+- Tests that need the app call `install_app`: [`App::new`](crate::app::App::new), `app::install` and
+  [`app::wire`](crate::app::wire), exactly as `main` does, with `AppState::for_tests`; a test then replaces
+  the handlers it stubs.
 
 ### End-to-end tests against a real Redis
 
@@ -134,9 +136,9 @@ cargo llvm-cov report              coverage, test-only files excluded
 ```
 
 The `ci` nextest profile has `fail-fast = false` and writes JUnit XML for the summary job
-(`xtask report-build`); coverage excludes `test_support`, `ui_tests`, `e2e` and `tests` files. Release
-workflows run `cargo test` before building. Doctests: not established whether CI runs them (nextest does not;
-the core crate's rule that wiki code blocks are ```` ```text ```` exists so a doctest run does not try to compile them).
+(`xtask report-build`); coverage excludes `test_support`, `ui_tests`, `e2e` and `tests` files. The Release
+workflow runs the same nextest steps before building. Doctests run with a local `cargo test` only: nextest skips
+them, so CI never runs them (the core crate's rule that wiki code blocks are ```` ```text ```` exists so a doctest run does not try to compile them).
 
 ## What to run when
 

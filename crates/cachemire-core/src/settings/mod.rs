@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::connection::KubeSettings;
 use crate::error::{Error, Invalid};
 use crate::i18n::Language;
 use crate::persist;
@@ -49,6 +50,18 @@ pub enum OpeningView {
     Fields,
 }
 
+/// Which of its dark and light themes the window takes: the system's mode's, or always one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeMode {
+    Dark,
+    Light,
+    // also what a value this version doesn't know reads as
+    #[default]
+    #[serde(other)]
+    System,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredSettings {
@@ -75,6 +88,12 @@ struct StoredSettings {
     // whether the app looks for an update on that channel each time it starts
     #[serde(default)]
     check_updates_at_startup: bool,
+    // the version that ran last, to tell that the app was updated since ("" until one ran)
+    #[serde(default)]
+    last_version: String,
+    // Windows: whether the update found at startup installs itself, for the next start
+    #[serde(default)]
+    background_updates: bool,
     // whether the app reopens the last connection with its tabs and open folders
     #[serde(default)]
     restore_session: bool,
@@ -84,6 +103,9 @@ struct StoredSettings {
     // whether an SSH server's host key seen for the first time is trusted without asking
     #[serde(default)]
     accept_new_ssh_host_keys: bool,
+    // the image of the relay pods started for connections that name none ("": the app's own)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    relay_image: String,
     // experimental: the global search filters inside Redis, with a script
     #[serde(default)]
     server_search: bool,
@@ -93,11 +115,19 @@ struct StoredSettings {
     // the interface zoom the app starts at, in percent (0: not chosen yet)
     #[serde(default)]
     zoom: u32,
-    // the theme and the syntax theme, by the names the app gives them ("": its default ones)
+    // the theme and the syntax theme, by the names the app gives them ("": its default ones);
+    // `theme` is the one theme of versions before the dark and light ones
     #[serde(default)]
     theme: String,
     #[serde(default)]
     syntax_theme: String,
+    // the mode picked (none yet: the app reads it from `theme`), and the dark and light themes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    theme_mode: Option<ThemeMode>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    dark_theme: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    light_theme: String,
     // the fonts of the interface and of values and queries, by family name ("": the app's own)
     #[serde(default)]
     ui_font: String,
@@ -122,9 +152,12 @@ struct StoredSettings {
     // what is set for AWS accounts and their endpoints (none of the endpoints themselves)
     #[serde(default)]
     cloud: StoredCloud,
-    // the connections pinned at the top of the connection list, by id, in the order pinned
+    // the connections pinned at the top of the connection list, by id, in the order shown
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pinned_connections: Vec<String>,
+    // whether the list only shows the pinned cloud connections of the AWS profile in use
+    #[serde(default)]
+    pins_by_cloud_profile: bool,
     // the source ("saved", "cloud") and profile chip picked over the connection list ("": all)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     connection_source: String,
@@ -148,6 +181,19 @@ pub struct SettingsStore {
     dry_run: bool,
 }
 
+/// Moves `item` to where `place` is, those in between shifting by one towards where it was.
+/// False, with nothing moved, when it is there already or either isn't in the list.
+fn move_to_place(list: &mut Vec<String>, item: &str, place: &str) -> bool {
+    let index = |name: &str| list.iter().position(|other| other == name);
+    let (Some(from), Some(to)) = (index(item), index(place)) else { return false };
+    if from == to {
+        return false;
+    }
+    let item = list.remove(from);
+    list.insert(to, item);
+    true
+}
+
 impl VaultBacked for SettingsStore {
     fn vault_mut(&mut self) -> &mut Arc<dyn Vault> {
         &mut self.vault
@@ -161,6 +207,14 @@ impl VaultBacked for SettingsStore {
 impl SettingsStore {
     pub fn new(file_path: PathBuf) -> Self {
         Self::with_vault(file_path, Arc::new(OsVault))
+    }
+
+    /// Deletes from the credential store whatever every SSH profile and cloud entry may have
+    /// there, for an uninstall that deletes the data; how many deletions failed.
+    pub fn delete_vault_secrets(&mut self) -> usize {
+        let mut keys: Vec<String> = self.state.ssh_profiles.iter().map(|p| ssh_profiles::vault_key(&p.id)).collect();
+        keys.extend(cloud::cloud_entries(&mut self.state.cloud).map(|(key, _)| key));
+        keys.iter().filter(|key| self.vault.delete(key).is_err()).count()
     }
 
     /// A store whose secrets stay in memory, for the tests.
@@ -218,7 +272,7 @@ impl SettingsStore {
         self.commit(next, false)
     }
 
-    /// The connections pinned at the top of the connection list, by id, in the order pinned.
+    /// The connections pinned at the top of the connection list, by id, in the order shown.
     pub fn pinned_connections(&self) -> &[String] {
         &self.state.pinned_connections
     }
@@ -234,6 +288,15 @@ impl SettingsStore {
         next.cloud.pinned_connections.retain(|p| p.id != id);
         if pinned {
             next.pinned_connections.push(id.to_string());
+        }
+        self.commit(next, false)
+    }
+
+    /// Moves the pinned connection `id` to the place of the pinned `place`, see [`move_to_place`].
+    pub fn move_pinned_connection(&mut self, id: &str, place: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        if !move_to_place(&mut next.pinned_connections, id, place) {
+            return Ok(());
         }
         self.commit(next, false)
     }
@@ -266,7 +329,7 @@ impl SettingsStore {
         self.commit(next, false)
     }
 
-    /// The theme picked, by the name the app gives it ("" until one is).
+    /// The one theme versions before the dark and light ones picked ("" if none did).
     pub fn theme(&self) -> &str {
         &self.state.theme
     }
@@ -274,6 +337,39 @@ impl SettingsStore {
     pub fn set_theme(&mut self, theme: &str) -> Result<(), Error> {
         let mut next = self.state.clone();
         next.theme = theme.to_string();
+        self.commit(next, false)
+    }
+
+    /// Whether the window follows the system's mode or is always dark or light (`None` until picked).
+    pub fn theme_mode(&self) -> Option<ThemeMode> {
+        self.state.theme_mode
+    }
+
+    pub fn set_theme_mode(&mut self, mode: ThemeMode) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.theme_mode = Some(mode);
+        self.commit(next, false)
+    }
+
+    /// The theme for a dark mode, by the name the app gives it ("" until one is picked).
+    pub fn dark_theme(&self) -> &str {
+        &self.state.dark_theme
+    }
+
+    pub fn set_dark_theme(&mut self, theme: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.dark_theme = theme.to_string();
+        self.commit(next, false)
+    }
+
+    /// The theme for a light mode, by the name the app gives it ("" until one is picked).
+    pub fn light_theme(&self) -> &str {
+        &self.state.light_theme
+    }
+
+    pub fn set_light_theme(&mut self, theme: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.light_theme = theme.to_string();
         self.commit(next, false)
     }
 
@@ -343,6 +439,28 @@ impl SettingsStore {
         self.commit(next, false)
     }
 
+    /// The version that ran last ("" until one ran).
+    pub fn last_version(&self) -> &str {
+        &self.state.last_version
+    }
+
+    pub fn set_last_version(&mut self, version: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.last_version = version.to_string();
+        self.commit(next, false)
+    }
+
+    /// Whether the update found at startup installs itself instead of being offered.
+    pub fn background_updates(&self) -> bool {
+        self.state.background_updates
+    }
+
+    pub fn set_background_updates(&mut self, enabled: bool) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.background_updates = enabled;
+        self.commit(next, false)
+    }
+
     /// Whether the app reopens, at start, the connection it was closed on, with its tabs and open folders.
     pub fn restore_session(&self) -> bool {
         self.state.restore_session
@@ -351,6 +469,17 @@ impl SettingsStore {
     pub fn set_restore_session(&mut self, enabled: bool) -> Result<(), Error> {
         let mut next = self.state.clone();
         next.restore_session = enabled;
+        self.commit(next, false)
+    }
+
+    /// Whether the connection list leaves out the pinned cloud connections of the other AWS profiles.
+    pub fn pins_by_cloud_profile(&self) -> bool {
+        self.state.pins_by_cloud_profile
+    }
+
+    pub fn set_pins_by_cloud_profile(&mut self, enabled: bool) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.pins_by_cloud_profile = enabled;
         self.commit(next, false)
     }
 
@@ -374,6 +503,25 @@ impl SettingsStore {
         let mut next = self.state.clone();
         next.accept_new_ssh_host_keys = accept;
         self.commit(next, false)
+    }
+
+    /// The image of the temporary relay pods of the connections that name none ("": the app's
+    /// own, [`DEFAULT_RELAY_IMAGE`](crate::connection::kube_tunnel::DEFAULT_RELAY_IMAGE)).
+    pub fn relay_image(&self) -> &str {
+        &self.state.relay_image
+    }
+
+    pub fn set_relay_image(&mut self, image: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next.relay_image = image.trim().to_string();
+        self.commit(next, false)
+    }
+
+    /// Gives a temporary relay pod with no image of its own the default one picked here, if any.
+    pub fn fill_kube(&self, kube: &mut KubeSettings) {
+        if kube.relay_image.trim().is_empty() {
+            kube.relay_image.clone_from(&self.state.relay_image);
+        }
     }
 
     /// The keys picked for `action` in place of its default ones, if any: the
@@ -459,7 +607,8 @@ impl SettingsStore {
             }
         }
         if !self.dry_run {
-            persist::save(&self.file_path, &on_disk)?;
+            // written on the file's own thread: a failure goes to `persist::save_later`'s report
+            persist::save_later(&self.file_path, &on_disk)?;
         }
         self.state = next;
         Ok(())

@@ -3,10 +3,9 @@
 The project's terms, in alphabetical order, each with the chapter or item that explains it.
 
 **Active connection**
-: The saved connection the store records as in use ([`ConnectionStore`](cachemire_core::connection::store::ConnectionStore)),
-  persisted. It changes only when a connect succeeds or the user disconnects; at startup it is
-  cleared on purpose ([`keep_active_in_step`](crate::connections::keep_active_in_step)). Core calls with no
-  explicit connection id use it. See [state](crate::wiki::state).
+: The connection the window shows: `ConnectionState.view.connection_id`, read by
+  [`MainWindow::connection_id`](crate::MainWindow::connection_id), never saved. Every core call takes it
+  as a plain `&str` (`""`: none). See [state](crate::wiki::state).
 
 **App**
 : [`App`](crate::app::App): the UI thread's shared state, a `thread_local` `Rc`. Reached with
@@ -67,9 +66,15 @@ The project's terms, in alphabetical order, each with the chapter or item that e
 : The character that cuts key names into folders in the tree (`:` by default; the tree's
   `DELIMITER`). See [keys_and_tabs](crate::wiki::keys_and_tabs).
 
+**EKS**
+: Amazon's managed Kubernetes. A Kubernetes connection can sign in to an EKS cluster with an AWS
+  profile instead of a kubeconfig ([`aws::eks`](cachemire_core::aws::eks), `kube_tunnel`'s sign-in),
+  and the cloud list shows a profile's EKS clusters. See [connections](crate::wiki::connections) and
+  [core connection](cachemire_core::wiki::connection).
+
 **Epoch / generation**
-: Counters that let a result know it is stale (`view_epoch` in the key panel, `generation` of a
-  keyspace walk). See [state](crate::wiki::state).
+: Counters that let a result know it is stale (`view_epoch` in the key panel). Most such checks go
+  through a [Latest / ticket](crate::latest::Latest) instead. See [state](crate::wiki::state).
 
 **`ErrorKind`**
 : What an error means for the UI. [`ErrorKind`](cachemire_core::error::ErrorKind). See
@@ -112,6 +117,11 @@ The project's terms, in alphabetical order, each with the chapter or item that e
 : The OS credential store holding saved passwords. See [`secret_vault`](cachemire_core::secret_vault) and
   [core secrets](cachemire_core::wiki::secrets).
 
+**Kubernetes tunnel**
+: The way to a Redis inside a Kubernetes cluster: a port-forward to the pod behind a Service, or a
+  relay pod that forwards to it ([`kube_tunnel`](cachemire_core::connection::kube_tunnel)), one dialer
+  of the transport-agnostic tunnel. See [core connection](cachemire_core::wiki::connection).
+
 **Language**
 : The interface language setting (automatic, English, French).
   [`Language`](cachemire_core::i18n::Language). See [i18n](crate::wiki::i18n).
@@ -119,6 +129,11 @@ The project's terms, in alphabetical order, each with the chapter or item that e
 **`later`**
 : [`app::later`](crate::app::later): runs a closure on the UI thread from any thread. See
   [runtime](crate::wiki::runtime).
+
+**Latest / ticket**
+: The guard against stale answers: a [`Latest`](crate::latest::Latest) hands out
+  [`Ticket`](crate::latest::Ticket)s, a new one dropping the older ones' answers and stopping their
+  work. See [runtime](crate::wiki::runtime).
 
 **Last session**
 : The connection, tabs and open folders kept at exit and restored at the next start when the
@@ -131,6 +146,9 @@ The project's terms, in alphabetical order, each with the chapter or item that e
 **`Localize`**
 : The trait that gives an error's message in the interface language.
   [`Localize`](crate::error::Localize). See [errors](crate::wiki::errors).
+
+**Notification**
+: A message at the window's bottom right, kept until dismissed, or 5 s if it has no button. [`notifications`](crate::notifications).
 
 **Parked tabs**
 : The tabs of a connection that is not the one shown, kept in memory to come back to.
@@ -152,6 +170,11 @@ The project's terms, in alphabetical order, each with the chapter or item that e
 : The small query language that joins JSON held in Redis keys.
   [`redisql`](cachemire_core::redisql). See [redisql](crate::wiki::redisql) and
   [core redisql](cachemire_core::wiki::redisql).
+
+**Relay pod**
+: A pod a Kubernetes tunnel goes through when the Service has no pods behind it: an existing one, or a
+  temporary one Cachemire starts, keeps on a lease and deletes when disconnected. See
+  [core connection](cachemire_core::wiki::connection).
 
 **Runtime**
 : The Tokio runtime on the `redis-io` thread. [`runtime::spawn`](cachemire_core::runtime::spawn). See

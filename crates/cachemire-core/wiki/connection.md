@@ -63,7 +63,8 @@ memory and writes them through to a JSON file (`databases.json` in the data dire
 - The file is read with [`persist::load_store`](crate::persist::load_store). A file that cannot
   be read is moved aside, and one that cannot even be moved aside makes the store read-only
   for the run (`dry_run`), so it is never overwritten by defaults.
-- Writes go through [`persist::save`](crate::persist::save) (temporary file, flush, rename).
+- Writes go through [`persist::save_later`](crate::persist::save_later) (on the file's own thread:
+  temporary file, flush, rename; see [settings](crate::wiki::settings)).
 - A fresh install starts with one `env-default` connection seeded from `REDIS_URL`,
   `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_USERNAME`, `REDIS_PASSWORD`.
 - Old files that have `host`/`port`/`db` instead of a URL get a URL built for them on load
@@ -76,17 +77,18 @@ memory and writes them through to a JSON file (`databases.json` in the data dire
   it was last connected to ([`last_connected_at`](crate::connection::store::ConnectionStore::last_connected_at)).
 - Unknown JSON fields written by a newer version are kept (`#[serde(flatten)] extra`) and
   saved back as they were.
-- `commit` is "persist, then swap": the new state replaces the in-memory one only after the
-  write succeeded, so memory and disk never disagree after a failure.
+- `commit` swaps in the new state and queues its save; a failed write is reported to the user
+  ("Saving failed") through `persist::on_save_failure`, and the next save writes the whole state again.
 - A password typed into the URL is moved to the password field (`finish`), so a URL on disk
   never carries one. [`connection_string`](crate::connection::store::ConnectionStore::connection_string)
   puts credentials back for the "copy connection string" button.
-- `import_all` saves several connections all-or-none; an import never makes one active.
+- `import_all` saves several connections all-or-none.
 - **Cloud connections** (AWS endpoints) live in the store only for the run
   ([`set_cloud_connections`](crate::connection::store::ConnectionStore::set_cloud_connections)),
-  and `cloud_active` can make one of them the active connection without ever being saved.
-- [`set_active`](crate::connection::store::ConnectionStore::set_active) records
-  `last_connected_at` and saves; [`remove`](crate::connection::store::ConnectionStore::remove)
+  never saved. The store has no "active" connection: the app knows which one it shows, and every
+  core call takes that id.
+- [`mark_used`](crate::connection::store::ConnectionStore::mark_used) records
+  `last_connected_at` and saves (a cloud connection's, for the run only); [`remove`](crate::connection::store::ConnectionStore::remove)
   hands back a [`SecretsCleanup`](crate::secret_vault::SecretsCleanup) so the keyring is
   cleaned off the UI thread.
 
@@ -108,7 +110,7 @@ Then the pool is checked, and built when needed:
 ```mermaid
 flowchart LR
     C["2. resolve_connection(state, id)"] --> D{"3. already pooled?"}
-    D -->|yes| P["PING every connection (3 s)"]
+    D -->|yes| P["PING each click connection (3 s)"]
     P -->|stale| I[invalidate]
     D --> E["4. ConnectionCache::pool(&item)<br/>one OnceCell per id, OPEN_TIMEOUT 30 s"]
     I --> E
@@ -140,9 +142,10 @@ Then [`resolve_connection`](crate::state::resolve_connection) builds the final i
 ### Step 3: stale pools
 
 A pool that is already open may have gone silently stale (laptop sleep, dropped NAT
-mapping). `connect_connection` PINGs each of its connections with a 3 second timeout
+mapping). `connect_connection` PINGs each of its click connections with a 3 second timeout
 ([`ConnectionCache::responds`](crate::connection::pool::ConnectionCache::responds)); if one does
-not answer, the pool is invalidated and rebuilt. The result type is a
+not answer, the pool is invalidated and rebuilt. The background connection is left out: a PING
+queued behind a long read on it (an export, a search) would look stale and rebuild the pool for nothing. The result type is a
 [`ConnectionItem`](crate::connection::ConnectionItem); the connection is **not** made active
 here (the app does that, see the app's connections chapter).
 
@@ -169,7 +172,8 @@ pool share a single open. Behaviour worth knowing:
 - The tunnel is stored in the pool (`_tunnel`): it lives exactly as long as the pool, and
   dropping it aborts forwarding.
 - [`ConnectionCache::invalidate`](crate::connection::pool::ConnectionCache::invalidate) drops the
-  entry (used when a connection is edited, deleted or disconnected).
+  entry (used when a connection is edited, deleted, disconnected or left for another, and for a
+  superseded connect). Work still running on the pool keeps it, tunnel included, until it ends.
   [`ConnectionCache::test`](crate::connection::pool::ConnectionCache::test) opens a throwaway pool and pings it;
   [`test_connection`](crate::connection::test_connection) wraps it for the unsaved form,
   completing the tunnel from the active SSH profile first.
@@ -184,6 +188,10 @@ pool share a single open. Behaviour worth knowing:
 - Timeouts: 20 s to connect, 60 s per response, **zero retries**: a failed (re)connect is
   reported at once and the next command tries again. The
   [`ConnectionManager`](redis::aio::ConnectionManager) reopens its socket by itself after a drop.
+- With RESP2 a connection the server closed (its idle `timeout`, a sleep) is only noticed by the next
+  command. So [`ServerConnection`](crate::connection::pool::ServerConnection) sends a PING first after
+  60 s without an answer (`IDLE_CHECK`, wall clock), and sends a read-only command (`READ_COMMANDS`)
+  once more after a dropped connection. A write is never sent twice: it may have run.
 - Through a tunnel, the client talks plain TCP to `127.0.0.1:<local port>` (see below).
 
 ## Clusters
@@ -191,13 +199,15 @@ pool share a single open. Behaviour worth knowing:
 A connection to any node of a cluster (or to an ElastiCache configuration endpoint) is a connection
 to the whole cluster; nothing in the saved connection says so, the pool finds out on opening.
 
-- [`RedisConnection`](crate::connection::pool::RedisConnection) is `Server(ConnectionManager)` or
+- [`RedisConnection`](crate::connection::pool::RedisConnection) is `Server(ServerConnection)` or
   `Cluster(ClusterConnection)` and implements `redis::aio::ConnectionLike` for both, so the
   [session](crate::wiki::session) builds commands the same way; it handles what a cluster needs.
 - `build_cluster_client` starts from the endpoint (its login, database, TLS and certificates, RESP2,
   the same TCP settings and timeouts) and finds the other nodes from it (`CLUSTER SLOTS`). redis-rs
   sends each command to the node serving its key, follows `MOVED`/`ASK` (3 quick retries, 100 ms to
-  1 s apart, unlike a single server's zero) and reopens what drops.
+  1 s apart, unlike a single server's zero) and reopens what drops. Those retries also resend a command
+  whose node connection dropped, so a write that ran may run again; redis-rs offers no way to follow
+  redirects without that. The 60 s response timeout also bounds the whole request, retries included.
 - The pool keeps the split of a single server: connection 0 for long reads, the other two in turn.
   Each cluster connection holds one socket per node.
 - The nodes are reached at the addresses they announce: a client that can reach the endpoint but not
@@ -253,6 +263,8 @@ flowchart LR
 3. [`Tunnel::start`](crate::connection::tunnel::Tunnel::start) binds `127.0.0.1:0` (a free port) and
    spawns `forward_loop`, which accepts local connections and forwards each through its own stream of
    the dialer (`copy_bidirectional`). The loop owns a `JoinSet` of forwarders, so aborting it closes them all.
+   A failed `accept` is logged and retried after `ACCEPT_RETRY` (100 ms): the port, and a cluster
+   node's extra port, only ends with the tunnel.
 
 Why TLS is done by the tunnel: the Redis client sees plain TCP on localhost, so the
 certificate would otherwise be checked against `127.0.0.1`. The tunnel connects the TLS
@@ -347,8 +359,9 @@ the cluster (`redis://redis:6379`).
 - **EKS cluster** (`eks_cluster` set): no kubeconfig. [`Signer`](crate::aws::eks::Signer) signs in with
   `aws_profile` ("" for `default`, its own region, see [aws](crate::wiki::aws)), `DescribeCluster` gives the
   API server's URL and certificate authority, and `EksAuth` gives each request an `Authorization: Bearer`
-  token through a tower layer on the client. The token is made again every 10 minutes (each lasts 15), by a
-  task that the dialer's `EksAuth` aborts when dropped.
+  token through a tower layer on the client. The token is made again once 10 minutes old (each lasts 15), by a
+  task that the dialer's `EksAuth` aborts when dropped. Its age is read on the wall clock every 15 s, so a
+  sleep doesn't leave a dead token, and a dial makes it again first when it is due (`EksAuth::fresh`).
 - **Kubeconfig context** (`kube` crate: the context's credentials, sign-in commands, token refresh). A
   context whose user runs `aws eks get-token --cluster-name …` or `aws-iam-authenticator token -i …`
   (`eks_exec` reads the cluster, `--region`, `--profile` or the command's `AWS_PROFILE`; `--role-arn`
@@ -391,8 +404,9 @@ dialer owns it, so it lives as long as the tunnel and its pool:
 
 - **Start**: first deletes the pods a previous run left in the namespace (labels `RELAY_LABELS`: ended, or
   still not running five minutes on), then creates `cachemire-relay-<random>` (`generateName`) running
-  `relay_image`, else [`DEFAULT_RELAY_IMAGE`](crate::connection::kube_tunnel::DEFAULT_RELAY_IMAGE) (busybox,
-  pinned by digest). Its spec meets the "restricted" Pod Security level: user 65534, no capability, no
+  `relay_image`, else the settings' default one (filled in by
+  [`SettingsStore::fill_kube`](crate::settings::SettingsStore::fill_kube) when the connection is resolved), else
+  [`DEFAULT_RELAY_IMAGE`](crate::connection::kube_tunnel::DEFAULT_RELAY_IMAGE) (busybox, pinned by digest). Its spec meets the "restricted" Pod Security level: user 65534, no capability, no
   privilege escalation, `RuntimeDefault` seccomp, no service account token, small requests and limits, an
   `emptyDir` on `/tmp` (the script's fifo). It is polled until `Running` within
   [`RELAY_START_TIMEOUT`](crate::connection::kube_tunnel::RELAY_START_TIMEOUT) (90 s, added to the pool's
@@ -402,8 +416,8 @@ dialer owns it, so it lives as long as the tunnel and its pool:
   [`KubeError::RelayNotReady`](crate::connection::kube_tunnel::KubeError::RelayNotReady) (timeout, with the
   last waiting reason). A failed start deletes the pod before returning.
 - **Lease**: the pod's command (`RELAY_LEASE_SCRIPT`, only `sh`, `sleep` and `rm`) ends after two minutes
-  without a renewal; `keep_lease` renews it every 30 s by `exec`. Three failed renewals in a row, or the pod
-  gone, make the dialer's `is_alive` false, so the pool is seen as dead and the next use reconnects (with a
+  without a renewal; `keep_lease` renews it every 30 s by `exec`. Three failed renewals in a row, the pod
+  gone, or a last renewal over two minutes ago on the wall clock (the computer slept) make the dialer's `is_alive` false, so the pool is seen as dead and the next use reconnects (with a
   new pod). A crash, a kill or a lost network thus leaves at most an ended pod, cleared at the next start.
 - **End**: dropping the tunnel deletes the pod in the background (grace period 1 s). The pods started and not
   deleted yet are listed in `STARTED`, and
@@ -439,7 +453,7 @@ open a console window.
 
 - Any password, passphrase or token is a [`Secret`](crate::secret::Secret).
 - A connection URL on disk never carries a password.
-- A failed save leaves memory and disk as they were (`commit`).
+- A failed vaulting leaves memory and disk as they were (`commit`); a failed write is reported.
 - Secrets are fetched from the keyring off the async workers and outside the store's lock
   ([`staged`](crate::secret_vault::staged)).
 - A pool is never half-open: either all three connections exist or the open fails.

@@ -47,7 +47,7 @@ fn renamed(changelog: &str, line: usize, heading: &str) -> String {
 }
 
 /// Today's date (UTC) as `YYYY-MM-DD`, from the days since 1970 (Howard Hinnant's `civil_from_days`).
-fn today() -> String {
+pub fn today() -> String {
     let days = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs() / 86_400) as i64 + 719_468;
     let (era, day_of_era) = (days.div_euclid(146_097), days.rem_euclid(146_097));
     let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;

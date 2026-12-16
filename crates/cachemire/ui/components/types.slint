@@ -22,6 +22,13 @@ export enum TreeRowKind {
 
 // a theme or a syntax theme the settings list: its name in the settings file, the one
 // shown, and the colors of its swatches
+// which of its dark and light themes the window takes (mirrors core's `ThemeMode`)
+export enum ThemeMode {
+    system,
+    dark,
+    light,
+}
+
 export struct ThemeChoice {
     id: string,
     name: string,
@@ -98,15 +105,24 @@ export enum LanguageSetting {
     french,
 }
 
+// how the app is installed: on Windows, for the user only, for every user or portable
+export enum InstallKind {
+    other,
+    user,
+    system,
+    portable,
+}
+
 // the page of the settings window shown next to its list of categories
 export enum SettingsCategory {
     general,
     display,
     key-bindings,
-    ssh-profiles,
+    // the SSH profiles and the Kubernetes relay pods
+    tunnels,
     conn-profiles,
-    experimental,
-    // the version, the repository and the updates
+    advanced,
+    // the version, the repository, the updates and the logs
     about,
 }
 
@@ -118,6 +134,7 @@ export enum ShortcutAction {
     search,
     close-tab,
     connection-list,
+    refresh,
     run-statement,
     run-script,
     suggest,

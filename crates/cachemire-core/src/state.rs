@@ -18,8 +18,7 @@ pub struct AppState {
     pub history: Mutex<HistoryStore>,
     pub redis_connections: ConnectionCache,
     /// Numbers the attempts to connect (bumped on the UI thread as each starts): one
-    /// that isn't the latest when it ends was superseded and must not touch the window
-    /// or the active connection.
+    /// that isn't the latest when it ends was superseded and must not touch the window.
     pub connect_attempt: AtomicU64,
 }
 
@@ -45,7 +44,7 @@ pub fn lock_instance() -> InstanceLock {
     let path = resolve_data_file().with_file_name(LOCK_FILE);
     let file = path
         .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
+        .map_or(Ok(()), crate::persist::ensure_private_dir)
         .and_then(|()| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path));
     match file {
         Ok(file) => match file.try_lock() {
@@ -72,10 +71,15 @@ fn exe_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_default()
 }
 
+/// Whether the app keeps its data beside its executable.
+pub fn is_portable() -> bool {
+    exe_dir().join(PORTABLE_MARKER).is_file()
+}
+
 /// Copies the `files` an earlier version kept in `legacy` into `dir`, but only while
 /// `dir` has no saved connections of its own yet. Whether it copied every one there was.
 fn migrate_legacy_data(legacy: &Path, dir: &Path, files: &[&str]) -> bool {
-    if dir.join(DATA_FILE).exists() || !legacy.join(DATA_FILE).exists() || std::fs::create_dir_all(dir).is_err() {
+    if dir.join(DATA_FILE).exists() || !legacy.join(DATA_FILE).exists() || crate::persist::ensure_private_dir(dir).is_err() {
         return false;
     }
     let mut all_copied = true;
@@ -90,15 +94,18 @@ fn migrate_legacy_data(legacy: &Path, dir: &Path, files: &[&str]) -> bool {
 /// executable, in a `data` folder there instead. Older layouts are copied over once.
 pub fn resolve_data_file() -> PathBuf {
     static DATA_FILE_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
-        if exe_dir().join(PORTABLE_MARKER).is_file() {
+        if is_portable() {
             let dir = exe_dir().join("data");
-            let _ = std::fs::create_dir_all(&dir);
+            let _ = crate::persist::ensure_private_dir(&dir);
             return dir.join(DATA_FILE);
         }
         let Some(data) = dirs::data_dir() else {
             return exe_dir().join(DATA_FILE);
         };
         let dir = data.join("Cachemire");
+        if let Err(e) = crate::persist::ensure_private_dir(&dir) {
+            tracing::warn!("couldn't make {} private: {e}", dir.display());
+        }
         let former = data.join("Redust");
         if migrate_legacy_data(&former, &dir, &[DATA_FILE, KNOWN_HOSTS_FILE, SETTINGS_FILE, HISTORY_FILE]) {
             let _ = std::fs::remove_dir_all(&former);
@@ -107,6 +114,12 @@ pub fn resolve_data_file() -> PathBuf {
         dir.join(DATA_FILE)
     });
     DATA_FILE_PATH.clone()
+}
+
+/// Whether the app has never saved anything: neither connections nor settings.
+pub fn is_first_start() -> bool {
+    let data_file = resolve_data_file();
+    !data_file.exists() && !data_file.with_file_name(SETTINGS_FILE).exists()
 }
 
 impl AppState {
@@ -123,6 +136,12 @@ impl AppState {
             connect_attempt: AtomicU64::new(0),
         }
         .following_host_key_setting()
+    }
+
+    /// Deletes from the credential store the secrets of every saved connection, SSH profile
+    /// and cloud entry (its files stay); how many deletions failed.
+    pub fn delete_vault_secrets(&self) -> usize {
+        self.connections.lock().delete_vault_secrets() + self.settings.lock().delete_vault_secrets()
     }
 
     /// Makes the SSH tunnels follow the saved setting for accepting new host keys.
@@ -157,37 +176,41 @@ impl AppState {
     }
 }
 
-/// The connection `connection_id` names (`None`: the active one) and, for a cloud one, its key.
-fn lookup(state: &AppState, connection_id: Option<&str>) -> Result<(ConnectionItem, Option<CloudKey>), Error> {
+/// The connection `connection_id` names (`""`: none, an error) and, for a cloud one, its key.
+fn lookup(state: &AppState, connection_id: &str) -> Result<(ConnectionItem, Option<CloudKey>), Error> {
     let store = state.connections.lock();
-    // `Some("")`: a window on no connection, which never means the active one
+    // "": a window on no connection
     let connection = match connection_id {
-        Some("") => Err(NotFound::ActiveConnection.into()),
-        Some(id) => store.get(id).ok_or_else(|| NotFound::Connection.into()),
-        None => store.get_active(),
+        "" => Err(Error::from(NotFound::ActiveConnection)),
+        id => store.get(id).ok_or_else(|| NotFound::Connection.into()),
     }?;
     let cloud_key = store.cloud_key(&connection.id);
     Ok((connection, cloud_key))
 }
 
-/// Whether no write may be made through the connection: its own setting, or its
-/// profile's (a cloud endpoint has the profile set for it).
-pub fn is_read_only(state: &AppState, connection_id: Option<&str>) -> Result<bool, Error> {
+/// Whether no write may be made through the connection: its own setting, or its profile's
+/// (a cloud endpoint has the profile set for it). A profile named but gone, as after the
+/// settings were lost, may have been read-only: the connection is then too.
+pub fn is_read_only(state: &AppState, connection_id: &str) -> Result<bool, Error> {
     let (connection, cloud_key) = lookup(state, connection_id)?;
     let settings = state.settings.lock();
     let profile = cloud_key.map_or_else(|| connection.profile_id.clone(), |key| settings.cloud_profile_id(&key));
-    Ok(connection.read_only || settings.connection_profile(&profile).is_some_and(|p| p.read_only))
+    let profile_read_only = match settings.connection_profile(&profile) {
+        Some(found) => found.read_only,
+        None => !profile.is_empty(),
+    };
+    Ok(connection.read_only || profile_read_only)
 }
 
 /// Refuses with [`Error::ReadOnly`] when the connection is read-only: every write to Redis goes through this.
-pub fn ensure_writable(state: &AppState, connection_id: Option<&str>) -> Result<(), Error> {
+pub fn ensure_writable(state: &AppState, connection_id: &str) -> Result<(), Error> {
     if is_read_only(state, connection_id)? { Err(Error::ReadOnly) } else { Ok(()) }
 }
 
-/// Resolves an explicit connection id if provided (`""` being none), otherwise the
-/// connection marked active. An SSH tunnel with no username of its own comes back
-/// completed with the active SSH profile.
-pub fn resolve_connection(state: &AppState, connection_id: Option<&str>) -> Result<ConnectionItem, Error> {
+/// The connection `connection_id` names (`""`: none, an error). An SSH tunnel with no username of its
+/// own comes back completed with the active SSH profile, and a relay pod with no image with the
+/// settings' default one.
+pub fn resolve_connection(state: &AppState, connection_id: &str) -> Result<ConnectionItem, Error> {
     let (mut connection, cloud_key) = lookup(state, connection_id)?;
     if let Some(ssh) = connection.ssh.as_mut() {
         let settings = state.settings.lock();
@@ -195,6 +218,9 @@ pub fn resolve_connection(state: &AppState, connection_id: Option<&str>) -> Resu
             settings.fill_cloud_secrets(&key, ssh);
         }
         settings.fill_ssh(ssh)?;
+    }
+    if let Some(kube) = connection.kubernetes.as_mut() {
+        state.settings.lock().fill_kube(kube);
     }
     Ok(connection)
 }
@@ -217,11 +243,12 @@ mod tests {
         std::fs::write(dir.join(DATA_FILE), "new").unwrap();
         migrate_legacy_data(&legacy, &dir, &[DATA_FILE, KNOWN_HOSTS_FILE]);
         assert_eq!(std::fs::read_to_string(dir.join(DATA_FILE)).unwrap(), "new");
+        crate::persist::flush(None, None);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
-    fn a_connection_is_the_one_named_or_else_the_active_one_its_tunnel_completed_by_the_ssh_profile() {
+    fn a_connection_is_the_one_named_its_tunnel_completed_by_the_ssh_profile() {
         let dir = crate::test_support::temp_dir("resolve");
         let state = AppState::for_tests(&dir);
         let payload = |name: &str, ssh: bool| crate::connection::ConnectionPayloadInput {
@@ -237,18 +264,18 @@ mod tests {
             .lock()
             .create_with_id("tunnelled", payload("Tunnelled", true), crate::secret_vault::SecretsPolicy::PlainText)
             .unwrap();
-        state.connections.lock().set_active("plain").unwrap();
 
-        assert!(resolve_connection(&state, Some("tunnelled")).is_err(), "no SSH profile to sign in with");
+        assert!(resolve_connection(&state, "tunnelled").is_err(), "no SSH profile to sign in with");
         let profile = state.settings.lock().create_ssh_profile("Work", "deploy", "s3cret").unwrap();
         state.settings.lock().set_active_ssh_profile(&profile).unwrap();
-        let ssh = resolve_connection(&state, Some("tunnelled")).unwrap().ssh.unwrap();
+        let ssh = resolve_connection(&state, "tunnelled").unwrap().ssh.unwrap();
         assert_eq!((ssh.username.as_str(), ssh.password.expose()), ("deploy", "s3cret"));
 
-        assert_eq!(resolve_connection(&state, None).unwrap().id, "plain");
-        let blank = resolve_connection(&state, Some(""));
-        assert!(matches!(blank, Err(Error::NotFound(NotFound::ActiveConnection))), "a window on no connection never gets the active one");
-        assert!(matches!(resolve_connection(&state, Some("gone")), Err(Error::NotFound(NotFound::Connection))));
+        assert_eq!(resolve_connection(&state, "plain").unwrap().id, "plain");
+        let blank = resolve_connection(&state, "");
+        assert!(matches!(blank, Err(Error::NotFound(NotFound::ActiveConnection))), "a window on no connection gets none");
+        assert!(matches!(resolve_connection(&state, "gone"), Err(Error::NotFound(NotFound::Connection))));
+        crate::persist::flush(None, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

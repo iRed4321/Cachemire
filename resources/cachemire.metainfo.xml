@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What software centers show of the Flatpak (`cargo xtask build-flatpak`, which fills in <releases/>) -->
+<component type="desktop-application">
+  <id>io.github.ired4321.Cachemire</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Cachemire</name>
+  <summary>Explore Redis and Valkey keys full of JSON</summary>
+  <summary xml:lang="fr">Explorez les clés Redis et Valkey remplies de JSON</summary>
+  <developer id="io.github.ired4321">
+    <name>Léo Parent</name>
+  </developer>
+  <description>
+    <p>
+      Made for Redis hashes full of JSON: read each value as colored JSON, filter them all with a JSON path,
+      and lay the matches out as a table you can export to CSV.
+    </p>
+    <p>
+      Redisql, a small SQL-like query language, pulls rows out of several keys and joins them together.
+      Works through SSH tunnels, inside Kubernetes clusters and with AWS ElastiCache.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.ired4321.Cachemire.desktop</launchable>
+  <url type="homepage">https://github.com/iRed4321/Cachemire</url>
+  <url type="bugtracker">https://github.com/iRed4321/Cachemire/issues</url>
+  <url type="vcs-browser">https://github.com/iRed4321/Cachemire</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/iRed4321/Cachemire/main/docs/screenshots/table-view.png</image>
+      <caption>A hash of JSON values shown as a table, one column per JSON key</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/iRed4321/Cachemire/main/docs/screenshots/fields-view.png</image>
+      <caption>The same kind of hash as fields, one expanded to pretty-printed JSON</caption>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Development</category>
+    <category>Database</category>
+  </categories>
+  <keywords>
+    <keyword>redis</keyword>
+    <keyword>valkey</keyword>
+    <keyword>json</keyword>
+    <keyword>database</keyword>
+  </keywords>
+  <provides>
+    <binary>cachemire</binary>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases/>
+</component>

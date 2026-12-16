@@ -131,24 +131,267 @@ component FactDot inherits VerticalLayout {
     IconDot { size: Theme.px(3px); tint: Theme.text-tertiary; }
 }
 
+// A pinned connection or AWS profile: a dot, a name, then the marks and buttons put inside.
+// A click picks it; held and moved, it drags instead (see PinGrid).
+export component PinTile inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> has-tint;
+    in property <ProfileTint> tint;
+    // the copy drawn under the pointer during a drag
+    in property <bool> dragging: false;
+    callback clicked();
+    // how far the pointer is from where it was pressed
+    callback drag-moved(dx: length, dy: length);
+    callback drag-ended();
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent-blue-dim : Theme.border-soft;
+    background: root.dragging ? Theme.bg-hover-elevated
+        : root.active ? Theme.bg-selected-soft
+        : (area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
+    drop-shadow-color: Theme.shadow-color;
+    drop-shadow-blur: root.dragging ? Theme.shadow-blur : 0px;
+    drop-shadow-offset-y: root.dragging ? Theme.shadow-offset-y : 0px;
+
+    area := TouchArea {
+        // the press moved far enough to be a drag: its release doesn't click
+        property <bool> dragged: false;
+        accessible-role: list-item;
+        accessible-label: root.label;
+        accessible-action-default => { root.clicked(); }
+        mouse-cursor: self.dragged && self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
+        clicked => {
+            if !self.dragged {
+                root.clicked();
+            }
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                self.dragged = false;
+            } else if self.dragged && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.drag-ended();
+            }
+        }
+        moved => {
+            // another button's press
+            if !self.pressed {
+                return;
+            }
+            let dx = self.mouse-x - self.pressed-x;
+            let dy = self.mouse-y - self.pressed-y;
+            if !self.dragged && (abs(dx) > Theme.px(4px) || abs(dy) > Theme.px(4px)) {
+                self.dragged = true;
+            }
+            if self.dragged {
+                root.drag-moved(dx, dy);
+            }
+        }
+        area-keys := KeyActivation {
+            activated => { root.clicked(); }
+        }
+        FocusRing { shown: area-keys.has-focus; }
+    }
+    HorizontalLayout {
+        padding-left: Theme.px(8px);
+        padding-right: Theme.px(2px);
+        spacing: Theme.px(7px);
+        VerticalLayout {
+            alignment: center;
+            if root.has-tint: TintDot { tint: root.tint; size: Theme.px(7px); }
+            if !root.has-tint: IconDot { size: Theme.px(7px); tint: Theme.text-tertiary; }
+        }
+        Text {
+            text: root.label;
+            font-size: Theme.pt(12px);
+            font-weight: root.active ? 700 : 500;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+        @children
+    }
+}
+
+// Where `count` pinned tiles go under a title, two per line, and where a dragged one is and would
+// drop, the others making room for it. No height when there are none.
+export component PinGrid inherits Rectangle {
+    in property <string> title;
+    in property <int> count;
+
+    property <length> section-height: Theme.px(24px);
+    property <length> gap: Theme.px(4px);
+    property <int> lines: ceil(count / 2);
+    out property <length> tile-width: (root.width - Theme.px(16px) - gap) / 2;
+    out property <length> tile-height: Theme.px(28px);
+    // the tile being dragged (-1 for none), the slot it would drop in, and its place
+    out property <int> drag-from: -1;
+    property <int> drag-to: -1;
+    out property <length> drag-x;
+    out property <length> drag-y;
+    height: count == 0 ? 0px : section-height + lines * tile-height + (lines - 1) * gap + Theme.px(6px);
+
+    pure function slot-x(slot: int) -> length {
+        return Theme.px(8px) + mod(slot, 2) * (tile-width + gap);
+    }
+    pure function slot-y(slot: int) -> length {
+        return section-height + floor(slot / 2) * (tile-height + gap);
+    }
+    // the slot tile `i` shows in: those between the dragged one's slot and the drop shift by one
+    pure function shown-slot(i: int) -> int {
+        if drag-from < 0 || i == drag-from {
+            return i;
+        }
+        if i > drag-from && i <= drag-to {
+            return i - 1;
+        }
+        return i < drag-from && i >= drag-to ? i + 1 : i;
+    }
+    public pure function tile-x(i: int) -> length {
+        return slot-x(shown-slot(i));
+    }
+    public pure function tile-y(i: int) -> length {
+        return slot-y(shown-slot(i));
+    }
+    public function drag-tile(i: int, dx: length, dy: length) {
+        drag-x = max(slot-x(0), min(slot-x(1), slot-x(i) + dx));
+        drag-y = max(slot-y(0), min(slot-y(count - 1), slot-y(i) + dy));
+        let column = floor((drag-x - slot-x(0)) / (tile-width + gap) + 0.5);
+        let line = floor((drag-y - slot-y(0)) / (tile-height + gap) + 0.5);
+        drag-to = min(count - 1, line * 2 + column);
+        drag-from = i;
+    }
+    // ends the drag, and returns the slot to drop the tile in (-1 when nothing was dragged)
+    public function end-drag() -> int {
+        let to = drag-to;
+        drag-from = -1;
+        drag-to = -1;
+        return to;
+    }
+
+    if root.count > 0: HorizontalLayout {
+        y: 0;
+        height: section-height;
+        padding-left: Theme.px(12px);
+        padding-right: Theme.px(12px);
+        Text {
+            text: root.title;
+            font-size: Theme.pt(10.5px);
+            font-weight: 600;
+            color: Theme.text-tertiary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    @children
+}
+
+component ConnectionTile inherits PinTile {
+    in property <PickerRow> pin;
+    callback edited();
+    callback unpinned();
+    label: pin.name;
+    active: pin.active;
+    has-tint: pin.has-tint;
+    tint: pin.tint;
+    if pin.active || pin.kept: OpenMark { active: pin.active; kept: pin.kept; }
+    if pin.cluster: VerticalLayout {
+        alignment: center;
+        IconCluster { size: Theme.px(12px); tint: Theme.text-tertiary; }
+    }
+    if pin.ssh-label != "": VerticalLayout {
+        alignment: center;
+        IconLock { size: Theme.px(11px); tint: Theme.text-tertiary; }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            IconButton {
+                box-size: Theme.px(22px);
+                hint: pin.cloud ? @tr("Connection settings") : @tr("Edit connection");
+                clicked => { root.edited(); }
+                IconPencil { size: Theme.px(12px); tint: Theme.text-secondary; }
+            }
+            IconButton {
+                box-size: Theme.px(22px);
+                hint: @tr("Unpin");
+                clicked => { root.unpinned(); }
+                IconStar { size: Theme.px(12px); filled: true; tint: Theme.accent-yellow; }
+            }
+        }
+    }
+}
+
+// Pinned connections: a click connects, a drag moves the tile among the others, the pencil edits,
+// the star unpins.
+component PinnedTiles inherits PinGrid {
+    in property <[PickerRow]> pins;
+    callback picked(id: string);
+    callback edited(id: string);
+    callback unpinned(id: string);
+    // `id` was dropped where `place` is
+    callback moved(id: string, place: string);
+    count: pins.length;
+    // the tiles are rebuilt with the model: the dragged one is gone
+    changed pins => { root.end-drag(); }
+
+    for p[i] in root.pins: ConnectionTile {
+        pin: p;
+        // hidden while dragged, it keeps the pointer; the copy below follows it
+        opacity: root.drag-from == i ? 0 : 1;
+        x: root.tile-x(i);
+        y: root.tile-y(i);
+        width: root.tile-width;
+        height: root.tile-height;
+        animate x, y { duration: root.drag-from < 0 ? 0ms : 140ms; easing: ease-out; }
+        clicked => { root.picked(p.id); }
+        edited => { root.edited(p.id); }
+        unpinned => { root.unpinned(p.id); }
+        drag-moved(dx, dy) => { root.drag-tile(i, dx, dy); }
+        drag-ended => {
+            let to = root.end-drag();
+            if to >= 0 && to != i {
+                root.moved(p.id, root.pins[to].id);
+            }
+        }
+    }
+    if root.drag-from >= 0: ConnectionTile {
+        pin: root.pins[root.drag-from];
+        dragging: true;
+        x: root.drag-x;
+        y: root.drag-y;
+        width: root.tile-width;
+        height: root.tile-height;
+    }
+}
+
 // Floating list under the title bar's connection pill, like the AWS profiles' one: a filter, the
 // source switch and profile chips, the pinned connections, then the saved and cloud ones (see
 // connections::picker). Positioned and dismissed by main.slint.
 export component ConnectionDropdown inherits Rectangle {
     in property <[PickerRow]> rows: ConnectionState.rows;
     in property <[PickerRow]> pins: ConnectionState.pins;
+    in property <[PickerRow]> cloud-pins: ConnectionState.cloud-pins;
     // whether the clipboard holds text, for the filter's right-click "Paste"
     callback clipboard-has-text() -> bool;
     callback new-connection-clicked();
     // the import / export window
     callback transfer-clicked();
     callback connection-clicked(id: string);
-    // the pencil of a row: its form, or a cloud connection's settings
+    // the pencil of a row or a pin: its form, or a cloud connection's settings
     callback edit-clicked(id: string);
     callback closed();
 
     init => {
         ConnectionState.list-requested("");
+    }
+    // the connections changed while open: listed again, the filter kept
+    property <int> revision: ConnectionState.revision;
+    changed revision => {
+        root.relist();
     }
 
     width: Theme.px(520px);
@@ -169,17 +412,14 @@ export component ConnectionDropdown inherits Rectangle {
     property <int> chip-lines: ConnectionState.chip-lines.length;
     // the chips' lines and the line under them
     property <length> chips-height: chip-lines == 0 ? 0px : chip-lines * chip-height + (chip-lines - 1) * chip-gap + Theme.px(8px) + 1px;
-    property <length> pin-height: Theme.px(28px);
-    property <length> pin-gap: Theme.px(4px);
-    property <int> pin-lines: ceil(pins.length / 2);
-    property <length> pins-height: pins.length == 0 ? 0px : section-height + pin-lines * pin-height + (pin-lines - 1) * pin-gap + Theme.px(6px);
-    property <length> content-height: rows.length == 0 ? (pins.length == 0 ? Theme.px(48px) : 0px)
+    property <bool> any-pin: pins.length > 0 || cloud-pins.length > 0;
+    property <length> content-height: rows.length == 0 ? (any-pin ? 0px : Theme.px(48px))
         : rows.length * row-height + rows[rows.length - 1].sections-above * section-height + Theme.px(4px);
     property <length> list-height: min(list-max-height, content-height);
     // with no filter, source or chip, an empty list means nothing is saved yet
     property <bool> unfiltered: filter-box.text == "" && ConnectionState.source == "" && ConnectionState.chip == "";
     // sized to its parts (an unset height would stretch to the window's)
-    height: filter-height + chips-height + pins-height + list-height + footer-height;
+    height: filter-height + chips-height + saved-tiles.height + cloud-tiles.height + list-height + footer-height;
 
     // the top of row `i` in the list, its section's title above it
     pure function row-top(i: int) -> length {
@@ -202,6 +442,16 @@ export component ConnectionDropdown inherits Rectangle {
     function relist() {
         ConnectionState.list-requested(filter-box.text);
         list-flick.content-y = 0;
+    }
+
+    function unpin(id: string) {
+        ConnectionState.pin-toggled(id);
+        relist();
+    }
+
+    function move-pin(id: string, place: string) {
+        ConnectionState.pin-moved(id, place);
+        ConnectionState.list-requested(filter-box.text);
     }
 
     // absorbs clicks on blank space so they don't close the dropdown
@@ -229,6 +479,8 @@ export component ConnectionDropdown inherits Rectangle {
                         root.connection-clicked(rows[ConnectionState.highlighted].id);
                     } else if pins.length > 0 {
                         root.connection-clicked(pins[0].id);
+                    } else if cloud-pins.length > 0 {
+                        root.connection-clicked(cloud-pins[0].id);
                     }
                 }
                 key-intercept(event) => {
@@ -320,88 +572,24 @@ export component ConnectionDropdown inherits Rectangle {
             }
         }
 
-        // the pins: two per line, a click connects, the star unpins
-        if pins.length > 0: Rectangle {
-            height: pins-height;
-            HorizontalLayout {
-                y: 0;
-                height: section-height;
-                padding-left: Theme.px(12px);
-                Text {
-                    text: @tr("PINNED");
-                    font-size: Theme.pt(10.5px);
-                    font-weight: 600;
-                    color: Theme.text-tertiary;
-                    vertical-alignment: center;
-                }
-            }
-            for p[i] in pins: Rectangle {
-                property <length> tile-width: (parent.width - Theme.px(16px) - pin-gap) / 2;
-                x: Theme.px(8px) + mod(i, 2) * (tile-width + pin-gap);
-                y: section-height + floor(i / 2) * (pin-height + pin-gap);
-                width: tile-width;
-                height: pin-height;
-                border-radius: Theme.radius-sm;
-                border-width: 1px;
-                border-color: p.active ? Theme.accent-blue-dim : Theme.border-soft;
-                background: p.active ? Theme.bg-selected-soft
-                    : (tile-area.has-hover ? Theme.bg-hover-elevated : Theme.bg-hover-elevated.mix(Theme.bg-elevated, 0.3));
-                tile-area := TouchArea {
-                    accessible-role: list-item;
-                    accessible-label: p.name;
-                    accessible-action-default => { tile-area.clicked(); }
-                    mouse-cursor: pointer;
-                    clicked => { root.connection-clicked(p.id); }
-                    tile-area-keys := KeyActivation {
-                        activated => { tile-area.clicked(); }
-                    }
-                    FocusRing { shown: tile-area-keys.has-focus; }
-                }
-                HorizontalLayout {
-                    padding-left: Theme.px(8px);
-                    padding-right: Theme.px(2px);
-                    spacing: Theme.px(7px);
-                    VerticalLayout {
-                        alignment: center;
-                        if p.has-tint: TintDot { tint: p.tint; size: Theme.px(7px); }
-                        if !p.has-tint: IconDot { size: Theme.px(7px); tint: Theme.text-tertiary; }
-                    }
-                    Text {
-                        text: p.name;
-                        font-size: Theme.pt(12px);
-                        font-weight: p.active ? 700 : 500;
-                        color: Theme.text-primary;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                    }
-                    if p.active || p.kept: OpenMark { active: p.active; kept: p.kept; }
-                    if p.cluster: VerticalLayout {
-                        alignment: center;
-                        IconCluster { size: Theme.px(12px); tint: Theme.text-tertiary; }
-                    }
-                    if p.ssh-label != "": VerticalLayout {
-                        alignment: center;
-                        IconLock { size: Theme.px(11px); tint: Theme.text-tertiary; }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            box-size: Theme.px(22px);
-                            hint: @tr("Unpin");
-                            clicked => {
-                                ConnectionState.pin-toggled(p.id);
-                                root.relist();
-                            }
-                            IconStar { size: Theme.px(12px); filled: true; tint: Theme.accent-yellow; }
-                        }
-                    }
-                }
-            }
+        saved-tiles := PinnedTiles {
+            title: @tr("PINNED");
+            pins: root.pins;
+            picked(id) => { root.connection-clicked(id); }
+            edited(id) => { root.edit-clicked(id); }
+            unpinned(id) => { root.unpin(id); }
+            moved(id, place) => { root.move-pin(id, place); }
+        }
+        cloud-tiles := PinnedTiles {
+            title: ConnectionState.cloud-pins-title;
+            pins: root.cloud-pins;
+            picked(id) => { root.connection-clicked(id); }
+            edited(id) => { root.edit-clicked(id); }
+            unpinned(id) => { root.unpin(id); }
+            moved(id, place) => { root.move-pin(id, place); }
         }
 
-        if rows.length == 0 && pins.length == 0: Text {
+        if rows.length == 0 && !root.any-pin: Text {
             height: list-height;
             text: root.unfiltered ? @tr("No saved connections yet") : @tr("No connection matches");
             color: Theme.text-tertiary;
@@ -565,6 +753,8 @@ export component ConnectionDropdown inherits Rectangle {
             if list-flick.content-height > list-flick.height: VScrollBar {
                 content-height: list-flick.content-height;
                 content-y <=> list-flick.content-y;
+                fade-width: list-flick.width;
+                fade-color: Theme.bg-elevated;
             }
         }
 
@@ -848,6 +1038,8 @@ export component ConnectionModalField inherits Rectangle {
                         if root.choices.length > 8: VScrollBar {
                             content-height: choices-flick.content-height;
                             content-y <=> choices-flick.content-y;
+                            fade-width: choices-flick.width;
+                            fade-color: Theme.bg-elevated;
                         }
                     }
                 }
@@ -941,6 +1133,8 @@ export component ProfileChoiceList inherits Rectangle {
         VScrollBar {
             content-height: choice-flick.content-height;
             content-y <=> choice-flick.content-y;
+            fade-width: choice-flick.width;
+            fade-color: Theme.bg-sunken;
         }
     }
 }
@@ -1092,6 +1286,8 @@ export component ConnectionModal inherits Rectangle {
     property <bool> profile-read-only: field-profile-enabled && ConnectionEditor.profile-read-only(field-profile-id);
     callback save();
     save => { ConnectionEditor.saved(ConnectionEditor.form()); }
+    callback save-and-open();
+    save-and-open => { ConnectionEditor.saved-and-opened(ConnectionEditor.form()); }
     callback cancel();
     cancel => { ConnectionEditor.open = false; }
     // checks that the form's connection can be reached; Rust fills the three below
@@ -1128,7 +1324,8 @@ export component ConnectionModal inherits Rectangle {
         cross-axis-alignment: center;
 
         card := Rectangle {
-            width: Theme.px(440px);
+            // wider when the buttons need it (longer in some languages)
+            width: max(Theme.px(440px), buttons.min-width + 2 * Theme.px(16px));
             background: Theme.bg-elevated;
             border-radius: Theme.radius-lg;
             border-width: 1px;
@@ -1369,11 +1566,11 @@ export component ConnectionModal inherits Rectangle {
                     overflow: elide;
                 }
 
-                HorizontalLayout {
+                buttons := HorizontalLayout {
                     height: Theme.px(28px);
                     spacing: Theme.px(8px);
-                    // removing is one click to arm, a second to do it: the
-                    // button stays armed until the form is closed
+                    // removing is one click to arm, a second to do it: while armed, the button
+                    // has the row to itself with Cancel, which disarms it
                     if root.is-edit: ModalButton {
                         text: root.confirming-delete ? @tr("Click again to delete") : @tr("Delete");
                         danger: true;
@@ -1387,12 +1584,22 @@ export component ConnectionModal inherits Rectangle {
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
-                    ModalButton {
+                    if !root.confirming-delete: ModalButton {
                         text: root.testing ? @tr("Testing…") : @tr("Test connection");
                         clicked => { if !root.testing { root.test(); } }
                     }
-                    ModalButton { text: @tr("Cancel"); clicked => { root.cancel(); } }
-                    ModalButton { text: @tr("Save"); primary: true; clicked => { root.save(); } }
+                    ModalButton {
+                        text: @tr("Cancel");
+                        clicked => {
+                            if root.confirming-delete {
+                                root.confirming-delete = false;
+                            } else {
+                                root.cancel();
+                            }
+                        }
+                    }
+                    if !root.confirming-delete: ModalButton { text: @tr("Save"); primary: root.is-edit; clicked => { root.save(); } }
+                    if !root.is-edit: ModalButton { text: @tr("Save and open"); primary: true; clicked => { root.save-and-open(); } }
                 }
             }
         }

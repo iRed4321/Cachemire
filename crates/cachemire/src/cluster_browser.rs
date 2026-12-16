@@ -6,6 +6,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::app::App;
 use crate::error::Localize;
+use crate::latest::Latest;
 use crate::t;
 use crate::{ClusterBrowser, ClusterFound, ConnectionEditor, ConnectionForm, MainWindow};
 use cachemire_core::connection::KubeSettings;
@@ -18,8 +19,8 @@ pub struct Browsing {
     // a pick fills the open form in, rather than a new one
     into_form: bool,
     found: Vec<Found>,
-    // bumped by each look and by closing: a look still on its way is then stale
-    generation: u64,
+    // a ticket per look: another look, or closing, stops it and drops what it finds
+    looks: Latest,
 }
 
 /// Opens the dialog on EKS cluster `cluster` of the profile listed, to add a connection.
@@ -70,8 +71,8 @@ fn open(app: &App, window: &MainWindow, source: KubeSettings, into_form: bool, t
     let namespace = source.namespace.clone();
     {
         let mut browsing = app.browsing.borrow_mut();
-        let generation = browsing.generation + 1;
-        *browsing = Browsing { source, into_form, found: Vec::new(), generation };
+        let looks = std::mem::take(&mut browsing.looks);
+        *browsing = Browsing { source, into_form, found: Vec::new(), looks };
     }
     let browser = window.global::<ClusterBrowser>();
     browser.set_title(title.into());
@@ -84,10 +85,9 @@ fn open(app: &App, window: &MainWindow, source: KubeSettings, into_form: bool, t
 
 /// Looks through `namespace` ("" for all) of the cluster.
 fn look(app: &App, window: &MainWindow, namespace: &str) {
-    let (source, generation) = {
-        let mut browsing = app.browsing.borrow_mut();
-        browsing.generation += 1;
-        (browsing.source.clone(), browsing.generation)
+    let (source, ticket) = {
+        let browsing = app.browsing.borrow();
+        (browsing.source.clone(), browsing.looks.next())
     };
     let browser = window.global::<ClusterBrowser>();
     browser.set_busy(true);
@@ -95,14 +95,16 @@ fn look(app: &App, window: &MainWindow, namespace: &str) {
     browser.set_status(t!("Looking through the cluster…").as_ref().into());
     let namespace = namespace.trim().to_string();
     tracing::info!(namespace = %namespace, "looking through the cluster (\"\" for every namespace)");
-    crate::app::spawn(&app.rt, async move { kube_tunnel::discover(&source, &namespace).await }, move |app, window, result| {
-        if app.browsing.borrow().generation != generation {
-            tracing::debug!("a look through the cluster ended after another began or the dialog closed: dropped");
-            return;
-        }
+    let discovered = ticket.clone().run(async move { kube_tunnel::discover(&source, &namespace).await });
+    crate::app::spawn(&app.rt, discovered, move |app, window, result| {
+        let result = match result {
+            Ok(Some(found)) if ticket.is_latest() => found.map_err(Into::into),
+            Err(e) if ticket.is_latest() => Err(e),
+            _ => return tracing::debug!("a look through the cluster stopped as another began or the dialog closed"),
+        };
         let browser = window.global::<ClusterBrowser>();
         browser.set_busy(false);
-        match result.and_then(|found| found.map_err(Into::into)) {
+        match result {
             Ok(discovery) => {
                 tracing::info!(
                     found = discovery.found.len(),
@@ -241,7 +243,7 @@ fn pick(app: &App, window: &MainWindow, index: usize) {
 }
 
 fn close(app: &App, window: &MainWindow) {
-    app.browsing.borrow_mut().generation += 1;
+    app.browsing.borrow().looks.stop();
     window.global::<ClusterBrowser>().set_open(false);
 }
 

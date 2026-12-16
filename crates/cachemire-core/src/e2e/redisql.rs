@@ -33,7 +33,7 @@ fn a_script_joins_a_hash_with_a_string_and_filters_with_its_variables() {
     let state = redis.state();
 
     let script = "var shop = 'eu';\nFROM KEY 'orders:&shop' AS o JOIN KEY 'customers' AS c ON o.customer = c.cid\nWHERE o.status = 'paid'\nSELECT o.id, c.name, o.total";
-    let mut results = block_on(run_script(&state, None, script));
+    let mut results = block_on(run_script(&state, E2E, script));
     assert_eq!(results.len(), 1);
     let output = results.remove(0).output.unwrap();
     assert!(!output.truncated && !output.sources_truncated);
@@ -51,7 +51,7 @@ fn each_query_of_a_script_gives_its_rows_until_one_names_a_key_that_isnt_there()
     let state = redis.state();
 
     let script = "FROM KEY 'customers' AS c SELECT c.name;\nFROM KEY 'missing' AS m;\nFROM KEY 'customers'";
-    let results = block_on(run_script(&state, None, script));
+    let results = block_on(run_script(&state, E2E, script));
     assert_eq!(results.len(), 2, "the script stops at the error");
     let names: Vec<Value> = results[0].output.as_ref().unwrap().rows.iter().map(|row| row["c.name"].clone()).collect();
     assert_eq!(names, [json!("Ada"), json!("Linus")]);
@@ -71,7 +71,7 @@ fn the_field_names_a_key_offers_come_from_its_first_records() {
     redis.run(&["RPUSH", "a-list", "x"]);
     let state = redis.state();
 
-    let names = |key: &str| block_on(field_names(&state, None, key)).unwrap();
+    let names = |key: &str| block_on(field_names(&state, E2E, key)).unwrap();
     assert_eq!(names("orders:eu"), ["id", "customer", "status", "total"], "the hash's values that are objects, in order");
     assert_eq!(names("customers"), ["cid", "name"]);
     assert_eq!(names("single"), ["a", "b"]);
@@ -86,7 +86,7 @@ fn a_hash_field_that_isnt_json_stops_the_query_naming_the_key_and_field() {
     redis.run(&["HSET", "broken", "fine", r#"{"a":1}"#, "bad", "not json"]);
     let state = redis.state();
 
-    let results = block_on(run_script(&state, None, "FROM KEY 'broken'"));
+    let results = block_on(run_script(&state, E2E, "FROM KEY 'broken'"));
     match &results[0].output {
         Err(crate::error::Error::Query(QueryError::FieldJson { key, field, .. })) => {
             assert_eq!((key.as_str(), field.as_str()), ("broken", "bad"))

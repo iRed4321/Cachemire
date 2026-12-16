@@ -79,24 +79,26 @@ pub fn prepare() {
 }
 
 /// Fills the open menu's list (`Preferences.font-options`), reading the installed fonts
-/// first on a thread of their own if that's not done yet.
-pub fn request(window: &MainWindow, mono: bool, filter: String) {
+/// first on one of `rt`'s blocking threads if that's not done yet.
+pub fn request(window: &MainWindow, rt: &tokio::runtime::Handle, mono: bool, filter: String) {
     let preferences = window.global::<Preferences>();
     if let Some(installed) = INSTALLED.get() {
         preferences.set_font_options(ModelRc::new(VecModel::from(options(installed, mono, &filter))));
         return;
     }
     preferences.set_fonts_loading(true);
-    let weak = window.as_weak();
-    std::thread::spawn(move || {
-        let installed = INSTALLED.get_or_init(read_installed);
-        let _ = slint::invoke_from_event_loop(move || {
-            let Some(window) = weak.upgrade() else { return };
+    crate::app::spawn_blocking(
+        rt,
+        || INSTALLED.get_or_init(read_installed),
+        move |_, window, installed| {
             let preferences = window.global::<Preferences>();
             preferences.set_fonts_loading(false);
-            preferences.set_font_options(ModelRc::new(VecModel::from(options(installed, mono, &filter))));
-        });
-    });
+            match installed {
+                Ok(installed) => preferences.set_font_options(ModelRc::new(VecModel::from(options(installed, mono, &filter)))),
+                Err(e) => tracing::error!("reading the installed fonts failed: {e}"),
+            }
+        },
+    );
 }
 
 /// Gives the interface and the values the fonts picked ("" for the app's own).

@@ -9,6 +9,11 @@ this crate; see [architecture](crate::wiki::architecture) for the layers and
 ## Where to look
 
 - `ui/main.slint`: the root `MainWindow`, layout, overlays, global shortcuts, zoom, toast, hover hint.
+- `ui/components/notifications.slint`: the notifications at the bottom right, under the dialogs, each kept until
+  dismissed, with an optional link and button; one without a button also leaves after 5 s without the pointer
+  on it (a `Timer` in `NotificationCard`). [`crate::notifications`] shows them (`show` returns an id for
+  `dismiss`, `failed` titles a failure with its reason), opens their link and runs their button. A dismissed
+  one is marked `leaving`: it slides out to the right, fading, then is taken out of the model.
 - `ui/globals.slint`: one global per feature (state + callbacks Rust answers).
 - `ui/components/*.slint`: the widgets and dialogs; `types.slint` holds the shared enums and structs,
   `theme.slint` the `Theme` global.
@@ -69,7 +74,7 @@ main.slint            MainWindow  (root, overlays, shortcuts, zoom, toast, hint)
 | `globals.slint` | the feature globals (table below) and the `ConnectionView` struct |
 | `components/theme.slint` | `Theme` global: colors, fonts, zoom, metrics |
 | `components/types.slint` | enums (`ConnectionStatus`, `TreeRowKind`, `KeyView`, `SearchScope`, `ProfileTint`, `ShortcutAction`...) and structs (`KeyspaceRowData`, `TabData`, `SearchRowData`...) |
-| `components/widgets.slint` | `Hint` global, `IconButton`, `CheckBox`, `FloatingCard`, `PastePopup`/`TextMenuPopup`, `VScrollBar`/`HScrollBar`, `WheelScroller`, `HResizeHandle`/`VResizeHandle`, `ModalButton`, `SegmentedToggle`... |
+| `components/widgets.slint` | `Hint` global, `IconButton`, `CheckBox`, `FloatingCard`, `PastePopup`/`TextMenuPopup`, `VScrollBar`/`HScrollBar`, `EdgeFade`, `WheelScroller`, `HResizeHandle`/`VResizeHandle`, `ModalButton`, `SegmentedToggle`... |
 | `components/icons.slint` | ~40 `Icon*` components |
 | `components/title-bar.slint` | the custom title bar (the window has `no-frame: true`) |
 | `components/connection-picker.slint` | `ConnectionDropdown` (the connection list), `ProfileChip`, `ConnectionModal` (the connection form), SSH fields |
@@ -110,6 +115,9 @@ to them.
 | `KeyScroll`, `ExportPrefs` (in `key-detail-types.slint`) | scroll positions and open rows; export format switches | `key_detail::scroll`, [`crate::tabs`] (saves them per tab), [`crate::settings`] |
 | `ValueEditor`, `KeyNameDialog`, `FolderDeleteDialog` | edit modals | `key_detail::edit`, `keyspace::edit` |
 | `KeyringDialog`, `SecretsPrompt`, `HostKeyDialog` | secret and SSH-trust prompts | [`crate::keyring_dialogs`], [`crate::host_key_dialog`] |
+| `ClusterBrowser` (declared in its component file) | "Find Redis" in a Kubernetes cluster | [`crate::cluster_browser`] |
+| `Notifications` (declared in its component file) | the notifications stacked in a corner: text, link, button | [`crate::notifications`] |
+| `ScopeColor`, `Formats` (in `key-detail-widgets.slint`) | the smart box's scope colors; the names of the "Show as" formats | Slint-only (`key_detail::formats` follows the order of `Formats.names`) |
 | `Theme` | design tokens, zoom, profile tint | zoom is Slint-only; the tint is set from [`crate::connections::profiles`] |
 | `Hint` | the hover tooltip | Slint-only (components raise it, `main.slint` draws it) |
 
@@ -129,9 +137,14 @@ to them.
   swapped for a spare hue when it would be taken for the accent, the highlight or another one.
   A syntax theme (`theme::SYNTAXES`) gives the token colors of [`Paint`](crate::theme::Paint), each
   brought closer to the text color when it would not read on the background. Both are picked in the
-  Display settings (`Preferences.theme`, `syntax-theme`); picking one applies it, bumps
-  `Theme.paint-tick` (the query box is colored again) and shows the tab again (`tabs::repaint`).
-  It also refills the Display page's preview (`Preferences.sample-*`, from
+  Display settings: a mode (follow the system, dark, light: `Preferences.theme-mode`), a dark and a light
+  theme (`dark-theme`, `light-theme`; a theme is dark when its background is, [`is_dark`](crate::theme::is_dark))
+  and `syntax-theme`; picking one applies it, bumps `Theme.paint-tick` (the query box is colored again)
+  and shows the tab again (`tabs::repaint`). [`theme::picked`](crate::theme::picked) reads them, a single
+  `theme` saved by an older version giving its side's theme and the mode. Following the system, the mode is
+  Slint's `Palette.color-scheme` (`MainWindow.system-dark`, its change calling `system-scheme-changed`),
+  or until Slint knows it the system's answer read once (`theme/system.rs`); dark when neither says.
+  `apply` also refills the Display page's preview (`Preferences.sample-*`, from
   [`key_detail::display_sample`](crate::key_detail::display_sample)), colored as the rows are. The
   preview (`DisplayPreview`) shows on the Display page, and above the search's results when they hold
   the theme, syntax or font settings. Profile colors (`profile-color`) are fixed.
@@ -143,7 +156,7 @@ to them.
   at the top of the file, unless the Display settings picked installed ones (`ui_font`, `mono_font`,
   "" for these; [`fonts::apply`](crate::fonts::apply) sets them). The menus' lists come from
   [`fonts::request`](crate::fonts::request): the families fontique finds (as Slint does), read once on a
-  thread of their own, started when the Fonts section shows (`fonts-shown`, [`fonts::prepare`](crate::fonts::prepare)); a family is monospaced when its `i`, `M`, `W` and `a` take one width, one lacking
+  thread of their own (a blocking thread of the runtime when a menu waits on them), started when the Fonts section shows (`fonts-shown`, [`fonts::prepare`](crate::fonts::prepare)); a family is monospaced when its `i`, `M`, `W` and `a` take one width, one lacking
   them is left out. The list floats over the Settings window: its button writes where it is in the
   `FontMenu` global (`settings.slint`), and `SettingsModal` draws it under the button, or above it. Roboto has no 600 weight, so 600 renders as Bold.
 - **Zoom**: `Theme.zoom` (1.0 = 100%, bounds 0.6..2.0, step 0.1 in `main.slint`). The Display setting
@@ -187,10 +200,15 @@ The pieces:
   is gone the work is dropped.
 - **Models.** Lists are `ModelRc<VecModel<Row>>` set whole with `set_xxx(ModelRc::new(VecModel::from(rows)))`.
   Big, incrementally changing lists use a custom model: the keyspace tree's `TreeRows`
-  (`keyspace/rows.rs`) inserts and removes many rows in one pass.
-- **Epoch counters.** Late results are dropped by comparing a counter taken at start (`view_epoch` in
-  the key panel, `generation` in the keyspace walk, `run` in search tabs); see
-  [keys_and_tabs](crate::wiki::keys_and_tabs).
+  (`keyspace/rows.rs`) inserts and removes many rows in one pass. The tree's repeater runs over the
+  rows in view only (`window-start`, `window-count` in `keyspace-panel.slint`), each instance reading
+  `rows[i]`, so a folder of any size makes a screenful of elements.
+- **Handlers are functions.** A callback Rust answers (`on_x`) calls a named function, and Rust code
+  that needs the same calls that function, never `invoke_x`: no re-entry through Slint while a
+  `RefCell` of [`App`](crate::app::App) may be borrowed. `invoke_x` is for callbacks Slint implements.
+- **Tickets.** Late results are dropped by a ticket taken at start (a [`Latest`](crate::latest::Latest):
+  the keyspace walk, `run` in search and query tabs), which also stops the work, or by a counter
+  (`view_epoch` in the key panel); see [state](crate::wiki::state).
 - **Ticks.** To trigger something that is not a value (re-scroll the same row, refocus, pulse), Rust or
   Slint bumps an `int` property (`KeyTree.scroll-tick`, `KeyScroll.refocus-tick`, `toast-tick`,
   `pretty-ready-tick`) and the other side reacts with `changed` or a re-read.
@@ -268,15 +286,16 @@ never steals input) kept inside the window.
 
 ## 7. Shortcuts
 
-[`crate::shortcuts`] owns the keys of the app's own actions. Eleven `Spec`s (action, settings code,
-`Scope`, default chords) give: zoom in/out/reset, search, close tab (scope `Window`); run statement/script,
+[`crate::shortcuts`] owns the keys of the app's own actions. Thirteen `Spec`s (action, settings code,
+`Scope`, default chords) give: zoom in/out/reset, search, close tab, connection list, refresh (scope `Window`); run statement/script,
 suggest, history previous/next (scope `Query`); save value (scope `ValueEditor`). Keys chosen in
 Settings are stored in the settings and applied by `set_keys` to the `Shortcuts` global as Slint
 `keys` values.
 
 - Window-wide actions are `KeyBinding { keys: Shortcuts.zoom-in; activated => ..}` elements in
-  `main.slint`'s `root-scope` `FocusScope`; the query box (which must see keys before its text input)
-  asks the pure callback `Shortcuts.pressed(keys, event)`, which Rust answers by matching a `Chord`.
+  `main.slint`'s `root-scope` `FocusScope`. Every dialog sits under it, so the keys a dialog leaves
+  reach them: all but zoom are `enabled: !modal-open`, and so is the Esc handling below. The query
+  box (which must see keys before its text input) asks the pure callback `Shortcuts.pressed(keys, event)`, which Rust answers by matching a `Chord`.
 - Recording: the settings page sets `Shortcuts.recording`; the next key press reaches the `recorded`
   callback, `bind` refuses chords that overlap another in the same or the window scope, or are
   function keys, and says why via `Refused::message`.
@@ -351,6 +370,11 @@ left out (icons are, being `Path`s). The conventions:
   with velocity, optionally sideways; the key panel's list and table use custom `VScrollBar`/`HScrollBar`
   (thicker, appear near the edge: `view-scrollbar-reach`, `linger`). Scroll *restore* per tab is in the
   `KeyScroll` global (see [keys_and_tabs](crate::wiki::keys_and_tabs)).
+- **Edge fades**: every scroll area fades its content into its background at an edge with more past it
+  (`EdgeFade`, `widgets.slint`), so it shows it scrolls while its bar is hidden. A scroll bar draws it
+  over its area given `fade-width` (`fade-height`) and `fade-color`; an area with no bar, or with
+  something drawn over it that the fade must stay under (a table's titles, the button back to the top),
+  places its own `EdgeFade`. A new scroll area gets one too.
 - **Tab dragging**: tab items have `drag-started`/`drag-moved`/`drag-ended`; the bar then calls
   `TabStrip.reordered(key, index)`.
 

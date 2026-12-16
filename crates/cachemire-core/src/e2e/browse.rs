@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 /// One level under `prefix`, its batches put together: the folders, and each key's type.
 fn level(state: &crate::state::AppState, prefix: &str) -> (Vec<String>, BTreeMap<String, RedisValueType>) {
     let mut batches: Vec<NamespaceBatch> = Vec::new();
-    block_on(scan_namespaces(state, None, &key(prefix), ":", || true, |batch| batches.push(batch))).unwrap();
+    block_on(scan_namespaces(state, E2E, &key(prefix), ":", || true, |batch| batches.push(batch))).unwrap();
     let mut folders: Vec<String> = batches.iter().flat_map(|b| b.folders.iter().map(KeyName::id)).collect();
     folders.sort();
     let keys = batches.into_iter().flat_map(|b| b.keys).map(|k| (k.name.id(), k.key_type)).collect();
@@ -70,14 +70,24 @@ fn a_name_that_isnt_utf8_comes_back_to_the_same_bytes() {
     assert_eq!(id, "bin:\\xff\\xfe-k", "its id writes the bytes that aren't UTF-8");
     assert_eq!(kind, RedisValueType::Hash);
     assert_eq!(key(&id).as_bytes(), name);
-    let details = block_on(crate::explorer::get_key_details(&state, None, &key(&id), 100, 100, None, false)).unwrap();
+    let details = block_on(crate::explorer::get_key_details(&state, E2E, &key(&id), 100, 100, None, false)).unwrap();
     assert_eq!(details.value, serde_json::json!({"f": "v"}), "the key is read by its exact name");
 }
 
 /// Every batch of a walk of the database.
 fn walk(state: &crate::state::AppState, max_keys: usize) -> Vec<WalkBatch> {
     let mut batches = Vec::new();
-    block_on(walk_keyspace(state, None, max_keys, || true, |batch| batches.push(batch))).unwrap();
+    block_on(walk_keyspace(
+        state,
+        E2E,
+        max_keys,
+        || true,
+        |batch| {
+            batches.push(batch);
+            std::future::ready(())
+        },
+    ))
+    .unwrap();
     batches
 }
 
@@ -118,7 +128,17 @@ fn a_walk_stops_once_it_has_its_fill_of_keys_or_is_called_off() {
     assert!(last.scanned >= 1000 && last.scanned < 3000);
 
     let mut called = 0;
-    block_on(walk_keyspace(&state, None, 100_000, || false, |_| called += 1)).unwrap();
+    block_on(walk_keyspace(
+        &state,
+        E2E,
+        100_000,
+        || false,
+        |_| {
+            called += 1;
+            std::future::ready(())
+        },
+    ))
+    .unwrap();
     assert_eq!(called, 0, "a walk no longer wanted hands nothing over");
 }
 

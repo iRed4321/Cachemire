@@ -3,16 +3,19 @@
 //! persistence and the credential store stay in core.
 
 use crate::error::Localize;
+use cachemire_core::connection::kube_tunnel;
 use cachemire_core::error::Error;
 use cachemire_core::secret_vault::{SecretsPolicy, staged};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::runtime::Handle;
 
 use crate::app::App;
-use crate::{ExportPrefs, KeyView, LanguageSetting, MainWindow, OpeningView, Preferences, SshProfileForm, SshProfileRowData, Theme};
+use crate::{
+    ConnectionEditor, ExportPrefs, KeyView, LanguageSetting, MainWindow, OpeningView, Preferences, SshProfileForm, SshProfileRowData, Theme,
+};
 use cachemire_core::i18n::Language;
 use cachemire_core::settings::OpeningView as StoredView;
 use cachemire_core::state::AppState;
@@ -64,30 +67,32 @@ fn save_profile(state: &AppState, form: &SshProfileForm, policy: SecretsPolicy) 
 /// store (a first-time setup, an unlock prompt). If the keyring is unavailable, the user is
 /// asked whether to keep the password in the settings file.
 fn save_profile_off_thread(app: &Rc<App>, form: SshProfileForm, policy: SecretsPolicy) {
-    let state = app.state.clone();
-    app.rt.spawn_blocking(move || {
-        let result = save_profile(&state, &form, policy);
+    let (state, saved) = (app.state.clone(), form.clone());
+    let save = move || {
+        let result = save_profile(&state, &saved, policy);
         if result.is_ok() {
             drop_profile_pools(&state);
         }
-        crate::app::later(move |app, window| match result {
+        result
+    };
+    crate::app::spawn_blocking(&app.rt, save, move |app, window, saved| {
+        match saved.inspect_err(|e| tracing::error!("saving the SSH profile failed: {e}")).flatten() {
             Ok(()) => {
                 window.global::<Preferences>().set_ssh_profile_editing(false);
                 refresh(window, &app.state);
             }
             Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
-                let retry = Box::new(move |app: &Rc<App>, _: &MainWindow, policy| save_profile_off_thread(app, form, policy));
-                crate::keyring_dialogs::ask_keyring(app, window, false, retry);
+                crate::keyring_dialogs::ask_keyring(app, window, false, move |app, _, policy| save_profile_off_thread(app, form, policy));
             }
             Err(e) => window.global::<Preferences>().set_error(e.localized().into()),
-        });
+        }
     });
 }
 
 /// Drops the open pools of the connections whose SSH tunnel logs in with the
 /// active profile: they'd go on using the profile as it was.
 fn drop_profile_pools(state: &AppState) {
-    let connections = state.connections.lock().list_state().connections;
+    let connections = state.connections.lock().list();
     for connection in connections.iter().filter(|c| c.ssh.as_ref().is_some_and(|ssh| ssh.username.is_empty())) {
         state.redis_connections.invalidate(&connection.id);
     }
@@ -102,6 +107,37 @@ fn saved(window: &MainWindow, result: Result<(), Error>, apply: impl FnOnce(&Mai
             apply(window);
         }
         Err(e) => window.global::<Preferences>().set_error(e.localized().into()),
+    }
+}
+
+/// The image a temporary relay pod runs when neither its connection nor the settings name one,
+/// without its digest.
+fn builtin_relay_image() -> &'static str {
+    kube_tunnel::DEFAULT_RELAY_IMAGE.split('@').next().unwrap_or_default()
+}
+
+/// Shows the connection form's relay image field the image it falls back to.
+fn show_default_relay_image(window: &MainWindow, image: &str) {
+    let image = match image.trim() {
+        "" => builtin_relay_image(),
+        image => image,
+    };
+    window.global::<ConnectionEditor>().set_kube_default_relay_image(image.into());
+}
+
+/// The handler of a setting picked in the window: `save` stores the value, then the outcome
+/// is shown as [`saved`] does, `apply` giving the window its own copy of the new value.
+fn bind<T: Clone + 'static>(
+    window: &MainWindow,
+    state: &Arc<AppState>,
+    save: impl Fn(&Arc<AppState>, T) -> Result<(), Error> + 'static,
+    apply: impl Fn(&MainWindow, &Arc<AppState>, T) + 'static,
+) -> impl Fn(T) + 'static {
+    let (weak, state) = (window.as_weak(), state.clone());
+    move |value| {
+        let Some(window) = weak.upgrade() else { return };
+        let result = save(&state, value.clone());
+        saved(&window, result, |window| apply(window, &state, value));
     }
 }
 
@@ -128,10 +164,10 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-/// Gives the window the colors of the theme and syntax theme the settings hold.
+/// Gives the window the colors of the themes and syntax theme the settings hold.
 fn apply_theme(window: &MainWindow, state: &AppState) {
     let settings = state.settings.lock();
-    crate::theme::apply(window, settings.theme(), settings.syntax_theme());
+    crate::theme::apply(window, &crate::theme::picked(&settings), settings.syntax_theme());
 }
 
 /// Gives the interface and the values the fonts the settings hold.
@@ -147,6 +183,7 @@ fn repaint(window: &MainWindow, state: &AppState) {
 }
 
 pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
+    let prefs = window.global::<Preferences>();
     refresh(window, &state);
     window.global::<Preferences>().on_search_matches(|query, text| found(&query, &text));
     window.global::<Preferences>().set_language(to_setting(state.settings.lock().language()));
@@ -159,6 +196,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
     window.global::<Preferences>().set_server_search(state.settings.lock().server_search());
     window.global::<Preferences>().set_check_updates_at_startup(state.settings.lock().check_updates_at_startup());
     window.global::<Preferences>().set_restore_session(state.settings.lock().restore_session());
+    window.global::<Preferences>().set_pins_by_cloud_profile(state.settings.lock().pins_by_cloud_profile());
     let hold_shutdown = state.settings.lock().hold_shutdown();
     window.global::<Preferences>().set_hold_shutdown(hold_shutdown);
     #[cfg(windows)]
@@ -169,15 +207,12 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
     window.global::<ExportPrefs>().set_header_escaped(export_escaped);
 
     // the export format buttons: saved as what new tabs start with; open tabs keep their own
-    window.global::<Preferences>().on_export_escaped_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |escaped| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_export_escaped(escaped);
-            saved(&window, result, |window| window.global::<Preferences>().set_export_escaped(escaped));
-        }
-    });
+    prefs.on_export_escaped_selected(bind(
+        window,
+        &state,
+        |s, on: bool| s.settings.lock().set_export_escaped(on),
+        |w, _, on| w.global::<Preferences>().set_export_escaped(on),
+    ));
     let (opening, last_table) = {
         let settings = state.settings.lock();
         (settings.opening_view(), settings.last_view_table())
@@ -190,20 +225,18 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
     window.global::<Preferences>().set_last_view(if last_table { KeyView::Table } else { KeyView::Fields });
 
     // the view new key tabs start on: saved, and used by the next tab opened
-    window.global::<Preferences>().on_opening_view_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |view| {
-            let Some(window) = weak.upgrade() else { return };
-            let stored = match view {
+    prefs.on_opening_view_selected(bind(
+        window,
+        &state,
+        |s, view: OpeningView| {
+            s.settings.lock().set_opening_view(match view {
                 OpeningView::Fields => StoredView::Fields,
                 OpeningView::Table => StoredView::Table,
                 OpeningView::Last => StoredView::Last,
-            };
-            let result = state.settings.lock().set_opening_view(stored);
-            saved(&window, result, |window| window.global::<Preferences>().set_opening_view(view));
-        }
-    });
+            })
+        },
+        |w, _, view| w.global::<Preferences>().set_opening_view(view),
+    ));
 
     // a view picked in a key's tab: kept, for new tabs to start on when the setting says so
     window.global::<Preferences>().on_view_picked({
@@ -220,156 +253,180 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
     window.global::<Preferences>().set_search_depth(state.settings.lock().search_depth() as i32);
 
     // how deep into a key the global search reads: saved, and used by the next search
-    window.global::<Preferences>().on_search_depth_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |depth| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_search_depth(depth as u32);
-            saved(&window, result, |window| window.global::<Preferences>().set_search_depth(depth));
-        }
-    });
+    prefs.on_search_depth_selected(bind(
+        window,
+        &state,
+        |s, depth: i32| s.settings.lock().set_search_depth(depth as u32),
+        |w, _, depth| w.global::<Preferences>().set_search_depth(depth),
+    ));
 
     // the experimental search on the server: saved, and used by the next search
-    window.global::<Preferences>().on_server_search_toggled({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |enabled| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_server_search(enabled);
-            saved(&window, result, |window| window.global::<Preferences>().set_server_search(enabled));
-        }
-    });
+    prefs.on_server_search_toggled(bind(
+        window,
+        &state,
+        |s, on: bool| s.settings.lock().set_server_search(on),
+        |w, _, on| w.global::<Preferences>().set_server_search(on),
+    ));
 
     // the update check at startup: saved, and done from the next start on
-    window.global::<Preferences>().on_check_updates_at_startup_toggled({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |enabled| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_check_updates_at_startup(enabled);
-            saved(&window, result, |window| window.global::<Preferences>().set_check_updates_at_startup(enabled));
-        }
-    });
+    prefs.on_check_updates_at_startup_toggled(bind(
+        window,
+        &state,
+        |s, on: bool| s.settings.lock().set_check_updates_at_startup(on),
+        |w, _, on| w.global::<Preferences>().set_check_updates_at_startup(on),
+    ));
+
+    // updates installed in the background (Windows): saved, and followed from the next start on
+    window.global::<Preferences>().set_background_updates(state.settings.lock().background_updates());
+    prefs.on_background_updates_toggled(bind(
+        window,
+        &state,
+        |s, on: bool| s.settings.lock().set_background_updates(on),
+        |w, _, on| w.global::<Preferences>().set_background_updates(on),
+    ));
 
     window.global::<Preferences>().set_accept_new_ssh_host_keys(state.settings.lock().accept_new_ssh_host_keys());
-    window.global::<Preferences>().on_accept_new_ssh_host_keys_toggled({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |enabled| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.set_accept_new_ssh_host_keys(enabled);
-            saved(&window, result, |window| window.global::<Preferences>().set_accept_new_ssh_host_keys(enabled));
-        }
-    });
+    prefs.on_accept_new_ssh_host_keys_toggled(bind(
+        window,
+        &state,
+        |s, on: bool| s.set_accept_new_ssh_host_keys(on),
+        |w, _, on| w.global::<Preferences>().set_accept_new_ssh_host_keys(on),
+    ));
+
+    // the default relay image: the field keeps what is typed, the connection form's placeholder follows
+    prefs.set_builtin_relay_image(builtin_relay_image().into());
+    prefs.set_relay_image(state.settings.lock().relay_image().into());
+    show_default_relay_image(window, state.settings.lock().relay_image());
+    prefs.on_relay_image_edited(bind(
+        window,
+        &state,
+        |s, image: SharedString| s.settings.lock().set_relay_image(&image),
+        |w, _, image| show_default_relay_image(w, &image),
+    ));
 
     // reopening the last connection at startup: saved; turned off, what was kept of it goes
-    window.global::<Preferences>().on_restore_session_toggled({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |enabled| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_restore_session(enabled);
-            if result.is_ok() && !enabled {
-                crate::last_session::forget(&state);
+    prefs.on_restore_session_toggled(bind(
+        window,
+        &state,
+        |s, on: bool| {
+            let result = s.settings.lock().set_restore_session(on);
+            if result.is_ok() && !on {
+                crate::last_session::forget(s);
             }
-            saved(&window, result, |window| window.global::<Preferences>().set_restore_session(enabled));
-        }
-    });
+            result
+        },
+        |w, _, on| w.global::<Preferences>().set_restore_session(on),
+    ));
+
+    // the pinned AWS connections by profile: saved, and followed the next time the list opens
+    prefs.on_pins_by_cloud_profile_toggled(bind(
+        window,
+        &state,
+        |s, on: bool| s.settings.lock().set_pins_by_cloud_profile(on),
+        |w, _, on| w.global::<Preferences>().set_pins_by_cloud_profile(on),
+    ));
 
     // holding a Windows shutdown while the app is open: saved, and followed from the next one
-    window.global::<Preferences>().on_hold_shutdown_toggled({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |enabled| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_hold_shutdown(enabled);
+    prefs.on_hold_shutdown_toggled(bind(
+        window,
+        &state,
+        |s, on: bool| s.settings.lock().set_hold_shutdown(on),
+        |w, _, on| {
             #[cfg(windows)]
-            if result.is_ok() {
-                crate::shutdown::set_hold(enabled);
-            }
-            saved(&window, result, |window| window.global::<Preferences>().set_hold_shutdown(enabled));
-        }
-    });
+            crate::shutdown::set_hold(on);
+            w.global::<Preferences>().set_hold_shutdown(on)
+        },
+    ));
 
-    // the theme and syntax theme lists: saved, and applied at once to all that is shown
-    window.global::<Preferences>().on_theme_selected({
+    // the theme mode, the dark and light themes and the syntax theme: saved, and applied at
+    // once to all that is shown
+    prefs.on_theme_mode_selected(bind(
+        window,
+        &state,
+        |s, mode| s.settings.lock().set_theme_mode(crate::theme::from_slint(mode)),
+        |w, s, _| repaint(w, s),
+    ));
+    prefs.on_dark_theme_selected(bind(
+        window,
+        &state,
+        |s, id: SharedString| s.settings.lock().set_dark_theme(&id),
+        |w, s, _| repaint(w, s),
+    ));
+    prefs.on_light_theme_selected(bind(
+        window,
+        &state,
+        |s, id: SharedString| s.settings.lock().set_light_theme(&id),
+        |w, s, _| repaint(w, s),
+    ));
+    // the system went dark or light: a window following it takes its other theme
+    window.global::<Preferences>().on_system_scheme_changed({
         let weak = window.as_weak();
         let state = state.clone();
-        move |id| {
+        move |dark, known| {
             let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_theme(&id);
-            saved(&window, result, |window| repaint(window, &state));
+            if !known {
+                return;
+            }
+            crate::theme::system_changed(dark);
+            let following = crate::theme::picked(&state.settings.lock()).mode == cachemire_core::settings::ThemeMode::System;
+            let shown = window.global::<Preferences>().get_dark_in_use();
+            if following && shown != dark {
+                repaint(&window, &state);
+            }
         }
     });
-    window.global::<Preferences>().on_syntax_theme_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |id| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_syntax_theme(&id);
-            saved(&window, result, |window| repaint(window, &state));
-        }
-    });
+    prefs.on_syntax_theme_selected(bind(
+        window,
+        &state,
+        |s, id: SharedString| s.settings.lock().set_syntax_theme(&id),
+        |w, s, _| repaint(w, s),
+    ));
 
     // the two font menus: their lists, and the font picked, saved and applied at once
     window.global::<Preferences>().on_fonts_requested({
-        let weak = window.as_weak();
+        let (weak, rt) = (window.as_weak(), rt.clone());
         move |mono, filter| {
             let Some(window) = weak.upgrade() else { return };
-            crate::fonts::request(&window, mono, filter.to_string());
+            crate::fonts::request(&window, &rt, mono, filter.to_string());
         }
     });
     window.global::<Preferences>().on_fonts_shown(crate::fonts::prepare);
-    window.global::<Preferences>().on_ui_font_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |family| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_ui_font(&family);
-            saved(&window, result, |window| apply_fonts(window, &state));
-        }
-    });
-    window.global::<Preferences>().on_mono_font_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |family| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_mono_font(&family);
-            saved(&window, result, |window| apply_fonts(window, &state));
-        }
-    });
+    prefs.on_ui_font_selected(bind(
+        window,
+        &state,
+        |s, family: SharedString| s.settings.lock().set_ui_font(&family),
+        |w, s, _| apply_fonts(w, s),
+    ));
+    prefs.on_mono_font_selected(bind(
+        window,
+        &state,
+        |s, family: SharedString| s.settings.lock().set_mono_font(&family),
+        |w, s, _| apply_fonts(w, s),
+    ));
 
     // the zoom slider: saved, and applied at once
-    window.global::<Preferences>().on_zoom_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |percent| {
-            let Some(window) = weak.upgrade() else { return };
-            let result = state.settings.lock().set_zoom(percent.max(0) as u32);
-            saved(&window, result, |window| {
-                let zoom = state.settings.lock().zoom();
-                window.global::<Preferences>().set_zoom(zoom as i32);
-                window.global::<Theme>().set_zoom(zoom as f32 / 100.0);
-            });
-        }
-    });
+    prefs.on_zoom_selected(bind(
+        window,
+        &state,
+        |s, percent: i32| s.settings.lock().set_zoom(percent.max(0) as u32),
+        |w, s, _| {
+            let zoom = s.settings.lock().zoom();
+            w.global::<Preferences>().set_zoom(zoom as i32);
+            w.global::<Theme>().set_zoom(zoom as f32 / 100.0);
+        },
+    ));
 
     // the language buttons: saved, and switched to at once
-    window.global::<Preferences>().on_language_selected({
-        let weak = window.as_weak();
-        let state = state.clone();
-        move |setting| {
-            let Some(window) = weak.upgrade() else { return };
-            let language = from_setting(setting);
-            let result = state.settings.lock().set_language(language);
-            saved(&window, result, |window| {
-                window.global::<Preferences>().set_language(setting);
-                crate::i18n::apply(language);
-                crate::shortcuts::refresh(window, &state);
-            });
-        }
-    });
+    prefs.on_language_selected(bind(
+        window,
+        &state,
+        |s, setting| s.settings.lock().set_language(from_setting(setting)),
+        |w, s, setting| {
+            w.global::<Preferences>().set_language(setting);
+            crate::i18n::apply(from_setting(setting));
+            crate::shortcuts::refresh(w, s);
+        },
+    ));
 
     // a click on a profile makes it the active one; on the active one, none
     window.global::<Preferences>().on_ssh_profile_activated({

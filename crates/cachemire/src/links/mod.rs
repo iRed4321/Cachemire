@@ -55,8 +55,8 @@ pub fn open(app: &App, window: &MainWindow, text: &str) {
             follow(app, window, link, true);
         }
         Err(e) => {
-            tracing::warn!("a link can't be opened ({e}): {text}");
-            crate::toast::show(window, &t!("This link can't be opened. %{why}", why = describe(&e)));
+            tracing::warn!("a link can't be opened: {e}");
+            crate::notifications::failed(t!("This link can't be opened"), describe(&e));
         }
     }
 }
@@ -86,7 +86,7 @@ enum Found {
 fn find(app: &App, window: &MainWindow, link: &Link) -> Found {
     let store = app.state.connections.lock();
     let Server::Aws { account, region, name } = &link.server else {
-        let saved = store.list_state().connections;
+        let saved = store.list();
         return link.find_saved(&saved, &window.connection_id()).map_or(Found::NewServer, |c| Found::Connection(c.id.clone()));
     };
     if store.cloud_account() == (account.as_str(), region.as_str()) {
@@ -116,24 +116,23 @@ fn follow(app: &App, window: &MainWindow, link: Link, first: bool) {
             crate::cloud::resume(app, window, profile, id);
         }
         Found::CloudGone => {
-            crate::toast::show(window, &t!("%{server} is no longer among the account's endpoints.", server = link.server_label()));
+            crate::notifications::failed(
+                t!("Connection not found"),
+                t!("%{server} is no longer among the account's endpoints.", server = link.server_label()),
+            );
         }
         Found::CloudUnknown => {
             if first {
-                crate::toast::show(
-                    window,
-                    &t!("Sign in to AWS with a profile that lists %{server} to open this link.", server = link.server_label()),
-                );
+                let text = t!("Sign in to AWS with a profile that lists %{server} to open this link.", server = link.server_label());
+                crate::notifications::show(crate::notifications::Notice::new(t!("Opening a link"), text));
             }
             PENDING.set(Some(link));
         }
         Found::NewServer => {
             if first {
                 fill_new_connection(window, &link);
-                crate::toast::show(
-                    window,
-                    &t!("No saved connection reaches %{server}: save it to open the link.", server = link.server_label()),
-                );
+                let text = t!("No saved connection reaches %{server}: save it to open the link.", server = link.server_label());
+                crate::notifications::show(crate::notifications::Notice::new(t!("Opening a link"), text));
             }
             PENDING.set(Some(link));
         }
@@ -175,7 +174,7 @@ fn share(app: &App, window: &MainWindow, field: Option<String>) {
     };
     match crate::value_actions::copy_to_clipboard(&link) {
         Ok(()) => crate::toast::show(window, &t!("Link copied")),
-        Err(e) => crate::toast::show(window, &t!("Copying failed: %{error}", error = e.localized())),
+        Err(e) => crate::notifications::failed(t!("Copying failed"), e.localized()),
     }
 }
 
@@ -203,7 +202,7 @@ pub fn inbox() -> PathBuf {
 
 /// Hands `link` to the app running, through `dir`: written whole before it shows there.
 pub fn send(dir: &Path, link: &str) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
+    cachemire_core::persist::create_private_dir(dir)?;
     let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos();
     let name = format!("{stamp:032}-{}", uuid::Uuid::new_v4().simple());
     let partial = dir.join(format!("{name}.partial"));

@@ -1,9 +1,9 @@
-//! `cargo xtask build-linux`: the .deb and the AppImage from a single release build
-//! (see `build-deb` and `build-appimage`), in `target/debian/` and `target/appimage/`.
+//! `cargo xtask build-linux`: the .deb, the AppImage and the Flatpak from a single release build (see
+//! `build-deb`, `build-appimage` and `build-flatpak`), in `target/debian/`, `target/appimage/` and `target/flatpak/`.
 
 use crate::tools::Result;
 use crate::version::in_release;
-use crate::{appimage, deb, report};
+use crate::{appimage, deb, flatpak, report};
 
 pub fn run_task(fast: bool, stable: bool, as_version: Option<&str>, with_zip: bool, reported: bool) -> Result<()> {
     if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
@@ -13,8 +13,9 @@ pub fn run_task(fast: bool, stable: bool, as_version: Option<&str>, with_zip: bo
         appimage::compile(fast, reported)?;
         let appimage = appimage::package(fast, with_zip)?;
         let deb = deb::build(fast, with_zip, true)?;
+        let flatpak = flatpak::package(fast)?;
         if reported {
-            report::save("Release build", &[&appimage, &deb], &[], None)?;
+            report::save("Release build", &[&appimage, &deb, &flatpak], &[], None)?;
         }
         Ok(())
     })

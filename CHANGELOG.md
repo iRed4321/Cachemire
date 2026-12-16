@@ -4,6 +4,47 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.5.0 - 2026-12-16
+
+### Added
+
+- **Notifications**: messages in the window's bottom right corner report updates, finished exports and failures
+- **Updates**: an update found at startup is offered in a notification instead of opening Settings
+- **Windows**: Cachemire installs for you only by default, with no administrator prompt; Settings, About switches to an install for every user
+- **Windows**: an install for you only, or the portable version, updates itself in the background, then offers "Restart to update" in the title bar
+- **Linux**: a Flatpak bundle is released beside the .deb and the AppImage, which AppImageUpdate can now update
+- **Theme**: pick a dark and a light theme; following the system, Cachemire switches between them
+- **Table view**: edit a cell in place with its pencil or F2
+- **Connection list**: drag pinned connections and AWS profiles to reorder them; a setting only shows the pinned AWS connections of the current profile
+- **Connections**: "Save and open" in the new connection form saves the connection and connects at once
+- **Kubernetes**: a setting (Tunnels) picks the image of temporary relay pods, busybox 1.38 by default
+
+### Changed
+
+- **Refresh**: one button above the key tree, or F5, reloads both the keys and the open key; the key header gets a copy-name button instead
+- **Scrolling**: lists, pages and editors fade out at an edge with more to scroll to
+- **Settings**: a button in About opens the log folder; SSH profiles is now Tunnels, Experimental is now Advanced
+
+### Fixes
+
+- **Connection**: works at once after a sleep or idle timeout; switching connection stops the old one's work and closes its tunnel
+- **Connection list**: pinned connections and AWS profiles can be edited; AWS connections show as soon as they're listed
+- **Connection profiles**: kept through export and import; a deleted profile leaves its connections read-only
+- **Export**: CSV and "Export every field" hold the whole key, with a column for every field
+- **Export**: JSON keeps numbers as stored; a cancelled or failed export no longer deletes the file it replaces
+- **Key tabs**: big hashes no longer repeat or skip fields, keep field expiry when edited, and list faster before Redis 7.4
+- **Key tree**: folder actions apply to the right connection after switching; renaming a big folder is several times faster
+- **Kubernetes**: EKS and relay pod connections work again right after the computer wakes up
+- **Linux**: the .deb names the system libraries it needs, so it no longer installs where it can't start
+- **Redisql**: picking a completion no longer crashes the app; `SELECT *, id` lists every field
+- **Search**: a key changing type mid-search no longer hides others; searches work through cluster proxies
+- **Security**: on Linux the data and log folders are now readable by their owner only
+- **Settings**: saving no longer pauses the window; a failed save shows a notification
+- **Tunnels**: one failed incoming connection no longer cuts a cluster node off for the rest of the session
+- **Value editor**: a number field changed to text saves without quotes; Windows line ends survive editing
+- **Window**: shortcuts no longer reach the window behind an open dialog, and its tooltips show above it
+- **Windows**: uninstalling with "delete my data" removes saved passwords; in-app updates check the download and report installer failures
+
 ## 3.4.1 - 2026-12-13
 
 ### Fixes

@@ -11,7 +11,7 @@ use crate::session::Session;
 use serde_json::json;
 
 fn details(state: &crate::state::AppState, id: &str, max_items: usize) -> crate::explorer::KeyDetails {
-    block_on(get_key_details(state, None, &key(id), max_items, 100, None, false)).unwrap()
+    block_on(get_key_details(state, E2E, &key(id), max_items, 100, None, false)).unwrap()
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn each_type_is_read_with_its_ttl() {
     assert_eq!(hash.all_field_names, Some(vec!["a".to_string(), "b".to_string()]), "sorted by name");
     assert_eq!((hash.field_count, hash.names_cursor), (2, None));
 
-    let missing = block_on(get_key_details(&state, None, &key("gone"), 100, 100, None, false));
+    let missing = block_on(get_key_details(&state, E2E, &key("gone"), 100, 100, None, false));
     assert!(matches!(missing, Err(Error::NotFound(NotFound::Key))));
 }
 
@@ -88,7 +88,7 @@ fn an_export_reads_a_key_whole_and_nothing_once_it_is_gone() {
     let state = redis.state();
 
     block_on(async {
-        let mut session = Session::open(&state, None).await.unwrap();
+        let mut session = Session::open(&state, E2E).await.unwrap();
         let exported = read_for_export(&mut session, &key("stream")).await.unwrap().unwrap();
         let entries = exported.value.as_array().unwrap();
         assert!(!exported.truncated && entries.len() == 2500, "past the pages of 1000 entries");
@@ -122,7 +122,7 @@ fn a_hash_page_is_the_one_holding_the_field_asked_for_in_either_order() {
     redis.run(&with_args(&["HSET", "h"], &fields));
     let state = redis.state();
     let page =
-        |focus: Option<&str>, descending: bool| block_on(get_key_details(&state, None, &key("h"), 100, 10, focus, descending)).unwrap();
+        |focus: Option<&str>, descending: bool| block_on(get_key_details(&state, E2E, &key("h"), 100, 10, focus, descending)).unwrap();
 
     let first = page(None, false);
     assert_eq!(first.page_start, 0);
@@ -139,7 +139,7 @@ fn a_hash_page_is_the_one_holding_the_field_asked_for_in_either_order() {
     assert_eq!(descending.value.as_object().unwrap().keys().next().map(String::as_str), Some("f30"));
 
     let names = ["f2".to_string(), "f29".to_string(), "nope".to_string()];
-    let HashValues { values, oversized, .. } = block_on(hash_field_page(&state, None, &key("h"), &names)).unwrap();
+    let HashValues { values, oversized, .. } = block_on(hash_field_page(&state, E2E, &key("h"), &names)).unwrap();
     assert_eq!(serde_json::Value::Object(values), json!({"f2": "v2", "f29": "v29"}), "a field that is gone is left out");
     assert!(oversized.is_empty());
 }
@@ -155,7 +155,7 @@ fn a_field_too_big_for_the_page_is_given_by_its_size_and_read_on_demand() {
     let read = details(&state, "h", 100);
     assert_eq!(read.value, json!({"small": "s"}));
     assert_eq!(read.oversized.get("big"), Some(&(MAX_FIELD_BYTES + 1)));
-    let full = block_on(hash_full_values(&state, None, &key("h"), &["big".into(), "gone".into()])).unwrap();
+    let full = block_on(hash_full_values(&state, E2E, &key("h"), &["big".into(), "gone".into()])).unwrap();
     assert_eq!(full[0].as_ref().map(|(text, _)| text.len()), Some(MAX_FIELD_BYTES + 1));
     assert_eq!(full[1], None);
 }
@@ -175,12 +175,12 @@ fn a_huge_hash_names_its_fields_a_batch_at_a_time_and_finds_the_one_asked_for() 
     assert!(names.len() >= HASH_NAMES_BATCH && names.len() < total);
     assert_eq!(first.field_count, total);
 
-    let (more, next) = block_on(hash_more_names(&state, None, &key("big"), cursor, false)).unwrap();
+    let (more, next) = block_on(hash_more_names(&state, E2E, &key("big"), cursor, false)).unwrap();
     assert!(more.windows(2).all(|w| w[0] < w[1]), "each batch is sorted");
     let mut cursor = next;
     names.extend(more);
     while let Some(at) = cursor {
-        let (more, next) = block_on(hash_more_names(&state, None, &key("big"), at, false)).unwrap();
+        let (more, next) = block_on(hash_more_names(&state, E2E, &key("big"), at, false)).unwrap();
         names.extend(more);
         cursor = next;
     }
@@ -189,7 +189,7 @@ fn a_huge_hash_names_its_fields_a_batch_at_a_time_and_finds_the_one_asked_for() 
     assert_eq!(names.len(), total, "every field, once");
 
     let unread = (0..total).map(|i| format!("field-{i:05}")).find(|f| !first.all_field_names.as_ref().unwrap().contains(f)).unwrap();
-    let focused = block_on(get_key_details(&state, None, &key("big"), 100, 50, Some(&unread), false)).unwrap();
+    let focused = block_on(get_key_details(&state, E2E, &key("big"), 100, 50, Some(&unread), false)).unwrap();
     assert!(focused.all_field_names.unwrap().contains(&unread), "a field past the first batch is added when asked for");
     assert!(focused.value.get(&unread).is_some(), "and its page is the one read");
 }

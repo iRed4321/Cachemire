@@ -40,6 +40,7 @@ fn title(action: ShortcutAction) -> Cow<'static, str> {
         ShortcutAction::Search => t!("Search the open key, or open a search tab"),
         ShortcutAction::CloseTab => t!("Close the tab"),
         ShortcutAction::ConnectionList => t!("Open the connection list"),
+        ShortcutAction::Refresh => t!("Refresh the keyspace and the open key"),
         ShortcutAction::RunStatement => t!("Run the statement at the caret"),
         ShortcutAction::RunScript => t!("Run the whole script"),
         ShortcutAction::Suggest => t!("Show the suggestions"),
@@ -70,7 +71,7 @@ struct Spec {
     defaults: &'static [&'static [&'static str]],
 }
 
-const SPECS: [Spec; 12] = [
+const SPECS: [Spec; 13] = [
     Spec {
         action: ShortcutAction::ZoomIn,
         code: "zoomIn",
@@ -82,6 +83,7 @@ const SPECS: [Spec; 12] = [
     Spec { action: ShortcutAction::Search, code: "search", scope: Scope::Window, defaults: &[&["Control", "F"]] },
     Spec { action: ShortcutAction::CloseTab, code: "closeTab", scope: Scope::Window, defaults: &[&["Control", "W"]] },
     Spec { action: ShortcutAction::ConnectionList, code: "connectionList", scope: Scope::Window, defaults: &[&["Control", "P"]] },
+    Spec { action: ShortcutAction::Refresh, code: "refresh", scope: Scope::Window, defaults: &[&["F5"]] },
     Spec { action: ShortcutAction::RunStatement, code: "runStatement", scope: Scope::Query, defaults: &[&["Control", "Return"]] },
     Spec { action: ShortcutAction::RunScript, code: "runScript", scope: Scope::Query, defaults: &[&["Control", "Shift", "Return"]] },
     Spec { action: ShortcutAction::Suggest, code: "suggest", scope: Scope::Query, defaults: &[&["Control", "Space"]] },
@@ -95,8 +97,8 @@ const SPECS: [Spec; 12] = [
     },
 ];
 
-/// The keys that keep their usual use: copy, cut, paste, select all, undo and redo.
-const STANDARD: [&[&str]; 7] = [
+/// The keys that keep their usual use: copy, cut, paste, select all, undo, redo, and editing a cell.
+const STANDARD: [&[&str]; 8] = [
     &["Control", "C"],
     &["Control", "X"],
     &["Control", "V"],
@@ -104,6 +106,7 @@ const STANDARD: [&[&str]; 7] = [
     &["Control", "Z"],
     &["Control", "Shift", "Z"],
     &["Control", "Y"],
+    &["F2"],
 ];
 
 /// The standard keys as the page lists them: what they do, and their keys (`Keys` parts, or a label).
@@ -119,6 +122,7 @@ fn standard_rows() -> Vec<(Cow<'static, str>, Vec<String>)> {
         (t!("Redo"), vec![keys(&["Control", "Y"]), keys(&["Control", "Shift", "Z"])]),
         (t!("Close a dialog or a menu, fold the value under the pointer"), vec![keys(&["Escape"])]),
         (t!("Move between a table's cells"), vec!["↑ ↓ ← →".into()]),
+        (t!("Edit a table's cell"), vec![keys(&["F2"])]),
         (t!("Pick a suggestion"), vec!["↑ ↓".into(), "Tab".into(), t!("Enter").into_owned()]),
         (t!("Zoom"), vec![ctrl(&t!("Mouse wheel"))]),
     ]
@@ -324,6 +328,7 @@ fn set_keys(global: &Shortcuts<'_>, action: ShortcutAction, first: Keys, second:
         ShortcutAction::Search => global.set_search(first),
         ShortcutAction::CloseTab => global.set_close_tab(first),
         ShortcutAction::ConnectionList => global.set_connection_list(first),
+        ShortcutAction::Refresh => global.set_refresh(first),
         ShortcutAction::RunStatement => global.set_run_statement(first),
         ShortcutAction::RunScript => global.set_run_script(first),
         ShortcutAction::Suggest => global.set_suggest(first),
@@ -354,6 +359,9 @@ pub fn refresh(window: &MainWindow, state: &AppState) {
     for spec in &SPECS {
         let (keys, custom) = keys_of(state, spec);
         let labels: Vec<String> = keys.iter().map(|keys| Chord::of(keys).label()).collect();
+        if spec.action == ShortcutAction::Refresh {
+            global.set_refresh_label(labels.first().cloned().unwrap_or_default().into());
+        }
         let (title, group) = (title(spec.action), spec.scope.title());
         if found(&[&filter.page, &group, &title, &labels.join(" ")]) {
             let group_title = if previous == Some(spec.scope) { "" } else { &*group };

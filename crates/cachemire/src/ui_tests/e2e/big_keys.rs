@@ -110,7 +110,7 @@ fn refresh_shows_what_another_client_wrote_to_the_key() {
     r.click_row("user:");
     r.open_key("user:1");
     r.redis.run(&["HSET", "user:1", "city", "London"]);
-    r.h.window.global::<KeyPanel>().invoke_refresh_key();
+    r.h.window.global::<KeyTree>().invoke_refresh_requested();
     r.until("the new field", |h| h.window.global::<KeyPanel>().get_all_values_rows().row_count() == 2);
     assert_eq!(r.fields(), ["city", "name"]);
 }

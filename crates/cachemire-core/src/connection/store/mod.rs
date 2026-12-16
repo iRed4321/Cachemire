@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::connection::{CloudKey, ConnectionItem, ConnectionPayloadInput, ConnectionsState, KubeSettings, ServerKind, SshSettings};
+use crate::connection::{CloudKey, ConnectionItem, ConnectionPayloadInput, KubeSettings, ServerKind, SshSettings};
 use crate::error::{Error, Invalid, NotFound};
 use crate::now_ms;
 use crate::persist;
@@ -148,6 +148,8 @@ impl Default for StoredConnection {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredState {
+    // always empty: older versions need the field to read the file
+    #[serde(default)]
     active_connection_id: String,
     connections: Vec<StoredConnection>,
     // what a newer version wrote that this one doesn't know: saved back as it was
@@ -173,8 +175,6 @@ pub struct ConnectionStore {
     dry_run: bool,
     /// the cloud account's connections: known for this run only, never saved
     cloud: Vec<ConnectionItem>,
-    /// the cloud connection in use, if the active one is such
-    cloud_active: Option<String>,
     /// the account and region `cloud` was listed from
     cloud_where: (String, String),
     /// what the cloud connections' servers are, and when each was last connected to (this run)
@@ -379,7 +379,7 @@ fn connection_from_payload(payload: ConnectionPayloadInput, secrets_loaded: bool
 /// environment variables.
 fn initial_state() -> StoredState {
     let mut state = StoredState {
-        active_connection_id: "env-default".to_string(),
+        active_connection_id: String::new(),
         connections: vec![StoredConnection {
             id: "env-default".to_string(),
             name: "Default".to_string(),
@@ -440,6 +440,12 @@ impl ConnectionStore {
         Self::with_vault(file_path, Arc::new(OsVault))
     }
 
+    /// Deletes from the credential store whatever every saved connection may have there, for
+    /// an uninstall that deletes the data; how many deletions failed.
+    pub fn delete_vault_secrets(&self) -> usize {
+        self.state.connections.iter().filter(|c| self.vault.delete(&c.id).is_err()).count()
+    }
+
     /// A store whose secrets stay in memory, for the tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn in_memory(file_path: PathBuf) -> Self {
@@ -458,6 +464,7 @@ impl ConnectionStore {
         let first_write = stored.is_none() && writable;
         let mut state = stored.unwrap_or_else(initial_state);
         give_urls(&mut state);
+        state.active_connection_id.clear();
         let unloaded = state.connections.iter().filter(|c| c.in_vault).map(|c| c.id.clone()).collect();
 
         let mut store = Self {
@@ -468,7 +475,6 @@ impl ConnectionStore {
             vault_usable: true,
             dry_run: !writable,
             cloud: Vec::new(),
-            cloud_active: None,
             cloud_servers: FxHashMap::default(),
             cloud_used: FxHashMap::default(),
             cloud_where: Default::default(),
@@ -550,9 +556,9 @@ impl ConnectionStore {
         Ok(())
     }
 
-    /// Persists `next` and only then makes it current, so a failed write
-    /// leaves memory and disk agreeing on the old state. With
-    /// `store_secrets`, changed secrets are vaulted first; without it, untouched.
+    /// Makes `next` current and has it written on the file's own thread (`persist::save_later`,
+    /// whose report tells of a failed write). With `store_secrets`, changed secrets are vaulted
+    /// first, and a failure there leaves the old state; without it, they are untouched.
     fn commit(&mut self, next: StoredState, store_secrets: bool) -> Result<(), Error> {
         self.commit_with(next, if store_secrets { Vaulting::Quietly } else { Vaulting::Untouched }, SecretsPolicy::PlainText)
     }
@@ -567,29 +573,19 @@ impl ConnectionStore {
             conn.set_secrets(kept);
         }
         if !self.dry_run {
-            persist::save(&self.file_path, &on_disk)?;
+            persist::save_later(&self.file_path, &on_disk)?;
         }
         self.state = next;
         Ok(())
     }
 
-    pub fn list_state(&self) -> ConnectionsState {
-        ConnectionsState {
-            active_connection_id: self.active_connection_id().to_string(),
-            connections: self.state.connections.iter().map(to_item).collect(),
-        }
-    }
-
-    pub fn active_connection_id(&self) -> &str {
-        self.cloud_active.as_deref().unwrap_or(&self.state.active_connection_id)
+    /// The saved connections, in their order.
+    pub fn list(&self) -> Vec<ConnectionItem> {
+        self.state.connections.iter().map(to_item).collect()
     }
 
     pub fn get(&self, id: &str) -> Option<ConnectionItem> {
         self.state.connections.iter().find(|c| c.id == id).map(to_item).or_else(|| self.cloud.iter().find(|c| c.id == id).cloned())
-    }
-
-    pub fn get_active(&self) -> Result<ConnectionItem, Error> {
-        self.get(self.active_connection_id()).ok_or_else(|| NotFound::ActiveConnection.into())
     }
 
     /// When connection `id` was last connected to (Unix ms); a cloud one, during this run only.
@@ -640,13 +636,9 @@ impl ConnectionStore {
         Some(CloudKey { account: self.cloud_where.0.clone(), region: self.cloud_where.1.clone(), name: item.name.clone() })
     }
 
-    /// Replaces the cloud account's connections, listed from `account` and `region`; the
-    /// active one is dropped if it isn't among them.
+    /// Replaces the cloud account's connections, listed from `account` and `region`.
     pub fn set_cloud_connections(&mut self, account: &str, region: &str, connections: Vec<ConnectionItem>) {
         self.cloud_where = (account.to_string(), region.to_string());
-        if self.cloud_active.as_ref().is_some_and(|id| !connections.iter().any(|c| &c.id == id)) {
-            self.cloud_active = None;
-        }
         self.cloud = connections;
         self.cloud_servers.retain(|id, _| self.cloud.iter().any(|c| &c.id == id));
     }
@@ -656,9 +648,12 @@ impl ConnectionStore {
         self.cloud_servers.extend(servers);
     }
 
+    /// Saves a new connection under a fresh id, which it returns.
     #[cfg(test)]
-    pub fn create(&mut self, payload: ConnectionPayloadInput) -> Result<(), Error> {
-        self.create_with_id(&Uuid::new_v4().to_string(), payload, SecretsPolicy::PlainText)
+    pub fn create(&mut self, payload: ConnectionPayloadInput) -> Result<String, Error> {
+        let id = Uuid::new_v4().to_string();
+        self.create_with_id(&id, payload, SecretsPolicy::PlainText)?;
+        Ok(id)
     }
 
     /// `create`, under an id chosen by the caller; `policy` says what to do with secrets
@@ -686,7 +681,6 @@ impl ConnectionStore {
     fn add(&mut self, id: &str, payload: ConnectionPayloadInput, policy: SecretsPolicy) -> Result<(), Error> {
         let conn = StoredConnection { id: id.to_string(), ..connection_from_payload(payload, true)? };
         let mut next = self.state.clone();
-        next.active_connection_id = conn.id.clone();
         next.connections.push(conn);
         self.commit_with(next, Vaulting::Saving(&[id]), policy)
     }
@@ -737,26 +731,15 @@ impl ConnectionStore {
         conn.set_secrets(known);
     }
 
-    pub fn set_active(&mut self, id: &str) -> Result<(), Error> {
+    /// Notes that connection `id` was just connected to (see `last_connected_at`).
+    pub fn mark_used(&mut self, id: &str) -> Result<(), Error> {
         if self.cloud.iter().any(|c| c.id == id) {
-            self.cloud_active = Some(id.to_string());
             self.cloud_used.insert(id.to_string(), now_ms());
             return Ok(());
         }
         let mut next = self.state.clone();
         let conn = next.connections.iter_mut().find(|c| c.id == id).ok_or(NotFound::Connection)?;
         conn.last_connected_at = Some(now_ms());
-        next.active_connection_id = id.to_string();
-        self.commit(next, false)?;
-        self.cloud_active = None;
-        Ok(())
-    }
-
-    /// Leaves no connection active; every saved one is kept.
-    pub fn clear_active(&mut self) -> Result<(), Error> {
-        self.cloud_active = None;
-        let mut next = self.state.clone();
-        next.active_connection_id.clear();
         self.commit(next, false)
     }
 
@@ -768,9 +751,6 @@ impl ConnectionStore {
         let cleanup = stored.in_vault.then(|| SecretsCleanup::new(self.vault.clone(), id));
         let mut next = self.state.clone();
         next.connections.retain(|c| c.id != id);
-        if next.active_connection_id == id {
-            next.active_connection_id.clear();
-        }
         self.commit(next, false)?;
         self.unloaded.remove(id);
         Ok(cleanup)

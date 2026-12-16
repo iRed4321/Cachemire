@@ -25,6 +25,8 @@ const CACHE_TTL: Duration = Duration::from_secs(30);
 /// What is offered for the token at the caret, and the text it would replace.
 #[derive(Clone)]
 pub struct Completion {
+    /// the text it was worked out on: accepting into any other text does nothing
+    pub text: String,
     pub start: usize,
     pub end: usize,
     /// the quote the token sits in, if any
@@ -117,7 +119,7 @@ async fn level_names(state: &Arc<AppState>, caches: &Caches, connection: &str, p
     // the prefix is what's typed in the query, and so are the names offered
     let _ = scan_namespaces(
         state,
-        None,
+        connection,
         &KeyName::from(prefix),
         ":",
         {
@@ -146,21 +148,27 @@ async fn field_candidates(state: &Arc<AppState>, caches: &Caches, connection: &s
     if let Some(names) = cached(&caches.fields, &cache_key) {
         return names;
     }
-    let names = field_names(state, None, key).await.unwrap_or_default();
+    let names = field_names(state, connection, key).await.unwrap_or_default();
     caches.fields.lock().insert(cache_key, (Instant::now(), names.clone()));
     names
 }
 
-/// What could replace the token at `cursor` in `text`, or `None` for nothing to offer. Fewer
-/// than two characters are only completed when `force` (Ctrl+Space).
-pub async fn complete(state: &Arc<AppState>, caches: &Caches, text: &str, cursor: usize, force: bool) -> Option<Completion> {
+/// What could replace the token at `cursor` in `text`, on `connection` ("" for none), or `None`
+/// for nothing to offer. Fewer than two characters are only completed when `force` (Ctrl+Space).
+pub async fn complete(
+    state: &Arc<AppState>,
+    caches: &Caches,
+    connection: &str,
+    text: &str,
+    cursor: usize,
+    force: bool,
+) -> Option<Completion> {
     if cursor > text.len() || !text.is_char_boundary(cursor) {
         return None;
     }
     let (start, end, quote) = token_bounds(text, cursor);
     let token = &text[start..cursor];
     let lower = token.to_lowercase();
-    let connection = state.connections.lock().active_connection_id().to_string();
     if connection.is_empty() {
         return None;
     }
@@ -174,11 +182,11 @@ pub async fn complete(state: &Arc<AppState>, caches: &Caches, text: &str, cursor
     if let Some((alias, field_prefix)) = alias_field {
         let key = alias_keys(text).get(&alias.to_lowercase())?.clone();
         let wanted = field_prefix.to_lowercase();
-        for field in field_candidates(state, caches, &connection, &key).await {
+        for field in field_candidates(state, caches, connection, &key).await {
             if let Some(at) = field.to_lowercase().find(&wanted) {
-                let shown = format!("{alias}.{field}");
-                let from = alias.len() + 1 + at;
-                items.push((shown, from..from + wanted.len()));
+                let hit = in_original(&field, at..at + wanted.len());
+                let from = alias.len() + 1;
+                items.push((format!("{alias}.{field}"), from + hit.start..from + hit.end));
             }
         }
         items.sort_by_key(|(shown, hit)| (hit.start, shown.len()));
@@ -190,19 +198,43 @@ pub async fn complete(state: &Arc<AppState>, caches: &Caches, text: &str, cursor
             items.extend(KEYWORDS.iter().filter(|k| k.to_lowercase().starts_with(&lower)).map(|k| (k.to_string(), 0..lower.len())));
         }
         let parent = token.rfind(':').map_or("", |i| &token[..=i]);
-        let mut names = level_names(state, caches, &connection, parent).await;
+        let mut names = level_names(state, caches, connection, parent).await;
         names.retain(|name| name.to_lowercase().starts_with(&lower) && !(token.ends_with(':') && name.to_lowercase() == lower));
         // folders before keys, each in order
         names.sort_by_key(|name| (!name.ends_with(':'), name.clone()));
-        items.extend(names.into_iter().map(|name| (name, 0..lower.len())));
+        items.extend(names.into_iter().map(|name| {
+            let hit = in_original(&name, 0..lower.len());
+            (name, hit)
+        }));
     }
     items.truncate(MAX_ITEMS);
-    (!items.is_empty()).then_some(Completion { start, end, quote, items })
+    (!items.is_empty()).then_some(Completion { text: text.to_string(), start, end, quote, items })
+}
+
+/// The bytes of `name` whose lowercase is the `lowered` bytes of `name.to_lowercase()`, widened
+/// to whole characters: lowercasing changes the length of some (`İ`, `K`, `ẞ`).
+fn in_original(name: &str, lowered: std::ops::Range<usize>) -> std::ops::Range<usize> {
+    let (mut start, mut end, mut low) = (None, name.len(), 0);
+    for (i, c) in name.char_indices() {
+        if low >= lowered.end {
+            end = i;
+            break;
+        }
+        low += c.to_lowercase().map(char::len_utf8).sum::<usize>();
+        if start.is_none() && low > lowered.start {
+            start = Some(i);
+        }
+    }
+    start.unwrap_or(end).min(end)..end
 }
 
 impl Completion {
-    /// `text` with item `index` written in place of the token, and where the caret goes.
+    /// `text` with item `index` written in place of the token, and where the caret goes; `None`
+    /// once `text` isn't the one the completion was worked out on.
     pub fn accept(&self, text: &str, index: usize) -> Option<(String, usize)> {
+        if text != self.text {
+            return None;
+        }
         let (value, _) = self.items.get(index)?;
         let is_key = value.contains(':');
         let replacement = match self.quote {

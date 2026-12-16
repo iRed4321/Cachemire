@@ -30,7 +30,7 @@ When the user clicks a control:
 
 ```mermaid
 flowchart LR
-    C1["settings.slint control<br/>clicked => Preferences.x-selected(v)"] --> C2["on_x_selected closure (src/settings.rs)<br/>state.settings.lock().set_x(v)<br/>core: commit -> persist::save"]
+    C1["settings.slint control<br/>clicked => Preferences.x-selected(v)"] --> C2["on_x_selected closure (src/settings.rs)<br/>state.settings.lock().set_x(v)<br/>core: commit -> persist::save_later"]
     C2 --> C3["saved(window, result, |w| Preferences.set_x(v))"]
     C3 -->|Ok| C4["clear Preferences.error, apply the new value"]
     C3 -->|Err| C5["Preferences.error = e.localized()"]
@@ -60,9 +60,12 @@ Key points of this design:
 | search depth, server search | `set_search_depth`, `set_server_search` | used by the next search |
 | check updates at startup | `set_check_updates_at_startup` | read at the next start by [`updates::init`](crate::updates::init) |
 | accept new SSH host keys | `AppState::set_accept_new_ssh_host_keys` | also updates the live host-key checker at once |
+| default relay image (Tunnels page) | `set_relay_image` | saved as it is typed; the connection form's relay image placeholder follows |
 | restore session | `set_restore_session` | turning it off calls [`last_session::forget`](crate::last_session::forget) |
+| theme mode, dark and light themes, syntax theme | `set_theme_mode`, `set_dark_theme`, `set_light_theme`, `set_syntax_theme` | [`theme::apply`](crate::theme::apply) and the tab shown again; the system's mode changing does the same when followed |
+| pinned AWS connections by profile | `set_pins_by_cloud_profile` | read by `connections::picker::list` each time the list fills |
 | hold shutdown (Windows) | `set_hold_shutdown` | `shutdown::set_hold` (Windows only, not linked), read when Windows ends the session |
-| SSH profiles | create / update / remove / set active | drops the pooled connections that used the active profile (`drop_profile_pools`) |
+| SSH profiles (Tunnels page) | create / update / remove / set active | drops the pooled connections that used the active profile (`drop_profile_pools`) |
 
 Not in this file: connection profiles ([connections](crate::wiki::connections), `connections/profiles`),
 saved queries (`redisql/saved.rs`), cloud settings (`cloud/settings`), keyboard shortcuts
@@ -78,9 +81,9 @@ one side does not compile until the other is done. `OpeningView` is mirrored in 
 ### SSH profile save: the one slow path
 
 Saving a profile may store its password in the OS credential store, which can block (first-time
-setup, an unlock prompt). So `save_profile_off_thread` runs on `spawn_blocking`, and calls
-[`staged`](cachemire_core::secret_vault::staged) so that the settings mutex is not held across the vault calls.
-It returns to the UI thread with [`app::later`](crate::app::later). If the keyring is unavailable
+setup, an unlock prompt). So `save_profile_off_thread` runs on [`app::spawn_blocking`](crate::app::spawn_blocking),
+and calls [`staged`](cachemire_core::secret_vault::staged) so that the settings mutex is not held across the vault calls;
+a panic there shows as the form's error. If the keyring is unavailable
 ([`is_unavailable`](crate::keyring_dialogs::is_unavailable)) the user is asked
 ([`ask_keyring`](crate::keyring_dialogs::ask_keyring)) whether to keep the password in the file or leave
 it out, and the save is retried with the chosen
@@ -96,7 +99,7 @@ hand-written table, not Unicode normalisation). Slint calls it through `Preferen
 
 ## Keyboard shortcuts
 
-`shortcuts.rs` has a `SPECS` table of twelve actions: Slint `ShortcutAction`, a `code` (the name stored
+`shortcuts.rs` has a `SPECS` table of thirteen actions: Slint `ShortcutAction`, a `code` (the name stored
 in `settings.json`), a `Scope` (window, query box, value editor) and default key parts.
 Only a *change* from the defaults is stored (`SettingsStore::set_shortcut(code, Some(keys))`;
 `None` restores the default). Two actions may not share keys inside one scope nor with a window-wide

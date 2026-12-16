@@ -45,7 +45,7 @@ digraph {
 
 | Field | Type | Persisted in | Notes |
 |---|---|---|---|
-| `connections` | [`ConnectionStore`](cachemire_core::connection::store::ConnectionStore) | `databases.json` | saved connections, the active connection id, cloud connections |
+| `connections` | [`ConnectionStore`](cachemire_core::connection::store::ConnectionStore) | `databases.json` | saved connections (cloud ones for the run only) |
 | `settings` | [`SettingsStore`](cachemire_core::settings::SettingsStore) | `settings.json` | preferences, SSH and connection profiles, saved queries, cloud settings |
 | `history` | [`HistoryStore`](cachemire_core::redisql::history::HistoryStore) | `query_history.json` | queries run from query tabs |
 | `redis_connections` | [`ConnectionCache`](cachemire_core::connection::pool::ConnectionCache) | memory | one lazily opened pool per connection id; owns the SSH host keys |
@@ -111,7 +111,9 @@ Outside this directory: passwords live in the OS credential store
 (shared with the AWS CLI).
 
 How files are saved: [`persist::save`](cachemire_core::persist::save) writes a private temp file,
-syncs it and renames it over the original, so the file is always whole. At load,
+syncs it and renames it over the original, so the file is always whole. The settings and connections
+go through [`save_later`](cachemire_core::persist::save_later), on a thread of each file's own (failures
+shown by `notifications`, everything flushed as the app quits). At load,
 [`persist::load_store`](cachemire_core::persist::load_store) moves an unreadable file aside and starts
 from defaults; if it cannot be moved aside, nothing is written over it for the rest of the run.
 
@@ -192,8 +194,8 @@ flowchart LR
   HK -->|"Cancelled /<br/>NotSaved"| D
   E -->|"Ok(connection)"| OK["Connected"]
   E -->|"Err(e)"| D["Disconnected<br/>status_detail = e.localized()<br/>ssh_failed = (kind == Tunnel)"]
-  OK -->|"x in the pill<br/>(disconnect)"| N["none"]
-  N -.- NN["clears the active<br/>connection, drops<br/>its tabs and pool"]
+  OK -->|"Disconnect in the<br/>pill's more menu"| N["none"]
+  N -.- NN["drops its<br/>tabs and pool"]
 ```
 
 Transitions, from `connect.rs`:
@@ -203,19 +205,18 @@ Transitions, from `connect.rs`:
 - **Connecting** sets the flag and shows the connection being connected to; the one in use keeps
   its id until the switch. The attempt gets a number from
   [`connect_attempt`](cachemire_core::state::AppState::connect_attempt).
-- **Success** sets the store's active connection, remembers what its server is, and shows
+- **Success** notes when the connection was used (`mark_used`; a failed save is only logged),
+  remembers what its server is, and shows
   `Connected` with name, address, SSH server, profile and server; the `established` callback then refreshes the list and reloads the keyspace.
 - **Failure** shows `Disconnected`, with the connection's name and the reason. The failure is logged
   with its [`ErrorKind`](cachemire_core::error::ErrorKind).
 - **Host key unknown**: the failed outcome carries the server; the user decides in a dialog. Trusting
   records the key and retries the same attempt.
 - **Disconnect** (the cross in the pill): clears `picked`, discards the connection's tabs and the saved
-  last session, clears the store's active connection, invalidates the pool, resets the view.
-- A view with an empty connection id also clears the active connection in the store (`show`), so
-  whatever falls back to "the active connection" finds none.
+  last session, invalidates the pool, resets the view.
 
-The order on success is fixed in the module's comment: the title bar's view is set, the store's
-active connection follows, then the tabs.
+The view is the one record of the connection in use: nothing else stores it, and core calls are
+given its id. On success the view is set first, then the tabs follow.
 
 ### Connection pool (core side)
 
@@ -238,7 +239,7 @@ stateDiagram-v2
 | `Opening` to the end | open failed: an error is returned and nothing is cached |
 | `Open` to `Opening` | tunnel is down: the next `pool()` drops the cell and opens again |
 | `Opening` | callers racing share one open (`OnceCell`); open failed: 30 s limit (`Timeout::Connect`) |
-| `Invalidated` | disconnect, delete, profile change, a stale pool found by connect |
+| `Invalidated` | disconnect, delete, profile change, a stale pool found by connect, another connection shown (`show` in `connect.rs`), a connect superseded by a click elsewhere; work still running on it keeps it until it ends |
 
 - **Opening** opens the SSH tunnel (if any), then the first connection alone (so bad credentials fail
   once and fast), then the other two in parallel; on a cluster-mode server it opens three cluster
@@ -247,20 +248,39 @@ stateDiagram-v2
   connection of an already open pool (3 seconds); if one does not answer, the pool is invalidated and
   reopened. A pool whose SSH tunnel died is replaced at the next `pool()` call.
 - [`is_connected`](cachemire_core::connection::pool::ConnectionCache::is_connected) says whether a pool is
-  open *this run*: the store's "active" connection may come from a previous run, and polling it
-  would connect silently at startup (see `server_stats.rs`).
+  open *this run*: the memory figure is only read for a connection with an open pool, so polling
+  never connects by itself (see `server_stats.rs`).
 
 ### Tickets: dropping stale answers
 
-Several counters make the UI ignore answers to questions that were superseded:
+The UI ignores answers to questions that were superseded. Most of them go through one guard,
+[`Latest`](crate::latest::Latest) (see [runtime](crate::wiki::runtime)), whose tickets also stop
+the work they were handed out for:
 
-| Ticket | Bumped by | Checked by |
+| `Latest` | A new ticket on | Checked by, and stopped |
 |---|---|---|
-| [`connect_attempt`](cachemire_core::state::AppState::connect_attempt) (atomic in `AppState`) | each connection attempt, on the UI thread | the attempt's `then` and the host-key answer |
-| `generation` (in `ScanContext`) | each keyspace walk | the walk's pages, and the closing step |
-| `view_epoch` / table generation (key panel) | each key load or filter change | the load's `then`, table builds |
-| the abort handle returned by [`app::spawn`](crate::app::spawn) | a caller that no longer wants the result | skips `then` |
-| `loading_key` (Slint property) | a key load | cleared only if still its own |
+| [`App::connection`](crate::app::App::connection) | another connection shown (`connect.rs`, `show`) | the tree's writes (do they still update the tree?); stops the walk and the folder count |
+| `walk` (in `ScanContext`) | each keyspace walk, within the connection's ticket | the walk's pages and its end; the walk stops |
+| `run` of a search tab, of a query tab | each search or run; `stop` when the tab closes | the reports and the result; the search or the query stops |
+| `suggesting` (query tabs) | each completion request | the list shown; a request still in its pause stops |
+| `opened` (the tree's name dialog) | each opening of the dialog | the answer reaches only the dialog it was asked from |
+| `counting` (folder delete dialog) | each count, within the connection's ticket; `stop` on Cancel | the count shown; the count stops |
+| `looks` (the "Find Redis" dialog) | each look; `stop` when it closes | what it found; the look stops |
+
+A few counters are left as they are:
+
+| Counter | Bumped by | Checked by | Why not a `Latest` |
+|---|---|---|---|
+| [`connect_attempt`](cachemire_core::state::AppState::connect_attempt) (atomic in `AppState`) | each connection attempt, on the UI thread | the attempt's `then`, the host-key answer, a cloud resume | it lives in the core's state, shared with what resumes a connection |
+| `view_epoch` (key panel), with `PanelContent::epoch` | each key load or path filter | the load's `then`; pages, renderings, full values, table builds compare the epoch of what is shown | the epoch is also the identity of the contents shown, kept with them under their lock; a load still in flight is stopped by its abort handle |
+| `PanelContent::changes` | a page added, rows dropped, a value read whole | a search or path rebuild, made again if the lists changed meanwhile | counts changes to the contents, not requests |
+| `table_generation` (key panel) | switching to the fields view | table builds, with the view, filter, epoch and sort | a blocking build can't be stopped half way |
+| `generation` of [`Cloud`](crate::cloud::Cloud) | sign-out, a profile picked | the listing's answer | the listing may wait on a browser sign-in; left as it is |
+| `loading_key` (Slint property) | a key load | cleared only if still its own | a flag for the tree's spinner |
+
+Work started from a connection keeps the id it was asked on: the tree's name and folder-delete
+dialogs and the row menu's delete act on that connection even if another one is shown by the
+time they run; the menu and the dialogs close when the connection shown changes.
 
 ### Tabs
 
@@ -287,18 +307,18 @@ matches.
 
 ```mermaid
 flowchart LR
-  R["reload"] --> G["generation++"]
+  R["reload"] --> G["walk.next_within(connection)"]
   G --> W["walking<br/>(pages applied on the UI thread, footer updates)"]
   W -->|done| D["export enabled<br/>(KeyTree.export_ready)"]
   W -->|capped| C["stops, message tells to search instead"]
-  W -->|"a newer reload/connection change"| X["pages dropped<br/>(generation mismatch)"]
+  W -->|"a newer reload/connection change"| X["walk stopped, pages dropped<br/>(ticket superseded)"]
 ```
 
 ## Startup and exit, in terms of state
 
 | When | State change |
 |---|---|
-| start | `AppState::load` reads the three files; the tree and tabs are empty; no pool exists; no connection is "in use" (`keep_active_in_step` clears a stale active id) |
+| start | `AppState::load` reads the three files; the tree and tabs are empty; no pool exists; no connection is "in use" (no connection id is saved between runs) |
 | first connect | pool opens; view becomes `Connected`; tree reload fills the index |
 | every 30 s, and at exit | [`last_session::save`](crate::last_session::save) writes the session if it changed (only with the setting on; with none connected, what was kept stays) |
 | exit | window state saved; the lock is released by the OS |

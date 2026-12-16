@@ -184,19 +184,21 @@ pub(super) fn init(window: &MainWindow, ctx: &Ctx) {
             };
             let content = shared.content.clone();
             let pretty_cache = shared.pretty_cache.clone();
-            let weak = ctx.weak.clone();
-            ctx.rt.spawn_blocking(move || {
+            // whether the rendering was cached: not if the contents were replaced meanwhile
+            let render = move || {
                 let paragraphs = Arc::new(paragraphs_for(&field, format));
                 // held while inserting, so the contents can't be replaced in between
                 let content = content.lock();
                 if content.epoch != epoch {
-                    return;
+                    return false;
                 }
                 pretty_cache.lock().insert(name, format, paragraphs);
-                drop(content);
-                let _ = weak.upgrade_in_event_loop(move |window| {
-                    signal_pretty_ready(&window);
-                });
+                true
+            };
+            crate::app::spawn_blocking(&ctx.rt, render, |_, window, cached| match cached {
+                Ok(true) => signal_pretty_ready(window),
+                Ok(false) => {}
+                Err(e) => tracing::error!("rendering a field's pretty text failed: {e}"),
             });
         }
     });

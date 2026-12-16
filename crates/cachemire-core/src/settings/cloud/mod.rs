@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{SettingsStore, StoredSettings};
+use super::{SettingsStore, StoredSettings, move_to_place};
 use crate::connection::{CloudKey, ConnectionItem, ServerKind, SshSettings};
 use crate::error::{Error, Invalid, NotFound};
 use crate::secret::Secret;
@@ -115,7 +115,7 @@ pub(super) struct StoredCloud {
     // when each local AWS profile last listed its endpoints (Unix ms), by profile name
     #[serde(default)]
     pub(super) used: BTreeMap<String, i64>,
-    // the local AWS profiles pinned at the top of the list, in the order they were pinned
+    // the local AWS profiles pinned at the top of the list, in the order shown
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) pinned: Vec<String>,
     // the connection profile chip picked over the list of profiles ("" for all of them)
@@ -185,8 +185,6 @@ impl SettingsStore {
             .and_then(|e| e.connection_profile.clone())
             .or_else(|| account.and_then(|a| a.connection_profile.clone()))
             .unwrap_or_default();
-        // a profile that no longer exists counts as none
-        let profile = if self.state.connection_profiles.iter().any(|p| p.id == profile) { profile } else { String::new() };
         let ssh = match (endpoint.and_then(|e| e.ssh.as_ref()), account.and_then(|a| a.ssh.as_ref())) {
             (Some(ssh), _) => Some((CloudScope::Endpoint(key.clone()), ssh)),
             (None, Some(ssh)) => Some((CloudScope::Account(key.account.clone()), ssh)),
@@ -195,9 +193,20 @@ impl SettingsStore {
         (profile, ssh.filter(|(_, ssh)| ssh.enabled))
     }
 
-    /// The connection profile an endpoint ends up with ("" for none).
+    /// The connection profile an endpoint ends up with ("" for none; it may name one since deleted).
     pub fn cloud_profile_id(&self, key: &CloudKey) -> String {
         self.cloud_effective(key).0
+    }
+
+    /// The accounts and endpoints whose own setting is connection profile `id`, by their labels.
+    pub fn cloud_entries_using(&self, id: &str) -> Vec<String> {
+        let accounts = self.state.cloud.accounts.iter().map(|(account, entry)| (account.as_str(), entry));
+        let endpoints = self.state.cloud.endpoints.iter().map(|(endpoint, entry)| (endpoint.as_str(), entry));
+        accounts
+            .chain(endpoints)
+            .filter(|(_, entry)| entry.connection_profile.as_deref() == Some(id))
+            .map(|(key, entry)| if entry.label.is_empty() { key.to_string() } else { entry.label.clone() })
+            .collect()
     }
 
     /// Gives each of `items`, listed from `account` and `region`, the connection profile and
@@ -375,7 +384,12 @@ impl SettingsStore {
         self.state.cloud.used.get(profile).copied()
     }
 
-    /// The local AWS profiles pinned at the top of the list, in the order they were pinned.
+    /// The profile that listed its endpoints last, if any did.
+    pub fn last_cloud_profile(&self) -> Option<&str> {
+        self.state.cloud.used.iter().max_by_key(|(_, used)| **used).map(|(name, _)| name.as_str())
+    }
+
+    /// The local AWS profiles pinned at the top of the list, in the order shown.
     pub fn cloud_pinned(&self) -> &[String] {
         &self.state.cloud.pinned
     }
@@ -389,6 +403,15 @@ impl SettingsStore {
         next.cloud.pinned.retain(|p| p != profile);
         if pinned {
             next.cloud.pinned.push(profile.to_string());
+        }
+        self.commit(next, false)
+    }
+
+    /// Moves the pinned `profile` to the place of the pinned `place`, see [`move_to_place`].
+    pub fn move_cloud_pinned(&mut self, profile: &str, place: &str) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        if !move_to_place(&mut next.cloud.pinned, profile, place) {
+            return Ok(());
         }
         self.commit(next, false)
     }

@@ -3,10 +3,9 @@
 //! `search-*` properties while active; the search itself runs on Tokio.
 
 use crate::error::Localize;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::t;
@@ -16,6 +15,8 @@ use tokio::sync::watch;
 
 use crate::app::App;
 use crate::key_detail::{contains_folded, fold, search_plain_text, search_value_text, unescaped_json};
+use crate::latest::{Latest, Ticket};
+use crate::special_tabs::{SpecialTab, SpecialTabs};
 use crate::{MainWindow, SearchRowData, SearchTab};
 use cachemire_core::explorer::{self, EntriesBatch, KeyEntries};
 use cachemire_core::key_name::KeyName;
@@ -72,8 +73,8 @@ struct TabSearch {
     progress: f32,
     rows: Rc<VecModel<SearchRowData>>,
     longest: Longest,
-    /// bumped to drop what a running search still sends (a newer search, a closed tab)
-    run: Arc<AtomicU64>,
+    /// a ticket per search: a newer one, or the tab closing, stops it and drops what it still sends
+    run: Latest,
     /// the running search is paused: it asks Redis for nothing more until this clears
     paused: watch::Sender<bool>,
 }
@@ -88,38 +89,50 @@ impl TabSearch {
             progress: 0.0,
             rows: Rc::new(VecModel::default()),
             longest: Longest::default(),
-            run: Arc::new(AtomicU64::new(0)),
+            run: Latest::default(),
             paused: watch::Sender::new(false),
         }
     }
 }
 
+impl SpecialTab for TabSearch {
+    fn text(&self) -> &str {
+        &self.query
+    }
+    fn text_mut(&mut self) -> &mut String {
+        &mut self.query
+    }
+    fn run(&self) -> &Latest {
+        &self.run
+    }
+}
+
 /// Every search tab's state, and which one is shown.
-#[derive(Default)]
 pub struct SearchTabs {
-    tabs: FxHashMap<String, TabSearch>,
-    last_id: u64,
-    active: Option<String>,
+    open: SpecialTabs<TabSearch>,
+}
+
+impl Default for SearchTabs {
+    fn default() -> Self {
+        Self { open: SpecialTabs::new(ID_PREFIX) }
+    }
 }
 
 impl SearchTabs {
     /// A new search tab with `query` in its box (not searched yet); returns its id.
     pub fn create(&mut self, query: String) -> String {
-        self.last_id += 1;
-        let id = format!("{ID_PREFIX}{}", self.last_id);
-        self.tabs.insert(id.clone(), TabSearch { query, ..TabSearch::new() });
-        id
+        self.open.create(TabSearch { query, ..TabSearch::new() })
     }
 
     /// What search tab `id`'s box holds, as of when it was last left.
     pub fn query(&self, id: &str) -> Option<&str> {
-        self.tabs.get(id).map(|tab| tab.query.as_str())
+        self.open.text(id)
     }
 
     /// Shows search tab `id` in the main area: its box, hits and status.
     pub fn enter(&mut self, window: &MainWindow, id: &str) {
-        self.active = Some(id.to_string());
-        let Some(tab) = self.tabs.get(id) else { return };
+        self.open.set_shown(id);
+        let Some(tab) = self.open.get(id) else { return };
         window.global::<SearchTab>().set_query(tab.query.as_str().into());
         window.global::<SearchTab>().set_searched(tab.searched);
         window.global::<SearchTab>().set_loading(tab.loading);
@@ -135,38 +148,27 @@ impl SearchTabs {
     /// Redis to itself, and the search is resumed from the tab when wanted.
     pub fn leave(&mut self, window: &MainWindow, id: &str) {
         self.keep_box(window, id);
-        if let Some(tab) = self.tabs.get_mut(id)
+        if let Some(tab) = self.open.get_mut(id)
             && tab.loading
         {
             tab.paused.send_replace(true);
         }
-        self.drop_active(id);
+        self.open.hide(id);
     }
 
     /// Copies what the shown box holds into tab `id`, which stays shown and keeps searching.
     pub fn keep_box(&mut self, window: &MainWindow, id: &str) {
-        if let Some(tab) = self.tabs.get_mut(id) {
-            tab.query = window.global::<SearchTab>().get_query().to_string();
-        }
+        self.open.keep_text(id, window.global::<SearchTab>().get_query().to_string());
     }
 
     /// The tab is closed: its search stops and its hits go.
     pub fn forget(&mut self, id: &str) {
-        if let Some(tab) = self.tabs.remove(id) {
-            tab.run.fetch_add(1, Ordering::Relaxed);
-        }
-        self.drop_active(id);
-    }
-
-    fn drop_active(&mut self, id: &str) {
-        if self.active.as_deref() == Some(id) {
-            self.active = None;
-        }
+        self.open.forget(id);
     }
 
     /// The pause button of the shown search tab: pauses its running search, or resumes it.
     fn toggle_pause(&self, window: &MainWindow) {
-        let Some(tab) = self.active.as_ref().and_then(|id| self.tabs.get(id)).filter(|tab| tab.loading) else { return };
+        let Some(tab) = self.open.shown().filter(|tab| tab.loading) else { return };
         let paused = !*tab.paused.borrow();
         tab.paused.send_replace(paused);
         window.global::<SearchTab>().set_paused(paused);
@@ -308,18 +310,18 @@ enum Report {
     Finished { rows: Vec<SearchRowData>, status: String, longest: Longest },
 }
 
-fn report(id: &str, run: u64, report: Report) {
-    let id = id.to_string();
+fn report(id: &str, run: &Ticket, report: Report) {
+    let (id, run) = (id.to_string(), run.clone());
     crate::app::later(move |app, window| {
         let (rows, status, longest, loading, progress) = match report {
             Report::Progress { rows, status, longest, progress } => (rows, status, longest, true, progress),
             Report::Finished { rows, status, longest } => (rows, status, longest, false, 1.0),
         };
         let mut searches = app.searches.borrow_mut();
-        let is_active = searches.active.as_deref() == Some(id.as_str());
-        let Some(tab) = searches.tabs.get_mut(&id) else { return };
+        let is_active = searches.open.is_shown(&id);
+        let Some(tab) = searches.open.get_mut(&id) else { return };
         // a newer search (or a closed tab) has taken over
-        if tab.run.load(Ordering::Relaxed) != run {
+        if !run.is_latest() {
             return;
         }
         tab.rows.extend(rows);
@@ -347,9 +349,9 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
 
     let started = {
         let mut searches = app.searches.borrow_mut();
-        let Some(id) = searches.active.clone() else { return };
-        let Some(tab) = searches.tabs.get_mut(&id) else { return };
-        let run = tab.run.fetch_add(1, Ordering::Relaxed) + 1;
+        let Some(id) = searches.open.shown_id() else { return };
+        let Some(tab) = searches.open.get_mut(&id) else { return };
+        let run = tab.run.next();
         tab.query.clone_from(&query);
         tab.rows.set_vec(Vec::new());
         tab.longest = Longest::default();
@@ -366,9 +368,9 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
         // a new search starts running
         tab.paused.send_replace(false);
         window.global::<SearchTab>().set_paused(false);
-        tab.searched.then(|| (id, tab.run.clone(), run, tab.paused.subscribe()))
+        tab.searched.then(|| (id, run, tab.paused.subscribe()))
     };
-    let Some((id, run_flag, run, paused)) = started else { return };
+    let Some((id, run, paused)) = started else { return };
     let (state, rt) = (&app.state, &app.rt);
 
     // experimental: Redis itself leaves out what certainly doesn't match
@@ -377,19 +379,19 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
         (settings.server_search(), settings.search_depth() as usize)
     };
     let (state, needle) = (state.clone(), fold(&query, false).into_owned());
-    let failed_id = id.clone();
+    let (failed_id, failed_run) = (id.clone(), run.clone());
     let search = async move {
         let mut found = 0usize;
         let mut keys_with_hits = FxHashSet::default();
         let mut longest = Longest::default();
         let enough = AtomicBool::new(false);
         let mut last_report = Instant::now();
-        let result = explorer::scan_entries(
+        let scan = explorer::scan_entries(
             &state,
-            Some(&connection),
+            &connection,
             depth,
             server_search.then_some(needle.as_str()),
-            || run_flag.load(Ordering::Relaxed) == run && !enough.load(Ordering::Relaxed),
+            || run.is_latest() && !enough.load(Ordering::Relaxed),
             paused,
             |EntriesBatch { keys, scanned, total, done }| {
                 let rows = hits_in(keys, &needle, MAX_HITS - found, &mut keys_with_hits, &mut longest);
@@ -408,7 +410,7 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
                 let status = status_text(&query, scanned, total, found, keys_with_hits.len(), finished, capped);
                 report(
                     &id,
-                    run,
+                    &run,
                     if finished {
                         Report::Finished { rows, status, longest }
                     } else {
@@ -416,12 +418,12 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
                     },
                 );
             },
-        )
-        .await;
-        if let Err(error) = result {
+        );
+        // (`None`: stopped by a newer search, or the tab closing)
+        if let Some(Err(error)) = run.clone().run(scan).await {
             report(
                 &id,
-                run,
+                &run,
                 Report::Finished {
                     rows: Vec::new(),
                     status: t!("search failed: %{error}", error = error.localized()).into_owned(),
@@ -434,7 +436,7 @@ fn submit(app: &App, window: &MainWindow, query: &str) {
     crate::app::spawn(rt, search, move |_, _, outcome| {
         if let Err(error) = outcome {
             let status = t!("search failed: %{error}", error = error.localized()).into_owned();
-            report(&failed_id, run, Report::Finished { rows: Vec::new(), status, longest: Longest::default() });
+            report(&failed_id, &failed_run, Report::Finished { rows: Vec::new(), status, longest: Longest::default() });
         }
     });
 }

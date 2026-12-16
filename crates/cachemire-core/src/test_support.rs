@@ -127,13 +127,16 @@ impl TestCluster {
         self.query::<redis::Value>(args);
     }
 
-    /// A state in a directory of its own whose active connection, `"e2e"`, is to the cluster.
+    /// A state in a directory of its own whose connection [`E2E`] is to the cluster.
     pub fn state(&self) -> crate::state::AppState {
         e2e_state(&self.url)
     }
 }
 
-/// A state in a directory of its own whose active connection, `"e2e"`, is to `url`.
+/// The id of the connection [`e2e_state`] saves.
+pub const E2E: &str = "e2e";
+
+/// A state in a directory of its own whose connection [`E2E`] is to `url`.
 pub fn e2e_state(url: &str) -> crate::state::AppState {
     let state = crate::state::AppState::for_tests(&temp_dir("e2e"));
     let payload = crate::connection::ConnectionPayloadInput {
@@ -141,7 +144,6 @@ pub fn e2e_state(url: &str) -> crate::state::AppState {
         connection_url: Some(url.to_string()),
         ..Default::default()
     };
-    state.connections.lock().create_with_id("e2e", payload, crate::secret_vault::SecretsPolicy::PlainText).expect("save the connection");
-    state.connections.lock().set_active("e2e").expect("make it active");
+    state.connections.lock().create_with_id(E2E, payload, crate::secret_vault::SecretsPolicy::PlainText).expect("save the connection");
     state
 }

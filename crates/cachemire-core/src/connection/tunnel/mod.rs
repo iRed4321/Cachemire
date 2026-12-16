@@ -7,6 +7,7 @@ use rustc_hash::FxHashMap;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
+use std::time::Duration;
 
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -32,12 +33,26 @@ pub trait Dialer: Send + Sync + 'static {
     }
 }
 
+/// How long the local end waits after a failed accept before the next.
+const ACCEPT_RETRY: Duration = Duration::from_millis(100);
+
 /// Accepts connections on the local end and forwards each through its own stream of
 /// the transport, secured with `tls` when given. Owns every forwarding task, so
 /// dropping this future (aborting the task running it) closes them all.
 async fn forward_loop(listener: TcpListener, dialer: Arc<dyn Dialer>, host: String, port: u16, tls: Option<ServerName<'static>>) {
     let mut forwards = JoinSet::new();
-    while let Ok((mut socket, _)) = listener.accept().await {
+    loop {
+        // an accept error (a connection reset before it was taken, no file descriptor left)
+        // is the one connection's, never the port's: the next accept is tried a moment later
+        let mut socket = match listener.accept().await {
+            Ok((socket, _)) => socket,
+            Err(error) => {
+                tracing::warn!(%error, "the tunnel's local port couldn't take a connection");
+                tokio::time::sleep(ACCEPT_RETRY).await;
+                continue;
+            }
+        };
+        while forwards.try_join_next().is_some() {}
         let dialer = dialer.clone();
         let host = host.clone();
         let tls = tls.clone();

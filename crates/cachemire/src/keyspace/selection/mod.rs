@@ -341,14 +341,14 @@ fn start(ctx: &ScanContext, plan: Plan) {
     let connection_id = window.connection_id().to_string();
     if connection_id.is_empty() {
         let error = cachemire_core::error::Error::from(cachemire_core::error::NotFound::ActiveConnection);
-        crate::toast::show(&window, &t!("Export failed: %{error}", error = error.localized()));
+        crate::notifications::failed(t!("Export failed"), error.localized());
         return;
     }
     global.set_export_busy(true);
     let sole_file = plan.sole_file();
     global.set_export_progress(if sole_file.is_some() { t!("Choose a file...") } else { t!("Choose a folder...") }.as_ref().into());
     ctx.export_cancel.store(false, Ordering::Relaxed);
-    let (weak, state, cancel, rt) = (ctx.weak.clone(), ctx.state.clone(), ctx.export_cancel.clone(), ctx.rt.clone());
+    let (state, cancel, rt) = (ctx.state.clone(), ctx.export_cancel.clone(), ctx.rt.clone());
     // `None`: no file or folder was picked
     let export = async move {
         let (dir, file_name) = match &sole_file {
@@ -362,14 +362,12 @@ fn start(ctx: &ScanContext, plan: Plan) {
         };
         let dir = dir?;
         let mut last = Instant::now();
-        let progress_weak = weak.clone();
         let result = export_files::run(&state, &connection_id, plan, &dir, file_name.as_deref(), &cancel, |done, total| {
             if done != total && last.elapsed() < Duration::from_millis(100) {
                 return;
             }
             last = Instant::now();
-            let weak = progress_weak.clone();
-            let _ = weak.upgrade_in_event_loop(move |window| {
+            crate::app::later(move |_, window| {
                 window
                     .global::<KeyTree>()
                     .set_export_progress(t!("Exporting %{done} of %{total}...", done = done, total = total).as_ref().into());
@@ -387,17 +385,19 @@ fn start(ctx: &ScanContext, plan: Plan) {
             Err(e) => Err(e),
         };
         let text = match result {
-            Ok(outcome) if outcome.cancelled => t!("Export cancelled").into_owned(),
+            Ok(outcome) if outcome.cancelled => return crate::toast::show(window, &t!("Export cancelled")),
             Ok(outcome) if outcome.skipped > 0 => t!(
-                "Exported %{count} keys, %{skipped} left out that couldn't be read",
+                "%{count} keys written, %{skipped} left out that couldn't be read.",
                 count = outcome.keys - outcome.skipped,
                 skipped = outcome.skipped
-            )
-            .into_owned(),
-            Ok(outcome) => t!("Exported %{count} keys", count = outcome.keys).into_owned(),
-            Err(e) => t!("Export failed: %{error}", error = e.localized()).into_owned(),
+            ),
+            Ok(outcome) => t!("%{count} keys written.", count = outcome.keys),
+            Err(e) => {
+                crate::notifications::failed(t!("Export failed"), e.localized());
+                return;
+            }
         };
-        crate::toast::show(window, &text);
+        crate::notifications::show(crate::notifications::Notice::new(t!("Export done"), text));
     });
 }
 

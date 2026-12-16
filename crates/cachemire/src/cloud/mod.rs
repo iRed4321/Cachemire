@@ -79,9 +79,9 @@ pub fn resume(app: &App, window: &MainWindow, profile: String, connection: Strin
     let signed_in = app.cloud.borrow().connected;
     app.cloud.borrow_mut().resume = Some(Resume { profile: profile.clone(), connection, attempt });
     if signed_in {
-        window.global::<AwsAccount>().invoke_profile_selected(profile.into());
+        profile_selected(app, window, &profile);
     } else {
-        window.global::<AwsAccount>().invoke_clicked();
+        account_clicked(app, window);
     }
 }
 
@@ -91,7 +91,10 @@ pub(crate) fn open_pinned(app: &App, window: &MainWindow, pin: &PinnedCloud) {
     let account = window.global::<AwsAccount>();
     let listed = app.cloud.borrow().profile == pin.profile && account.get_account_known() && !account.get_busy();
     if listed {
-        crate::toast::show(window, &t!("%{server} is no longer among the account's endpoints.", server = pin.name.as_str()));
+        crate::notifications::failed(
+            t!("Connection not found"),
+            t!("%{server} is no longer among the account's endpoints.", server = pin.name.as_str()),
+        );
         return;
     }
     resume(app, window, pin.profile.clone(), pin.id.clone());
@@ -344,6 +347,190 @@ fn clear_connections(app: &App, window: &MainWindow) {
     crate::connections::refresh(app, window);
 }
 
+/// The AWS account button: signs in (then lists the profile a resume waits for), or signs out.
+fn account_clicked(app: &App, window: &MainWindow) {
+    if window.global::<AwsAccount>().get_busy() {
+        return;
+    }
+    // signed in: the button signs out
+    if app.cloud.borrow().connected {
+        {
+            let mut cloud = app.cloud.borrow_mut();
+            *cloud = Cloud { generation: cloud.generation + 1, ..Cloud::default() };
+        }
+        clear_connections(app, window);
+        window.global::<AwsAccount>().set_connected(false);
+        window.global::<AwsAccount>().set_profile("".into());
+        window.global::<AwsAccount>().set_error("".into());
+        return;
+    }
+
+    window.global::<AwsAccount>().set_error("".into());
+    window.global::<AwsAccount>().set_busy(true);
+    let page = sign_in_page();
+    let signed_in = async move {
+        aws::login(&page).await?;
+        Ok(aws::profiles().await)
+    };
+    crate::app::spawn(&app.rt, signed_in, |app, window, signed_in| {
+        window.global::<AwsAccount>().set_busy(false);
+        bring_to_front(window);
+        match signed_in.flatten() {
+            Ok(profiles) => {
+                tracing::info!(profiles = profiles.len(), "signed in to AWS");
+                let resumed = {
+                    let mut cloud = app.cloud.borrow_mut();
+                    let gone = cloud.resume.take_if(|r| !profiles.iter().any(|p| p.name == r.profile));
+                    if let Some(gone) = gone {
+                        let text = t!("The AWS profile %{profile} isn't in the AWS configuration any more.", profile = gone.profile);
+                        crate::notifications::show(crate::notifications::Notice::new(t!("AWS profile removed"), text));
+                    }
+                    cloud.profiles = profiles;
+                    cloud.resume.as_ref().map(|r| r.profile.clone())
+                };
+                app.cloud.borrow_mut().connected = true;
+                window.global::<AwsAccount>().set_connected(true);
+                if let Some(profile) = resumed {
+                    profile_selected(app, window, &profile);
+                }
+            }
+            Err(e) => {
+                tracing::warn!("aws sign-in failed: {e}");
+                app.cloud.borrow_mut().resume = None;
+                window.global::<AwsAccount>().set_error(e.localized().into());
+            }
+        }
+    });
+}
+
+/// An AWS profile picked: lists its ElastiCache endpoints and EKS clusters.
+fn profile_selected(app: &App, window: &MainWindow, name: &str) {
+    let name = name.to_string();
+    {
+        let mut cloud = app.cloud.borrow_mut();
+        if cloud.resume.as_ref().is_some_and(|r| r.profile != name) {
+            cloud.resume = None;
+        }
+        if cloud.profile == name {
+            return;
+        }
+    }
+    clear_connections(app, window);
+    let generation = {
+        let mut cloud = app.cloud.borrow_mut();
+        // dropping the old profile's connection above is no pick: the one asked for still follows
+        if let Some(resume) = cloud.resume.as_mut() {
+            resume.attempt = app.state.connect_attempt.load(Ordering::SeqCst);
+        }
+        cloud.profile.clone_from(&name);
+        cloud.generation += 1;
+        cloud.generation
+    };
+    window.global::<AwsAccount>().set_profile(name.as_str().into());
+    window.global::<AwsAccount>().set_error("".into());
+    window.global::<AwsAccount>().set_busy(true);
+    tracing::info!(profile = %name, "AWS profile picked: listing its ElastiCache endpoints and EKS clusters");
+
+    let page = sign_in_page();
+    let profile = name.clone();
+    // the EKS clusters after the endpoints, so a sign-in in the browser happens once
+    let listed = async move {
+        let endpoints = aws::redis_connections(&profile, &page).await;
+        let signed_in = match &endpoints {
+            Ok(_) => true,
+            Err(error) => matches!(error, Error::Cloud(AwsError::Service { .. })),
+        };
+        let clusters = if signed_in { Some(aws::eks::clusters(&profile).await) } else { None };
+        (endpoints, clusters)
+    };
+    crate::app::spawn(&app.rt, listed, move |app, window, result| {
+        if app.cloud.borrow().generation != generation {
+            return;
+        }
+        let state = &app.state;
+        window.global::<AwsAccount>().set_busy(false);
+        bring_to_front(window);
+        let (endpoints, clusters) = match result {
+            Ok(listed) => listed,
+            Err(error) => (Err(error), None),
+        };
+        let clusters = match clusters {
+            Some(Ok(listing)) => {
+                let (account, region, names) = (&listing.account, &listing.region, &listing.clusters);
+                tracing::info!(profile = %name, %account, %region, clusters = names.len(), ?names, "listed the EKS clusters");
+                Some(listing)
+            }
+            Some(Err(error)) => {
+                tracing::info!(profile = %name, "listing the EKS clusters failed: {error}");
+                None
+            }
+            None => {
+                tracing::info!(profile = %name, "EKS clusters not listed: the sign-in failed");
+                None
+            }
+        };
+        // the endpoints refused but the clusters listed: only the clusters show
+        let endpoints = match (endpoints, &clusters) {
+            (Err(error), Some(listing)) => {
+                tracing::warn!("listing the ElastiCache endpoints failed: {error}");
+                crate::notifications::failed(t!("The ElastiCache endpoints couldn't be listed"), error.localized());
+                let mut cloud = app.cloud.borrow_mut();
+                cloud.eks_clusters = listing.clusters.clone();
+                cloud.resume = None;
+                drop(cloud);
+                state.connections.lock().set_cloud_connections(&listing.account, &listing.region, Vec::new());
+                window.global::<AwsAccount>().set_account_known(true);
+                crate::connections::refresh(app, window);
+                return;
+            }
+            (endpoints, _) => endpoints,
+        };
+        app.cloud.borrow_mut().eks_clusters = clusters.map(|listing| listing.clusters).unwrap_or_default();
+        match endpoints {
+            Ok(aws::Listing { account, region, mut items, servers }) => {
+                tracing::info!(%account, %region, endpoints = items.len(), "listed the cloud connections");
+                // a complete listing: counts the endpoints with settings that it lacks
+                let present: FxHashSet<String> = items.iter().map(|item| item.name.clone()).collect();
+                let cleanups = {
+                    let mut settings = state.settings.lock();
+                    let cleanups = settings.observe_cloud_listing(&account, &region, &present).unwrap_or_else(|e| {
+                        tracing::error!("pruning the cloud settings failed: {e}");
+                        Vec::new()
+                    });
+                    settings.apply_cloud(&account, &region, &mut items);
+                    cleanups
+                };
+                app.rt.spawn_blocking(move || cleanups.into_iter().for_each(|cleanup| cleanup.run()));
+                if let Err(e) = state.settings.lock().remember_cloud_profile(&name, &account, &region) {
+                    tracing::warn!("can't save the profile's account: {e}");
+                }
+                {
+                    let mut store = state.connections.lock();
+                    store.set_cloud_connections(&account, &region, items);
+                    store.set_cloud_servers(servers);
+                }
+                remember_pins(app);
+                window.global::<AwsAccount>().set_account_known(true);
+                crate::connections::refresh(app, window);
+                // the last session's connection, unless one was picked since
+                let resume = app.cloud.borrow_mut().resume.take().filter(|r| {
+                    r.attempt == state.connect_attempt.load(Ordering::SeqCst) && state.connections.lock().get(&r.connection).is_some()
+                });
+                if let Some(resume) = resume {
+                    crate::connections::connect_to(window, state.clone(), &app.rt, resume.connection, true);
+                }
+                // a link that waited for this account
+                crate::links::retry_pending(app, window);
+            }
+            Err(e) => {
+                app.cloud.borrow_mut().resume = None;
+                tracing::warn!("listing the cloud connections failed: {e}");
+                window.global::<AwsAccount>().set_error(e.localized().into());
+            }
+        }
+    });
+}
+
 pub fn init(app: &Rc<App>, window: &MainWindow) {
     window.global::<AwsAccount>().set_available(aws::aws_dir().is_some());
     sign_in_page();
@@ -388,7 +575,21 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
             };
             if let Err(e) = saved {
                 tracing::warn!("can't save the pinned profiles: {e}");
-                crate::toast::show(&window, &e.localized());
+                crate::notifications::failed(t!("Saving failed"), e.localized());
+            }
+            let filter = app.cloud.borrow().filter.clone();
+            list(&app, &window, &filter);
+        }
+    });
+
+    window.global::<AwsAccount>().on_pin_moved({
+        let app = app.clone();
+        move |name, place| {
+            let Some(window) = app.window.upgrade() else { return };
+            let saved = app.state.settings.lock().move_cloud_pinned(&name, &place);
+            if let Err(e) = saved {
+                tracing::warn!("can't save the pinned profiles: {e}");
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
             let filter = app.cloud.borrow().filter.clone();
             list(&app, &window, &filter);
@@ -398,204 +599,14 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     window.global::<AwsAccount>().on_chip_picked({
         let app = app.clone();
         move |key| {
-            let Some(window) = app.window.upgrade() else { return };
             if let Err(e) = app.state.settings.lock().set_cloud_chip(&key) {
                 tracing::warn!("can't save the picked chip: {e}");
-                crate::toast::show(&window, &e.localized());
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
         }
     });
 
-    window.global::<AwsAccount>().on_clicked({
-        let app = app.clone();
-        move || {
-            let Some(window) = app.window.upgrade() else { return };
-            if window.global::<AwsAccount>().get_busy() {
-                return;
-            }
-            // signed in: the button signs out
-            if app.cloud.borrow().connected {
-                {
-                    let mut cloud = app.cloud.borrow_mut();
-                    *cloud = Cloud { generation: cloud.generation + 1, ..Cloud::default() };
-                }
-                clear_connections(&app, &window);
-                window.global::<AwsAccount>().set_connected(false);
-                window.global::<AwsAccount>().set_profile("".into());
-                window.global::<AwsAccount>().set_error("".into());
-                return;
-            }
+    window.global::<AwsAccount>().on_clicked(|| crate::app::with(|app, window| account_clicked(app, window)));
 
-            window.global::<AwsAccount>().set_error("".into());
-            window.global::<AwsAccount>().set_busy(true);
-            let page = sign_in_page();
-            let signed_in = async move {
-                aws::login(&page).await?;
-                Ok(aws::profiles().await)
-            };
-            crate::app::spawn(&app.rt, signed_in, |app, window, signed_in| {
-                window.global::<AwsAccount>().set_busy(false);
-                bring_to_front(window);
-                match signed_in.flatten() {
-                    Ok(profiles) => {
-                        tracing::info!(profiles = profiles.len(), "signed in to AWS");
-                        let resumed = {
-                            let mut cloud = app.cloud.borrow_mut();
-                            let gone = cloud.resume.take_if(|r| !profiles.iter().any(|p| p.name == r.profile));
-                            if let Some(gone) = gone {
-                                let text =
-                                    t!("The AWS profile %{profile} isn't in the AWS configuration any more.", profile = gone.profile);
-                                crate::toast::show(window, &text);
-                            }
-                            cloud.profiles = profiles;
-                            cloud.resume.as_ref().map(|r| r.profile.clone())
-                        };
-                        app.cloud.borrow_mut().connected = true;
-                        window.global::<AwsAccount>().set_connected(true);
-                        if let Some(profile) = resumed {
-                            window.global::<AwsAccount>().invoke_profile_selected(profile.into());
-                        }
-                    }
-                    Err(e) => {
-                        tracing::warn!("aws sign-in failed: {e}");
-                        app.cloud.borrow_mut().resume = None;
-                        window.global::<AwsAccount>().set_error(e.localized().into());
-                    }
-                }
-            });
-        }
-    });
-
-    window.global::<AwsAccount>().on_profile_selected({
-        let app = app.clone();
-        move |name| {
-            let Some(window) = app.window.upgrade() else { return };
-            let name = name.to_string();
-            {
-                let mut cloud = app.cloud.borrow_mut();
-                if cloud.resume.as_ref().is_some_and(|r| r.profile != name) {
-                    cloud.resume = None;
-                }
-                if cloud.profile == name {
-                    return;
-                }
-            }
-            clear_connections(&app, &window);
-            let generation = {
-                let mut cloud = app.cloud.borrow_mut();
-                // dropping the old profile's connection above is no pick: the one asked for still follows
-                if let Some(resume) = cloud.resume.as_mut() {
-                    resume.attempt = app.state.connect_attempt.load(Ordering::SeqCst);
-                }
-                cloud.profile.clone_from(&name);
-                cloud.generation += 1;
-                cloud.generation
-            };
-            window.global::<AwsAccount>().set_profile(name.as_str().into());
-            window.global::<AwsAccount>().set_error("".into());
-            window.global::<AwsAccount>().set_busy(true);
-            tracing::info!(profile = %name, "AWS profile picked: listing its ElastiCache endpoints and EKS clusters");
-
-            let page = sign_in_page();
-            let profile = name.clone();
-            // the EKS clusters after the endpoints, so a sign-in in the browser happens once
-            let listed = async move {
-                let endpoints = aws::redis_connections(&profile, &page).await;
-                let signed_in = match &endpoints {
-                    Ok(_) => true,
-                    Err(error) => matches!(error, Error::Cloud(AwsError::Service { .. })),
-                };
-                let clusters = if signed_in { Some(aws::eks::clusters(&profile).await) } else { None };
-                (endpoints, clusters)
-            };
-            crate::app::spawn(&app.rt, listed, move |app, window, result| {
-                if app.cloud.borrow().generation != generation {
-                    return;
-                }
-                let state = &app.state;
-                window.global::<AwsAccount>().set_busy(false);
-                bring_to_front(window);
-                let (endpoints, clusters) = match result {
-                    Ok(listed) => listed,
-                    Err(error) => (Err(error), None),
-                };
-                let clusters = match clusters {
-                    Some(Ok(listing)) => {
-                        let (account, region, names) = (&listing.account, &listing.region, &listing.clusters);
-                        tracing::info!(profile = %name, %account, %region, clusters = names.len(), ?names, "listed the EKS clusters");
-                        Some(listing)
-                    }
-                    Some(Err(error)) => {
-                        tracing::info!(profile = %name, "listing the EKS clusters failed: {error}");
-                        None
-                    }
-                    None => {
-                        tracing::info!(profile = %name, "EKS clusters not listed: the sign-in failed");
-                        None
-                    }
-                };
-                // the endpoints refused but the clusters listed: only the clusters show
-                let endpoints = match (endpoints, &clusters) {
-                    (Err(error), Some(listing)) => {
-                        tracing::warn!("listing the ElastiCache endpoints failed: {error}");
-                        let text = t!("The ElastiCache endpoints couldn't be listed: %{error}", error = error.localized());
-                        crate::toast::show(window, &text);
-                        let mut cloud = app.cloud.borrow_mut();
-                        cloud.eks_clusters = listing.clusters.clone();
-                        cloud.resume = None;
-                        drop(cloud);
-                        state.connections.lock().set_cloud_connections(&listing.account, &listing.region, Vec::new());
-                        window.global::<AwsAccount>().set_account_known(true);
-                        crate::connections::refresh(app, window);
-                        return;
-                    }
-                    (endpoints, _) => endpoints,
-                };
-                app.cloud.borrow_mut().eks_clusters = clusters.map(|listing| listing.clusters).unwrap_or_default();
-                match endpoints {
-                    Ok(aws::Listing { account, region, mut items, servers }) => {
-                        tracing::info!(%account, %region, endpoints = items.len(), "listed the cloud connections");
-                        // a complete listing: counts the endpoints with settings that it lacks
-                        let present: FxHashSet<String> = items.iter().map(|item| item.name.clone()).collect();
-                        let cleanups = {
-                            let mut settings = state.settings.lock();
-                            let cleanups = settings.observe_cloud_listing(&account, &region, &present).unwrap_or_else(|e| {
-                                tracing::error!("pruning the cloud settings failed: {e}");
-                                Vec::new()
-                            });
-                            settings.apply_cloud(&account, &region, &mut items);
-                            cleanups
-                        };
-                        app.rt.spawn_blocking(move || cleanups.into_iter().for_each(|cleanup| cleanup.run()));
-                        if let Err(e) = state.settings.lock().remember_cloud_profile(&name, &account, &region) {
-                            tracing::warn!("can't save the profile's account: {e}");
-                        }
-                        {
-                            let mut store = state.connections.lock();
-                            store.set_cloud_connections(&account, &region, items);
-                            store.set_cloud_servers(servers);
-                        }
-                        remember_pins(app);
-                        window.global::<AwsAccount>().set_account_known(true);
-                        crate::connections::refresh(app, window);
-                        // the last session's connection, unless one was picked since
-                        let resume = app.cloud.borrow_mut().resume.take().filter(|r| {
-                            r.attempt == state.connect_attempt.load(Ordering::SeqCst)
-                                && state.connections.lock().get(&r.connection).is_some()
-                        });
-                        if let Some(resume) = resume {
-                            crate::connections::connect_to(window, state.clone(), &app.rt, resume.connection, true);
-                        }
-                        // a link that waited for this account
-                        crate::links::retry_pending(app, window);
-                    }
-                    Err(e) => {
-                        app.cloud.borrow_mut().resume = None;
-                        tracing::warn!("listing the cloud connections failed: {e}");
-                        window.global::<AwsAccount>().set_error(e.localized().into());
-                    }
-                }
-            });
-        }
-    });
+    window.global::<AwsAccount>().on_profile_selected(|name| crate::app::with(|app, window| profile_selected(app, window, &name)));
 }

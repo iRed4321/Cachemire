@@ -4,12 +4,13 @@
 
 use crate::app::App;
 use crate::error::Localize;
+use crate::latest::Latest;
 use crate::t;
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::AtomicBool;
 
 use slint::{ComponentHandle, Model, ModelRc, Weak};
 use tokio::runtime::Handle;
@@ -189,7 +190,7 @@ impl Tree {
 }
 
 /// Plain data only (no Slint handles), so the walk's task can hold it; mutation
-/// still only happens on the UI thread, inside `invoke_from_event_loop`
+/// still only happens on the UI thread, in what `crate::app::later` runs
 /// (see [`with_model`] for the row model itself).
 type SharedTree = Arc<Mutex<Tree>>;
 
@@ -350,10 +351,11 @@ struct ScanContext {
     state: Arc<AppState>,
     rt: Handle,
     tree: SharedTree,
-    // Bumped on every new walk. A walk remembers its starting value and stops
-    // (dropping queued pages) once it no longer matches, so a reload can't
-    // splice stale keys into the new index.
-    generation: Arc<AtomicU64>,
+    // a ticket per walk: a newer walk, or another connection shown, stops it and drops
+    // its queued pages, so a reload can't splice stale keys into the new index
+    walk: Latest,
+    // the connection shown (`App::connection`), whose work the walk is part of
+    connection: Latest,
     // set to stop the export under way
     export_cancel: Arc<AtomicBool>,
 }
@@ -485,7 +487,7 @@ pub struct Keyspace(ScanContext);
 impl Keyspace {
     /// An empty tree; nothing is connected at startup, so it is only filled by
     /// [`reload`], once the user connects.
-    pub fn new(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> Self {
+    pub fn new(window: &MainWindow, state: Arc<AppState>, rt: Handle, connection: Latest) -> Self {
         // one persistent model, mutated incrementally (insert/remove/set_row_data)
         // so a batch of new rows never rebuilds the rows already on screen
         window.global::<KeyTree>().set_rows(ModelRc::new(TreeRows::default()));
@@ -505,7 +507,8 @@ impl Keyspace {
             state,
             rt,
             tree: Arc::new(Mutex::new(tree)),
-            generation: Arc::new(AtomicU64::new(0)),
+            walk: Latest::default(),
+            connection,
             export_cancel: Arc::new(AtomicBool::new(false)),
         })
     }
@@ -514,6 +517,11 @@ impl Keyspace {
 /// Connecting (possibly to a different server): the keyspace is walked anew, and
 /// any search belonged to the previous one, so the box is cleared with the tree.
 /// The folders open are kept for the connection left, and its own come back open.
+/// Selects key `full_name` in the tree and brings its row into view (see `focus_key`).
+pub fn reveal(app: &App, full_name: String) {
+    focus_key(&app.keyspace.0, full_name);
+}
+
 pub fn reload(app: &App) {
     let ctx = &app.keyspace.0;
     let Some(window) = ctx.weak.upgrade() else { return };
@@ -580,14 +588,15 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     window.global::<KeyTree>().on_copy_requested(|name| {
         crate::app::with(|_, window| match crate::value_actions::copy_to_clipboard(&KeyName::display_id(&name)) {
             Ok(()) => crate::toast::show_copied(window),
-            Err(e) => crate::toast::show(window, &t!("Copying failed: %{error}", error = e.localized())),
+            Err(e) => crate::notifications::failed(t!("Copying failed"), e.localized()),
         })
     });
     window.global::<KeyTree>().on_search_submitted({
         let app = app.clone();
         move |text| start_search(&app.keyspace.0, text.to_string())
     });
-    // the refresh button: a new walk, any search shown found again on it
+    // the refresh button or its shortcut: a new walk, any search shown found again on it,
+    // and the active key tab fetched again
     window.global::<KeyTree>().on_refresh_requested({
         let app = app.clone();
         move || {
@@ -598,6 +607,9 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
                     let ctx = &app.keyspace.0;
                     let reopen = ctx.tree.lock().open_folders();
                     load_root(ctx, true, reopen);
+                    if app.tabs.borrow().active_key().is_some() {
+                        app.key_detail.refresh();
+                    }
                 });
             });
         }

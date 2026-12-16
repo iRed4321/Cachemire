@@ -173,6 +173,8 @@ export component ClusterBrowserModal inherits DialogBackdrop {
             if found-flick.content-height > found-flick.height: VScrollBar {
                 content-height: found-flick.content-height;
                 content-y <=> found-flick.content-y;
+                fade-width: found-flick.width;
+                fade-color: Theme.bg-sunken;
             }
         }
     }

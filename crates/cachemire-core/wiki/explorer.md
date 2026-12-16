@@ -11,7 +11,11 @@ every primary and spreads what spans several keys over their slots (see [session
 
 | File | What it holds |
 |------|---------------|
-| `src/explorer.rs` | everything described below |
+| `src/explorer/mod.rs` | re-exports the four parts below, so every item is `explorer::…` |
+| `src/explorer/browse.rs` | `scan_namespaces` (a level of the tree), `walk_keyspace` (the whole keyspace) |
+| `src/explorer/search.rs` | `scan_entries`: every key's entries for the global search, plain or prefiltered in Lua |
+| `src/explorer/read.rs` | one key: `get_key_details`, the hash pages, `read_for_export` |
+| `src/explorer/write.rs` | values, hash fields, keys and folders, refused on a read-only connection |
 | `src/key_name/mod.rs` | [`KeyName`](crate::key_name::KeyName) and the byte/text encoding |
 | `src/redis_value_type.rs` | [`RedisValueType`](crate::redis_value_type::RedisValueType) |
 | `src/server_info.rs` | [`used_memory`](crate::server_info::used_memory), [`format_bytes`](crate::server_info::format_bytes) |
@@ -104,7 +108,8 @@ Decisions visible in the code:
 
 [`walk_keyspace`](crate::explorer::walk_keyspace) visits every key once with `SCAN COUNT 1000`
 on the background connection and hands typed pages ([`WalkBatch`](crate::explorer::WalkBatch)) to
-a callback. It stops after `max_keys` keys. `WalkBatch` carries `scanned`, `total` (`DBSIZE`, 0
+a callback, whose future it awaits before reading on: the caller's way to hold the walk back. It
+stops after `max_keys` keys. `WalkBatch` carries `scanned`, `total` (`DBSIZE`, 0
 if unknown), `done`, and `capped` (stopped by `max_keys` while the cursor was not finished).
 This is the variant that fills a flat key list, as opposed to the level-by-level tree.
 
@@ -188,10 +193,11 @@ UTF-8), which the UI shows read-only.
 
 ### Export reads
 
-[`read_for_export`](crate::explorer::read_for_export) reads a key whole (up to
-`EXPORT_MAX_ITEMS`, 1 000 000 entries, marked `truncated` beyond) and returns an
+[`read_for_export`](crate::explorer::read_for_export) reads a key whole (a string with `GET`, a collection
+up to `EXPORT_MAX_ITEMS`, 1 000 000 entries, marked `truncated` beyond) and returns an
 [`ExportedKey`](crate::explorer::ExportedKey), or `None` once the key is gone. It is used by
-[`export_files`](crate::wiki::utilities).
+[`export_files`](crate::wiki::utilities), and through
+[`read_key_for_export`](crate::explorer::read_key_for_export) (its own session) by the key panel's exports.
 
 ## Writing
 
@@ -255,11 +261,13 @@ keys and entries that *might* match. Keys the script leaves to the caller (strea
 then read the ordinary way and slotted back by position (`keys_of_script_reply`).
 
 The shared `ServerFilter` has a `working` flag. If a read fails with
-[`is_script_refused`](crate::error::Error::is_script_refused), the flag turns false for every
-read of this search and the plain path is used from then on: a pipelined `TYPE`
-([`Session::types`](crate::session::Session::types)) then
-[`Session::entry_heads`](crate::session::Session::entry_heads). The plain path silently turns a
-failed round trip into empty entries (`read_entries`); the script path propagates other errors.
+[`is_script_refused`](crate::error::Error::is_script_refused) or `CROSSSLOT` (a proxy hiding a
+cluster), the flag turns false for every read of this search and the plain path is used from then
+on: a pipelined `TYPE` ([`Session::types`](crate::session::Session::types)) then
+[`Session::entry_heads`](crate::session::Session::entry_heads). When the server turns that pipeline
+down (a key changed type since its `TYPE`), `read_entries` reads each key alone and searches one it
+still refuses as empty, with a warning in the log. A network failure or timeout ends the search
+with its error, as the script path does.
 
 ## Server info
 

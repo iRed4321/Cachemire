@@ -16,6 +16,7 @@ How the branches work, how to ship a beta, a stable release or an urgent fix, ho
 - [Command reference](#command-reference)
 - [Building packages locally](#building-packages-locally)
 - [Trying the installer](#trying-the-installer)
+- [Trying the user install](#trying-the-user-install)
 - [Troubleshooting](#troubleshooting)
 
 ## How it works
@@ -117,7 +118,7 @@ Only HEAD is released: uncommitted changes aren't part of it, and `cargo ship` s
 
    Answering anything else calls it off: nothing is written, committed or pushed.
 
-3. **That's all.** GitHub merges the pull request once its checks pass, and the Release workflow publishes `v3.2.0` with the changelog section as its notes. `next` is free meanwhile: what you commit there goes into the next version, as `stable/3.2.0` doesn't move. The next `cargo ship` brings the merge into `next` (see [Bringing main into next](#bringing-main-into-next)).
+3. **That's all.** GitHub merges the pull request once its checks pass, and the Release workflow publishes `v3.2.0` with the changelog section as its notes. `next` is free meanwhile: what you commit there goes into the next version, as `stable/3.2.0` only moves if you run `cargo ship stable` again (see [Troubleshooting](#troubleshooting)). The next `cargo ship` brings the merge into `next` (see [Bringing main into next](#bringing-main-into-next)).
 
 `cargo ship stable` releases the betas' version as stable (`3.2.0-beta.3` → `3.2.0`). With no betas since the last stable release, name the new version: `cargo ship stable --minor` (`3.1.1` → `3.2.0`) or `--major` (`4.0.0`). Add `--yes` to skip the question.
 
@@ -180,6 +181,7 @@ Building fix/tls at d4e5f6a Check the certificate chain: https://github.com/iRed
 The packages, to install and try:
   target/try/package-linux/appimage/Cachemire-3.1.1-try.57-x86_64.AppImage
   target/try/package-linux/debian/cachemire_3.1.1.try.57-1_amd64.deb
+  target/try/package-linux/flatpak/Cachemire-3.1.1-try.57-x86_64.flatpak
   target/try/package-windows/Cachemire-3.1.1-try.57-x64.msi
   target/try/package-windows/Cachemire-Portable-3.1.1-try.57-x64.zip
 ```
@@ -324,23 +326,27 @@ A pull request closed without being merged, or without the label, releases nothi
 | xtask (Windows) | Windows | builds `xtask` for the Windows jobs, next to Version, which does it for the Linux ones; both upload it as an artifact (see [xtask in the workflows](#xtask-in-the-workflows)) |
 | Clippy, Tests | Ubuntu, Windows | side by side on each OS: Clippy; the tests with nextest, the end-to-end ones beside the others (both skipped by a try build: its pull request's checks run them) |
 | Windows | Windows | builds the MSI and the portable zip as that version (a beta or a try build without LTO: `--fast`, stripped) |
-| Linux | Ubuntu 24.04 | takes a stable release's notes from `CHANGELOG.md` (failing early if they're missing), builds the .deb and the AppImage (a beta or a try build without LTO, like Windows) |
-| GitHub release | Ubuntu | tags the commit, creates the release with the 4 files: a pre-release for a beta, the changelog notes for a stable release or a fix (not for a try build) |
+| Linux | Ubuntu 24.04 | takes a stable release's notes from `CHANGELOG.md` (failing early if they're missing), builds the .deb, the AppImage and the Flatpak (a beta or a try build without LTO, like Windows) |
+| GitHub release | Ubuntu | tags the commit, creates the release with the 6 files: a pre-release for a beta, the changelog notes for a stable release or a fix (not for a try build) |
 | Remove the release request | Ubuntu | for a beta: deletes the `release/*` branch, whatever happened, so the same request can be pushed again |
 | Summary | Ubuntu | a report of what was built and how long it took, on the run's page |
 
 On Windows, the jobs build on a Dev Drive (`CARGO_HOME`, `RUSTUP_HOME` and `target`), faster for the many files of a build; tools (nextest, WiX, cargo-deb, Redis) install in background steps while other steps run. Not WSL for the end-to-end tests' Redis: it can lock a Windows runner up, past every time limit.
 
-Only one release runs at a time; try builds run beside them, one per branch at a time. The tag is created only once everything passed, so a failed run leaves no tag and no release behind.
+Only one release runs at a time, and only one waits: GitHub keeps a single pending run per concurrency group, so a release requested while another waits cancels the waiting one (a beta pushed while a fix waits for its run cancels the fix's: **Re-run all jobs** on its page once the beta is done). Try builds run beside them, one per branch at a time. The tag is created only once everything passed, so a failed run leaves no tag and no release behind.
 
 The files of a release:
 
 ```
-Cachemire-3.1.1-x64.msi            Windows installer
-Cachemire-Portable-3.1.1-x64.zip   Windows portable exe
-cachemire_3.1.1-1_amd64.deb        Debian / Ubuntu package
-Cachemire-3.1.1-x86_64.AppImage    Linux, any distribution
+Cachemire-3.1.1-x64.msi                 Windows installer
+Cachemire-Portable-3.1.1-x64.zip        Windows portable exe
+cachemire_3.1.1-1_amd64.deb             Debian / Ubuntu package
+Cachemire-3.1.1-x86_64.AppImage         Linux, any distribution
+Cachemire-3.1.1-x86_64.AppImage.zsync   what AppImageUpdate and the like read to update the AppImage
+Cachemire-3.1.1-x86_64.flatpak          Linux, any distribution with Flatpak
 ```
+
+The AppImage says where its next version is (`gh-releases-zsync`): a stable one follows the latest stable release, a beta (or a try build) the latest pre-release, a dev build nothing. A beta doesn't move to the stable release that way: the app's own check offers it. Renaming the AppImage or its `.zsync` would break the updates of those already installed.
 
 ### xtask in the workflows
 
@@ -388,22 +394,25 @@ The same builds the workflow runs, for trying a package before releasing it. Eac
 | Command | Builds | Output | Needs |
 |---|---|---|---|
 | `cargo xtask build-windows` | exe, MSI, portable zip | `target/windows/` | Windows, the WiX CLI (installed as a .NET tool if missing, needs the .NET SDK) |
-| `cargo xtask build-linux` | .deb and AppImage, from one build | `target/debian/`, `target/appimage/` | Linux, `cargo-deb` (installed if missing) |
-| `cargo xtask build-deb` | .deb only | `target/debian/` | Linux, `cargo-deb` |
+| `cargo xtask build-linux` | .deb, AppImage and Flatpak, from one build | `target/debian/`, `target/appimage/`, `target/flatpak/` | Linux, what the three below need |
+| `cargo xtask build-deb` | .deb only | `target/debian/` | Linux, `cargo-deb`; `dpkg-shlibdeps` (dpkg-dev) for the library versions, required in CI |
 | `cargo xtask build-appimage` | AppImage only | `target/appimage/` | Linux; `appimagetool` (a pinned release, its SHA-256 checked) is downloaded into `target/tools/` if missing; every library the app opens installed (the AppImage carries them) |
+| `cargo xtask build-flatpak` | Flatpak bundle only | `target/flatpak/` | Linux, `flatpak`; `appstreamcli compose` (appstream-compose) for what software centers show, required in CI; an SVG loader for both (librsvg2-common on Ubuntu) |
 
 The AppImage carries the build machine's glibc, its loader and every library the app links or opens at run time (found with `ldd`, `ldconfig` and the sonames written in the binary); its `AppRun` starts the app through that loader, so it runs on distributions with an older glibc than the build's. Build it on an old, plain distribution (the workflow's Ubuntu 24.04): one built on a distribution with CPU-tuned packages (x86-64-v3, as on GitHub's Ubuntu 26.04 runners) may only run on such CPUs.
+
+The Flatpak packs the same binary on the Freedesktop runtime (`RUNTIME` in `crates/xtask/src/flatpak.rs`, 26.08), whose glibc must be at least the build machine's; installing the bundle fetches the runtime from Flathub. No SDK nor flatpak-builder: `flatpak build-finish`, `build-export` and `build-bundle` on a folder laid out by hand, every bundle on the `stable` branch, so installing a newer one (beta or stable) updates it. Its id, `io.github.ired4321.Cachemire`, names its desktop entry, icon and metadata (`resources/cachemire.metainfo.xml`): never change it, or installs stop updating. The sandbox (`FINISH_ARGS`) lets through the network, Wayland and X11, the keyring (Secret Service), `~/.ssh` and `~/.kube` (read only) and `~/.aws`; files picked in a dialog go through the portal. In it, the app keeps its data in `~/.var/app/io.github.ired4321.Cachemire/`, apart from a .deb's or an AppImage's, and a kubeconfig's `exec` sign-in commands (other than the app's own EKS sign-in) can't run: they're not in the sandbox. `flatpak build-export` checks the icons in a bwrap sandbox, which GitHub's Ubuntu 24.04 runners refuse until the workflow lifts their AppArmor limit on user namespaces.
 
 **What gets built**, by default: the latest release tag, checked out for the build, then HEAD is put back. If HEAD is on a release tag, that one. The working tree must be clean.
 
 | Option | Builds | Available on |
 |---|---|---|
-| *(none)* | the latest release (or the tag on HEAD) in the release profile | all four |
-| `--stable` | the latest **stable** release instead | all four |
-| `--as-version <VERSION>` | the working tree, in the release profile, as that version (what the workflow does) | all four |
-| `--fast` | the working tree as is, in the `fast` profile (no LTO, quick link); the MSI, zip and AppImage go to `target/windows-fast/` and `target/appimage-fast/` | all four |
-| `--with-zip` | also zips the package (MSI, .deb or AppImage) | all four |
-| `--report` | builds with `cargo --timings` and saves the CI report | `build-windows`, `build-linux`, `build-appimage` |
+| *(none)* | the latest release (or the tag on HEAD) in the release profile | all five |
+| `--stable` | the latest **stable** release instead | all five |
+| `--as-version <VERSION>` | the working tree, in the release profile, as that version (what the workflow does) | all five |
+| `--fast` | the working tree as is, in the `fast` profile (no LTO, quick link); the MSI, zip, AppImage and Flatpak go to `target/windows-fast/`, `target/appimage-fast/` and `target/flatpak-fast/` | all five |
+| `--with-zip` | also zips the package (MSI, .deb or AppImage) | all but `build-flatpak` |
+| `--report` | builds with `cargo --timings` and saves the CI report | `build-windows`, `build-linux`, `build-appimage`, `build-flatpak` |
 | `--clean` | runs `cargo clean` first | `build-windows` |
 | `--skip-installer` | skips the MSI: exe and portable zip only | `build-windows` |
 
@@ -415,7 +424,7 @@ $ cargo xtask build-windows --as-version 3.1.0-beta.1 # the working tree, built 
 $ cargo xtask build-windows --stable --skip-installer # the latest stable exe and zip, no MSI
 ```
 
-`--as-version`, `--fast` and `--stable` don't combine. `--as-version` writes the version into `crates/cachemire/Cargo.toml` and `Cargo.lock` for the build and puts them back afterwards, so those two files must have no uncommitted changes.
+`--stable` goes with neither `--as-version` nor `--fast`, which build the working tree; `--as-version` and `--fast` combine (betas are built that way). `--as-version` writes the version into `crates/cachemire/Cargo.toml` and `Cargo.lock` for the build and puts them back afterwards, so those two files must have no uncommitted changes.
 
 To install the app on your own machine instead: `cargo xtask install` (`cargo install` plus the desktop entry and icons on Linux, or a Start menu shortcut on Windows; `--skip-binary` on Linux installs only the desktop entry and icons).
 
@@ -429,10 +438,21 @@ $ cargo xtask build-installer-test --version 1.2.0
 
 It lands in `target/installer-test/`. Build two versions (say `1.2.0` then `1.3.0-beta.2`) to try an update. Worth checking after a change of `resources/cachemire.wxs`:
 
-- a first install asks for the Start menu entry and the desktop shortcut on its first page; an update asks nothing and keeps those choices (an unticked Start menu stays without the entry);
+- a first install asks for the Start menu entry, the desktop shortcut and "every user" on its first page. Left unticked, no administrator is asked (the stand-in app is only copied to `%LOCALAPPDATA%\Programs\Cachemire`, to delete by hand): tick it for the checks below;
+- an update asks nothing and keeps those choices (an unticked Start menu stays without the entry);
 - `cachemire` in Win+R starts it; Settings → Apps → Default apps lists Cachemire; Apps & features shows its links and "Open file location";
 - an update from inside the app shows only a progress bar, then reopens the app;
+- with a user install of the app (below), the MSI refuses to install a second one and says where to switch;
 - uninstalling removes the shortcuts, and through Modify, the data too when ticked. On GitHub: **Actions** → **Installer test** → **Run workflow** with a version, then download the artifact.
+
+## Trying the user install
+
+The stand-in app can't switch: it takes the real one, from two betas. Install the first with its MSI, "every user" unticked: no administrator prompt, one entry in the list of installed apps, the shortcuts ticked. Uninstall it, install it again with the box ticked, then in Settings → About:
+
+- **Switch to user install**, declining the administrator prompt: the app reopens as it was, its shortcuts too. Accepting it: `Program Files\Cachemire` is gone, the app is in `%LOCALAPPDATA%\Programs\Cachemire` and once in the list of installed apps, with its Start menu entry, desktop shortcut and taskbar pin;
+- **Update in the background**, then ship the second beta: the next start says nothing, the one after runs it, and the list of installed apps shows its version;
+- **Switch to system install** brings everything back to Program Files;
+- uninstalling a user install from the list of installed apps removes its folder, and the data only when asked to.
 
 ## Troubleshooting
 

@@ -324,6 +324,7 @@ fn clear_detail_view(app: &App, window: &MainWindow) {
     window.global::<KeyPanel>().set_filter_limit_message("".into());
     window.global::<KeyPanel>().set_json_filter("".into());
     window.global::<KeyPanel>().set_json_filter_status("".into());
+    window.global::<KeyPanel>().set_json_filter_no_match(false);
     window.global::<KeyPanel>().set_json_filter_error("".into());
     window.global::<KeyPanel>().set_sort_descending(false);
     window.global::<KeyPanel>().set_view(KeyView::default());
@@ -716,10 +717,10 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     });
     window.global::<TabStrip>().on_selected(move |key| selected(key.to_string()));
 
-    let reveal = on(app, |app, window, ()| {
+    let reveal = on(app, |app, _, ()| {
         let active = app.tabs.borrow().active.clone().filter(|key| special_kind(key).is_none());
         if let Some(key) = active {
-            window.global::<KeyTree>().invoke_focus_key(key.into());
+            crate::keyspace::reveal(app, key);
             app.tabs.borrow_mut().highlighted = true;
         }
     });
@@ -756,7 +757,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     let close_active = on(app, |app, window, ()| {
         let active = app.tabs.borrow().active.clone();
         if let Some(active) = active {
-            window.global::<TabStrip>().invoke_closed(active.into());
+            on_tab_closed(app, window, active);
         }
     });
     window.global::<TabStrip>().on_close_active(move || close_active(()));

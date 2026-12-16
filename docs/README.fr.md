@@ -60,7 +60,7 @@ Le chemin est complété à partir des valeurs chargées. Affichez le résultat 
 
 ### Chercher et interroger plusieurs clés
 
-- 🧭 **Recherche globale** : un mot ou un motif est comparé au nom, aux noms de champs et aux valeurs de toutes les clés de l'instance.
+- 🧭 **Recherche globale** : un bout de texte (sans tenir compte de la casse ni des accents) est cherché dans le nom, les noms de champs et les valeurs de toutes les clés de l'instance.
 - 🧮 **Redisql**, un petit langage de requête qui extrait des lignes des clés contenant du JSON et les joint comme en SQL :
 
   ```
@@ -75,7 +75,7 @@ Le chemin est complété à partir des valeurs chargées. Affichez le résultat 
 
 ### Modifier
 
-- ✏️ **Éditeur de valeurs** : le crayon d'une ligne ouvre sa valeur en JSON, avec numéros de ligne et couleurs, et l'enregistre dans Redis dès qu'elle est valide. Une clé de type chaîne est réécrite en entier, son TTL conservé ; les champs d'un hash peuvent être ajoutés, renommés et supprimés depuis la même fenêtre.
+- ✏️ **Éditeur de valeurs** : le crayon d'une ligne ouvre sa valeur en JSON, avec numéros de ligne et couleurs, et l'enregistre dans Redis dès qu'elle est valide. Une clé de type chaîne est réécrite en entier, son TTL conservé ; les champs d'un hash peuvent être ajoutés, renommés et supprimés depuis la même fenêtre. Dans la vue Tableau, le crayon de la cellule sélectionnée (ou <kbd>F2</kbd>) ne modifie que cette cellule.
 - 🗂️ **Clés et dossiers** : un clic droit dans l'arbre permet d'ajouter une clé, ou de renommer ou supprimer une clé ou tout un dossier.
 
 ### Onglets
@@ -113,16 +113,23 @@ Téléchargez le fichier correspondant à votre système sur la [page des versio
 
 | Système | Fichier | Description |
 |---|---|---|
-| Windows | `Cachemire-<version>-x64.msi` | l'installeur : entrée du menu Démarrer, liens `cachemire://`, mises à jour |
+| Windows | `Cachemire-<version>-x64.msi` | l'installeur, pour vous seul ou pour tous les utilisateurs : entrée du menu Démarrer, liens `cachemire://`, mises à jour |
 | Windows | `Cachemire-Portable-<version>-x64.zip` | l'exécutable portable : décompressez-le et lancez-le |
 | Linux (Debian, Ubuntu) | `cachemire_<version>-1_amd64.deb` | à installer avec `sudo apt install ./cachemire_<version>-1_amd64.deb` |
 | Linux (toute distribution) | `Cachemire-<version>-x86_64.AppImage` | rendez-le exécutable (`chmod +x`) puis lancez-le |
+| Linux (toute distribution) | `Cachemire-<version>-x86_64.flatpak` | à installer avec `flatpak install --user ./Cachemire-<version>-x86_64.flatpak`, qui récupère aussi le runtime Freedesktop sur Flathub |
 
-**Mises à jour** : sous Windows, **Paramètres › À propos** cherche une nouvelle version, puis télécharge et lance son installeur. Sous Linux, il ouvre la page de la version, d'où vous téléchargez le nouveau fichier.
+**Mises à jour** : sous Windows, **Paramètres › À propos** cherche une nouvelle version et l'installe : une installation pour vous seul (par défaut) ou la version portable se remplace elle-même, en arrière-plan au démarrage si vous le demandez, et une installation pour tous les utilisateurs lance son installeur. Sous Linux, il ouvre la page de la version, d'où vous téléchargez le nouveau fichier ; l'AppImage peut aussi être mise à jour par AppImageUpdate, Gear Lever et les outils du même genre, et le Flatpak en installant le nouveau fichier par-dessus. Avec la vérification au démarrage, une nouvelle version est proposée dans une notification, en bas à droite ; le premier démarrage après une mise à jour en affiche une autre, avec un lien vers les nouveautés.
 
 ## Compiler depuis les sources
 
-Il vous faut un **Rust** stable récent. Sous Linux, il faut également un Secret Service actif et Wayland ou X11.
+Il vous faut un **Rust** stable récent. Sous Linux, il faut également un Secret Service actif et Wayland ou X11, et
+ces paquets pour compiler (noms Debian et Ubuntu) :
+
+```sh
+sudo apt install pkg-config libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libx11-dev libxcb1-dev
+```
 
 ```sh
 cargo run --release
@@ -136,9 +143,9 @@ Ajoutez une connexion depuis la barre de titre (**Nouvelle connexion…**), sél
 | `cargo run --profile fast` | optimisé, sans LTO : recompile en quelques secondes, idéal pour essayer l'application réelle |
 | `cargo run --release` | avec LTO, sans symboles : la version à distribuer |
 
-`cargo test` lance les tests unitaires et ceux de l'interface sans fenêtre. `cargo xtask e2e` lance les tests de bout en bout : l'application et son cœur face à un serveur Redis jetable, un `redis-server` (ou `valkey-server`) local s'il y en a un, sinon le `redis:7.4` de Docker, sinon sous Windows le `redis-server` de WSL. Chaque test prend une base vidée rien que pour lui.
+`cargo test` lance les tests unitaires et ceux de l'interface sans fenêtre. `cargo xtask e2e` lance les tests de bout en bout : l'application et son cœur face à un serveur Redis jetable, un `redis-server` (ou `valkey-server`) local s'il y en a un, sinon le `redis:7.4-alpine` de Docker, sinon sous Windows le `redis-server` de WSL. Chaque test prend une base vidée rien que pour lui.
 
-Les installeurs se construisent avec `cargo xtask build-windows` (MSI et zip portable), `cargo xtask build-deb` et `cargo xtask build-appimage` (ou les deux à partir d'une seule compilation avec `cargo xtask build-linux`).
+Les installeurs se construisent avec `cargo xtask build-windows` (MSI et zip portable), `cargo xtask build-deb`, `cargo xtask build-appimage` et `cargo xtask build-flatpak` (ou les trois à partir d'une seule compilation avec `cargo xtask build-linux`).
 
 Pour essayer le MSI seul, `cargo xtask build-installer-test --version 1.2.0` y met une application factice, rapide à compiler, à la version voulue ; sur GitHub, lancez le workflow *Installer test* et téléchargez son artefact.
 

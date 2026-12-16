@@ -2,7 +2,6 @@
 //! come, with the footer telling how far it is.
 
 use crate::error::Localize;
-use std::sync::atomic::Ordering;
 
 use crate::t;
 use slint::ComponentHandle;
@@ -18,6 +17,9 @@ use cachemire_core::session::TypedKey;
 /// The walk stops after this many keys: the index holds every key name, so a
 /// keyspace past this would cost too much memory to list whole.
 const MAX_INDEXED_KEYS: usize = 5_000_000;
+
+/// Pages sent to the UI thread and not taken in yet: the walk waits past this many.
+const PAGES_AHEAD: usize = 2;
 
 /// Where the walk is, for the footer.
 #[derive(Default)]
@@ -78,40 +80,47 @@ pub(super) fn apply_walk_batch(window: &MainWindow, tree: &mut Tree, batch: Walk
 }
 
 /// Starts walking the keyspace into a fresh index, its pages taken in on the UI thread.
+/// A newer walk, or another connection shown, stops it (see `ScanContext::walk`).
 pub(super) fn start_walk(ctx: &ScanContext) {
-    let generation = ctx.generation.fetch_add(1, Ordering::Relaxed) + 1;
-    let (weak, state, tree, latest) = (ctx.weak.clone(), ctx.state.clone(), ctx.tree.clone(), ctx.generation.clone());
+    let ticket = ctx.walk.next_within(&ctx.connection.current());
+    let (state, tree) = (ctx.state.clone(), ctx.tree.clone());
     let reveal_ctx = ctx.clone();
     let connection = ctx.weak.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
-    ctx.rt.spawn(async move {
-        let result = {
-            let (weak, tree, latest) = (weak.clone(), tree.clone(), latest.clone());
-            let still_wanted = latest.clone();
-            explorer::walk_keyspace(
+    let walk = {
+        let ticket = ticket.clone();
+        async move {
+            let (still_wanted, pages) = (ticket.clone(), ticket.clone());
+            let ahead = std::sync::Arc::new(tokio::sync::Semaphore::new(PAGES_AHEAD));
+            let walked = explorer::walk_keyspace(
                 &state,
-                Some(&connection),
+                &connection,
                 MAX_INDEXED_KEYS,
-                move || still_wanted.load(Ordering::Relaxed) == generation,
+                move || still_wanted.is_latest(),
                 move |batch| {
-                    let (weak, tree, latest, reveal_ctx) = (weak.clone(), tree.clone(), latest.clone(), reveal_ctx.clone());
-                    let _ = weak.upgrade_in_event_loop(move |window| {
-                        if latest.load(Ordering::Relaxed) != generation {
-                            return;
-                        }
-                        apply_walk_batch(&window, &mut tree.lock(), batch);
-                        continue_reveal(&reveal_ctx);
-                        continue_pending_expand(&reveal_ctx);
-                    });
+                    let (tree, ticket, reveal_ctx, ahead) = (tree.clone(), pages.clone(), reveal_ctx.clone(), ahead.clone());
+                    async move {
+                        // given back once the page is taken in (or dropped unshown)
+                        let Ok(taken) = ahead.acquire_owned().await else { return };
+                        crate::app::later(move |_, window| {
+                            let _taken = taken;
+                            if !ticket.is_latest() {
+                                return;
+                            }
+                            apply_walk_batch(window, &mut tree.lock(), batch);
+                            continue_reveal(&reveal_ctx);
+                            continue_pending_expand(&reveal_ctx);
+                        });
+                    }
                 },
-            )
-            .await
-        };
-        if let Err(e) = result {
-            let _ = weak.upgrade_in_event_loop(move |window| {
-                if latest.load(Ordering::Relaxed) == generation {
-                    window.global::<KeyTree>().set_footer(t!("scan failed: %{error}", error = e.localized()).as_ref().into());
-                }
-            });
+            );
+            ticket.run(walked).await.unwrap_or(Ok(()))
+        }
+    };
+    crate::app::spawn(&ctx.rt, walk, move |_, window, result| {
+        if let Err(e) = result.flatten()
+            && ticket.is_latest()
+        {
+            window.global::<KeyTree>().set_footer(t!("scan failed: %{error}", error = e.localized()).as_ref().into());
         }
     });
 }

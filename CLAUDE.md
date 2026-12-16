@@ -33,7 +33,7 @@ OS keyring, Redisql query language. UI text is English + French.
 - Lint (CI): `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo deny check`.
 - Wiki (rustdoc guide + code docs of both crates): `cargo wiki --open` (= `cargo xtask wiki`); check links with
   `RUSTDOCFLAGS='-D warnings' cargo wiki`. Diagrams: ```` ```mermaid ```` (drawn in the browser) or ```` ```dot ```` (needs Graphviz).
-- i18n: `cargo xtask i18n`. Packaging: `cargo xtask build-linux|build-deb|build-appimage|build-windows`.
+- i18n: `cargo xtask i18n`. Packaging: `cargo xtask build-linux|build-deb|build-appimage|build-flatpak|build-windows`.
 - Releases: `cargo ship …` only when asked (see `docs/releasing.md`).
 
 ## Conventions

@@ -44,7 +44,7 @@ pub struct KubeSettings {
     pub namespace: String,
     pub relay_pod: String,
     /// a relay pod is started for the connection and deleted after it (then `relay_pod` is unused),
-    /// running `relay_image` ("" for [`kube_tunnel::DEFAULT_RELAY_IMAGE`])
+    /// running `relay_image` ("" for the settings' default one, else [`kube_tunnel::DEFAULT_RELAY_IMAGE`])
     pub temporary_relay: bool,
     pub relay_image: String,
     /// the Secret of the namespace ("" for none) whose key `password_key` holds the Redis
@@ -141,12 +141,6 @@ impl ConnectionItem {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ConnectionsState {
-    pub active_connection_id: String,
-    pub connections: Vec<ConnectionItem>,
-}
-
 /// Input payload for add/update. All fields optional so the same type can
 /// represent a partial update payload; a field left `None` keeps its current
 /// value (the way a blank password box means "keep the stored one").
@@ -205,7 +199,7 @@ pub async fn connect_connection(state: &Arc<AppState>, connection_id: &str) -> R
         tokio::task::spawn_blocking(move || staged(&state.settings, |settings| settings.unlock_active_ssh_profile())).await??;
     }
 
-    let connection = resolve_connection(state, Some(connection_id))?;
+    let connection = resolve_connection(state, connection_id)?;
 
     // A pool already open may have gone silently stale (sleep, a dropped
     // NAT mapping): sockets that look open but never reply. A short PING of
@@ -229,6 +223,9 @@ pub async fn test_connection(state: &Arc<AppState>, mut connection: ConnectionIt
     }
     if let Some(ssh) = connection.ssh.as_mut() {
         state.settings.lock().fill_ssh(ssh)?;
+    }
+    if let Some(kube) = connection.kubernetes.as_mut() {
+        state.settings.lock().fill_kube(kube);
     }
     state.redis_connections.test(&connection).await
 }

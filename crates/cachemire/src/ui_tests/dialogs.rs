@@ -276,7 +276,7 @@ fn the_channel_toggle_saves_the_channel_picked() {
 }
 
 #[test]
-fn an_update_found_at_startup_opens_the_about_page_with_its_button() {
+fn an_update_found_at_startup_is_notified_and_offered_on_the_about_page() {
     let (mut h, _rt, downloads) = info_window(&test_state());
     let preferences = h.window.global::<Preferences>();
     preferences.set_open(false);
@@ -289,15 +289,19 @@ fn an_update_found_at_startup_opens_the_about_page_with_its_button() {
     };
     crate::updates::show_found(&h.window, release.clone(), true);
     h.frame();
+    assert!(!h.window.global::<Preferences>().get_open(), "found at startup: a notification tells, the settings stay closed");
+    assert!(crate::notifications::take_last().contains("9.9.9 is available"));
+    h.window.global::<Preferences>().invoke_show(SettingsCategory::About);
+    h.frame();
+    assert!(on_about(&h));
     let about = h.window.global::<About>();
-    assert!(on_about(&h), "found at startup: the page opens by itself");
     assert!(about.get_status().contains("9.9.9"), "{}", about.get_status());
     let label = if cfg!(windows) { "Download and install" } else { "Open the release page" };
     assert_eq!(about.get_download_label(), label);
 
     // a click on Check or on the other channel takes the release back, as it should: it is
     // offered again after each miss
-    let offer_again = |h: &Harness| crate::updates::show_found(&h.window, release.clone(), true);
+    let offer_again = |h: &Harness| crate::updates::show_found(&h.window, release.clone(), false);
     let clicked = |_: &Harness| downloads.get() > 0;
     sweep(&mut h, 500..800, 200..600, 4, offer_again, clicked).expect("the window shows the download button");
 }
@@ -328,7 +332,6 @@ fn transfer_open(names: &[&str]) -> (Harness, Rc<crate::app::App>, (tokio::runti
     }
     let h = Harness::new();
     let (app, runtime, turn) = install_app(&h, &state);
-    crate::connections::transfer::init(&h.window);
     h.window.global::<ConnectionTransfer>().invoke_open_requested();
     (h, app, (runtime, turn))
 }
@@ -406,7 +409,7 @@ fn importing_saves_the_ticked_connections_under_free_names_and_says_so() {
     let transfer = h.window.global::<ConnectionTransfer>();
     assert!(transfer.get_message().contains('2'), "{}", transfer.get_message());
     assert_eq!(transfer.get_import_rows().row_count(), 0, "the list is cleared once imported");
-    let names: Vec<String> = app.state.connections.lock().list_state().connections.into_iter().map(|c| c.name).collect();
+    let names: Vec<String> = app.state.connections.lock().list().into_iter().map(|c| c.name).collect();
     assert!(names.contains(&"Prod (2)".to_string()) && names.contains(&"Cache".to_string()), "{names:?}");
     assert!(!names.contains(&"Skipped".to_string()), "an unticked row isn't imported");
     let listed = h.window.global::<crate::ConnectionState>().get_connections().row_count();
@@ -442,7 +445,6 @@ fn an_ssh_server_trusted_in_the_dialog_is_remembered_and_the_attempt_goes_on() {
     let state = test_state();
     let h = Harness::new();
     let (app, _rt, _turn) = install_app(&h, &state);
-    crate::host_key_dialog::init(&h.window);
     let answers = Answers::default();
     ask_host_key(&app, &h, "bastion.test", &answers);
     let dialog = h.window.global::<crate::HostKeyDialog>();
@@ -464,7 +466,6 @@ fn an_ssh_server_cancelled_or_that_cant_be_remembered_stops_the_attempt() {
     let state = test_state();
     let h = Harness::new();
     let (app, _rt, _turn) = install_app(&h, &state);
-    crate::host_key_dialog::init(&h.window);
     let answers = Answers::default();
     ask_host_key(&app, &h, "bastion.test", &answers);
     h.window.global::<crate::HostKeyDialog>().invoke_cancelled();

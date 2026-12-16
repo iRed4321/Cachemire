@@ -26,15 +26,15 @@ pub(crate) mod picker;
 pub mod profiles;
 pub mod transfer;
 
-pub(crate) use connect::{connect_active, connect_active_then, connect_to, keep_active_in_step};
+pub(crate) use connect::{connect_active, connect_active_then, connect_to};
 
 pub(crate) fn refresh(app: &App, window: &MainWindow) {
     let state = &app.state;
     let (list, cloud) = {
         let store = state.connections.lock();
-        (store.list_state(), store.cloud_connections().to_vec())
+        (store.list(), store.cloud_connections().to_vec())
     };
-    let active_id = list.active_connection_id;
+    let active_id = window.connection_id();
     let background = app.tabs.borrow().parked_connections();
     // a profile that no longer exists counts as none
     let profiles: FxHashMap<String, ConnectionProfile> =
@@ -44,14 +44,13 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
         (profile.map_or_else(String::new, |p| p.name.clone()), profile.map_or(ProfileTint::Red, |p| to_tint(p.color)))
     };
     let rows: Vec<ConnectionRowData> = list
-        .connections
         .into_iter()
         .map(|c| {
             let ssh = c.ssh.as_ref();
             let (profile_name, profile_tint) = badge(&c.profile_id);
             ConnectionRowData {
                 address: c.connection_url.as_str().into(),
-                active: c.id == active_id,
+                active: active_id == c.id.as_str(),
                 in_background: background.contains(&c.id),
                 id: c.id.into(),
                 name: c.name.into(),
@@ -77,7 +76,7 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
             let (profile_name, profile_tint) = badge(&c.profile_id);
             ConnectionRowData {
                 address: c.address().into(),
-                active: c.id == active_id,
+                active: active_id == c.id.as_str(),
                 in_background: background.contains(&c.id),
                 id: c.id.into(),
                 name: c.name.into(),
@@ -95,7 +94,9 @@ pub(crate) fn refresh(app: &App, window: &MainWindow) {
             }
         })
         .collect();
-    window.global::<ConnectionState>().set_cloud_connections(ModelRc::new(VecModel::from(cloud_rows)));
+    let ui = window.global::<ConnectionState>();
+    ui.set_cloud_connections(ModelRc::new(VecModel::from(cloud_rows)));
+    ui.set_revision(ui.get_revision().wrapping_add(1));
 }
 
 /// Connects to the connection picked in the list; a pinned cloud one that isn't listed is
@@ -129,8 +130,14 @@ pub(crate) fn delete_temporary_relays(app: &App) {
     }
 }
 
-/// Drops the connection in use and returns to "No connection": it stops being
-/// the active one, its pool closes and its tabs are dropped, with the last session.
+/// A connection was just made: the list shows it in use, and its keyspace is walked.
+pub(crate) fn established(app: &Rc<App>, window: &MainWindow) {
+    refresh(app, window);
+    crate::keyspace::reload(app);
+}
+
+/// Drops the connection in use and returns to "No connection": its pool closes and
+/// its tabs are dropped, with the last session.
 pub(crate) fn disconnect(app: &App, window: &MainWindow) {
     let (state, rt) = (&app.state, &app.rt);
     let id = window.connection_id().to_string();
@@ -138,10 +145,6 @@ pub(crate) fn disconnect(app: &App, window: &MainWindow) {
     if !id.is_empty() {
         app.tabs.borrow_mut().discard_on_leave();
         crate::last_session::forget(&app.state);
-    }
-    if let Err(e) = state.connections.lock().clear_active() {
-        crate::toast::show(window, &t!("Saving failed: %{error}", error = e.localized()));
-        return;
     }
     if !id.is_empty() {
         state.redis_connections.invalidate(&id);
@@ -173,32 +176,23 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
     });
     picker::init(window);
     connection.on_selected(|id| crate::app::with(|app, window| select(app, window, &id)));
-    connection.on_established(|| {
-        crate::app::with(|app, window| {
-            refresh(app, window);
-            crate::keyspace::reload(app);
-        });
-    });
+    connection.on_established(|| crate::app::with(established));
     // "Disconnect" in the title bar's menu: drops the connection in use and returns to
     // "No connection"; its tabs are dropped
     connection.on_disconnect_requested(|| crate::app::with(|app, window| disconnect(app, window)));
 
     let editor = window.global::<ConnectionEditor>();
-    // the default relay image, without its digest
-    let image = kube_tunnel::DEFAULT_RELAY_IMAGE.split('@').next().unwrap_or_default();
-    editor.set_kube_default_relay_image(image.into());
     editor.on_deleted(|id| crate::app::with(|app, window| delete(app, window, &id)));
     editor.on_test_requested(|form| crate::app::with(|app, window| test_form(app, window, &form)));
-    editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form)));
+    editor.on_saved(|form| crate::app::with(|app, window| save_form(app, window, &form, false)));
+    editor.on_saved_and_opened(|form| crate::app::with(|app, window| save_form(app, window, &form, true)));
     editor.on_kube_contexts_requested(|| crate::app::with(|_, window| kube_lists::fill_contexts(&window.global::<ConnectionEditor>())));
     editor.on_aws_profiles_requested(|| crate::app::with(|app, _| kube_lists::fill_aws_profiles(app)));
     editor.on_kube_picked(|field, name| kube_lists::picked(&field, &name));
     editor.on_kube_lists_requested(|| crate::app::with(|app, window| kube_lists::follow(app, &window.global::<ConnectionEditor>())));
     // "Browse…" beside the SSH private key
     editor.on_browse_key(|| {
-        crate::app::with(|app, window| {
-            browse_ssh_key(&app.rt, window.as_weak(), |window, path| window.global::<ConnectionEditor>().set_ssh_key(path.into()))
-        });
+        crate::app::with(|app, _| browse_ssh_key(&app.rt, |window, path| window.global::<ConnectionEditor>().set_ssh_key(path.into())));
     });
 }
 
@@ -213,7 +207,7 @@ fn copy_connection_string(app: &Rc<App>, window: &MainWindow) {
     let Some(text) = app.state.connections.lock().connection_string(&id) else { return };
     match crate::value_actions::copy_to_clipboard(&text) {
         Ok(()) => crate::toast::show_copied(window),
-        Err(e) => crate::toast::show(window, &t!("Copying failed: %{error}", error = e.localized())),
+        Err(e) => crate::notifications::failed(t!("Copying failed"), e.localized()),
     }
 }
 
@@ -231,7 +225,7 @@ fn delete(app: &Rc<App>, window: &MainWindow, id: &str) {
                 rt.spawn_blocking(move || cleanup.run());
             }
             if let Err(e) = state.settings.lock().remove_saved_queries_of(id) {
-                crate::toast::show(window, &t!("Saving failed: %{error}", error = e.localized()));
+                crate::notifications::failed(t!("Saving failed"), e.localized());
             }
             window.global::<ConnectionEditor>().set_open(false);
             refresh(app, window);
@@ -323,7 +317,8 @@ fn test_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
 }
 
 /// "Save" in the form: creates the connection, or updates the one it edits.
-fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
+/// Saves the form's connection, then with `open` opens it.
+fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm, open: bool) {
     if form.kube_enabled {
         tracing::info!(
             new = form.id.is_empty(),
@@ -344,28 +339,35 @@ fn save_form(app: &Rc<App>, window: &MainWindow, form: &ConnectionForm) {
             return;
         }
     };
-    save_payload(app, form.id.to_string(), payload, SecretsPolicy::VaultOrFail);
+    save_payload(app, form.id.to_string(), payload, SecretsPolicy::VaultOrFail, open);
 }
 
 /// Saves `payload` as the connection `id` (a new one when empty), as `policy` says for the
-/// secrets the keyring can't take. If it is unavailable, the user is asked what to do.
-fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, policy: SecretsPolicy) {
+/// secrets the keyring can't take, then with `open` opens it. If the keyring is unavailable,
+/// the user is asked what to do.
+fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, policy: SecretsPolicy, open: bool) {
     // off the UI thread: storing the secrets can wait on the OS credential
     // store (a first-time setup, an unlock prompt)
-    let state = app.state.clone();
-    app.rt.spawn_blocking(move || {
+    let (state, edited, input) = (app.state.clone(), id.clone(), payload.clone());
+    let save = move || {
         let new_id = uuid::Uuid::new_v4().to_string();
         let result = staged(&state.connections, |store| {
-            if id.is_empty() { store.create_with_id(&new_id, payload.clone(), policy) } else { store.update(&id, payload.clone(), policy) }
+            if edited.is_empty() {
+                store.create_with_id(&new_id, input.clone(), policy)
+            } else {
+                store.update(&edited, input.clone(), policy)
+            }
         });
         // an open pool still reaches the server as it was before the edit
-        if result.is_ok() && !id.is_empty() {
-            state.redis_connections.invalidate(&id);
+        if result.is_ok() && !edited.is_empty() {
+            state.redis_connections.invalidate(&edited);
         }
-        crate::app::later(move |app, window| match result {
-            Ok(_) => {
-                // a connection created is made the active one in the store: the one in use stays
-                keep_active_in_step(app, window);
+        result.map(|()| if edited.is_empty() { new_id } else { edited })
+    };
+    crate::app::spawn_blocking(&app.rt, save, move |app, window, saved| {
+        let result = saved.inspect_err(|e| tracing::error!("saving the connection failed: {e}")).flatten();
+        match result {
+            Ok(saved_id) => {
                 window.global::<ConnectionEditor>().set_error("".into());
                 window.global::<ConnectionEditor>().set_open(false);
                 refresh(app, window);
@@ -373,28 +375,32 @@ fn save_payload(app: &Rc<App>, id: String, payload: ConnectionPayloadInput, poli
                 crate::connections::profiles::apply_tint(window, &app.state);
                 // a link that waited for a connection to its server
                 crate::links::retry_pending(app, window);
+                if open {
+                    select(app, window, &saved_id);
+                }
             }
             Err(e) if crate::keyring_dialogs::is_unavailable(&e) => {
-                let retry = Box::new(move |app: &Rc<App>, _: &MainWindow, policy| save_payload(app, id, payload, policy));
-                crate::keyring_dialogs::ask_keyring(app, window, true, retry);
+                crate::keyring_dialogs::ask_keyring(app, window, true, move |app, _, policy| save_payload(app, id, payload, policy, open));
             }
             Err(e) => window.global::<ConnectionEditor>().set_error(e.localized().into()),
-        });
+        }
     });
 }
 
 /// Opens a native file dialog for an SSH private key, on ~/.ssh when there is one, off the UI
 /// thread; `set` puts the chosen path into the window.
-pub(crate) fn browse_ssh_key(rt: &Handle, weak: slint::Weak<MainWindow>, set: fn(&MainWindow, &str)) {
-    rt.spawn(async move {
+pub(crate) fn browse_ssh_key(rt: &Handle, set: fn(&MainWindow, &str)) {
+    let pick = async move {
         let mut dialog = rfd::AsyncFileDialog::new().set_title(t!("Select the SSH private key"));
         if let Some(ssh_dir) = dirs::home_dir().map(|home| home.join(".ssh")).filter(|dir| dir.is_dir()) {
             dialog = dialog.set_directory(ssh_dir);
         }
-        let Some(file) = dialog.pick_file().await else { return };
-        let _ = weak.upgrade_in_event_loop(move |window| {
-            set(&window, file.path().to_string_lossy().as_ref());
-        });
+        dialog.pick_file().await.map(|file| file.path().to_string_lossy().into_owned())
+    };
+    crate::app::spawn(rt, pick, move |_, window, picked| match picked {
+        Ok(Some(path)) => set(window, &path),
+        Ok(None) => {}
+        Err(e) => tracing::error!("the SSH key's file dialog failed: {e}"),
     });
 }
 

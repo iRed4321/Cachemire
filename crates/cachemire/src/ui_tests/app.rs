@@ -399,22 +399,7 @@ fn a_saved_query_appears_in_the_sidebar_and_its_own_x_removes_it() {
     h.window.global::<QueryTab>().set_text("SELECT * FROM KEY 'demo'".into());
     crate::redisql::saved::init(&h.window, state.clone());
     let rt = runtime.handle().clone();
-    let app = std::rc::Rc::new(crate::app::App {
-        window: h.window.as_weak(),
-        key_detail: crate::key_detail::init(&h.window, state.clone(), rt.clone()),
-        keyspace: crate::keyspace::Keyspace::new(&h.window, state.clone(), rt.clone()),
-        state: state.clone(),
-        rt,
-        tabs: Default::default(),
-        picked: Default::default(),
-        searches: Default::default(),
-        queries: Default::default(),
-        transfer: Default::default(),
-        cloud: Default::default(),
-        asked: Default::default(),
-        browsing: Default::default(),
-        kube_lists: Default::default(),
-    });
+    let app = std::rc::Rc::new(crate::app::App::new(&h.window, state.clone(), rt));
     crate::redisql::init(&app, &h.window);
     h.frame();
 

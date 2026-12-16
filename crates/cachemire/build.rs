@@ -26,7 +26,8 @@ fn main() {
 }
 
 /// The messages `t!` builds (`resources/lang/app.yml`) as `OUT_DIR/messages.rs`: `MESSAGES`, each key
-/// (the English text) with its `(code, text)` translations, sorted by key for `i18n::translate`.
+/// (the English text) with its `(code, text)` translations, sorted by key for `i18n::translate`, and
+/// `KEYS`, the keys alone, which `t!` checks its key against while compiling.
 fn messages() {
     let source = "../../resources/lang/app.yml";
     println!("cargo:rerun-if-changed={source}");
@@ -43,6 +44,10 @@ fn messages() {
             })
             .collect();
         code.push_str(&format!("    ({key:?}, &[{}]),\n", pairs.join(", ")));
+    }
+    code.push_str("];\nconst KEYS: &[&str] = &[\n");
+    for key in entries.keys().filter(|key| !key.starts_with('_')) {
+        code.push_str(&format!("    {key:?},\n"));
     }
     code.push_str("];\n");
     let out = std::path::Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR is set")).join("messages.rs");

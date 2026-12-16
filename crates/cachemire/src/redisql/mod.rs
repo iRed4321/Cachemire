@@ -2,15 +2,16 @@
 //! the result as a table. Each tab keeps its own query text and last result in
 //! [`QueryTabs`]; the box and result live in the window's `query-*` properties while it is active.
 
-use rustc_hash::FxHashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use crate::app::App;
 use crate::error::Localize;
 use crate::key_detail::ScrollPos;
+use crate::latest::{Latest, Ticket};
+use crate::special_tabs::{SpecialTab, SpecialTabs};
 use crate::t;
 use crate::{CompletionEdit, HistoryRow, MainWindow, QueryTab, SuggestionRow};
 use cachemire_core::error::Error;
@@ -46,6 +47,7 @@ struct ResultTable {
     rows: Vec<Map<String, Value>>,
 }
 
+#[derive(Default)]
 struct TabQuery {
     /// the box's text
     text: String,
@@ -60,27 +62,8 @@ struct TabQuery {
     active: usize,
     /// where in the box the last run's error is, and the text that was run
     error: Option<(Range<usize>, String)>,
-    /// bumped to drop what a running query still sends (a newer run, a closed tab)
-    run: Arc<AtomicU64>,
-    /// the run under way, stopped by a newer one or when the tab closes
-    task: Option<tokio::task::AbortHandle>,
-}
-
-impl Default for TabQuery {
-    fn default() -> Self {
-        Self {
-            text: String::new(),
-            ran: false,
-            loading: false,
-            status: String::new(),
-            status_is_error: false,
-            results: Vec::new(),
-            active: 0,
-            error: None,
-            run: Arc::new(AtomicU64::new(0)),
-            task: None,
-        }
-    }
+    /// a ticket per run: a newer run, or the tab closing, stops it and drops what it still sends
+    run: Latest,
 }
 
 impl TabQuery {
@@ -89,75 +72,79 @@ impl TabQuery {
     }
 }
 
+impl SpecialTab for TabQuery {
+    fn text(&self) -> &str {
+        &self.text
+    }
+    fn text_mut(&mut self) -> &mut String {
+        &mut self.text
+    }
+    fn run(&self) -> &Latest {
+        &self.run
+    }
+}
+
 /// Every query tab's state and which one is shown, with what the query box's
 /// history and completion lists offer at the moment.
-#[derive(Default)]
 pub struct QueryTabs {
-    tabs: FxHashMap<String, TabQuery>,
-    last_id: u64,
-    active: Option<String>,
+    open: SpecialTabs<TabQuery>,
     navigation: Navigation,
     /// the text of each row of the history popup as last shown
     history_shown: Vec<String>,
     /// what the completion list offers now, for accepting one of its rows
     offered: Option<Completion>,
-    /// numbers the completion requests: an answer that isn't the latest is dropped
-    suggest_generation: Arc<AtomicU64>,
+    /// a ticket per completion request: a newer one stops it, and its answer is dropped
+    suggesting: Latest,
+}
+
+impl Default for QueryTabs {
+    fn default() -> Self {
+        Self {
+            open: SpecialTabs::new(ID_PREFIX),
+            navigation: Navigation::default(),
+            history_shown: Vec::new(),
+            offered: None,
+            suggesting: Latest::default(),
+        }
+    }
 }
 
 impl QueryTabs {
     /// A new query tab holding `text` (empty, or a saved query opened from the
     /// sidebar, left un-run for the user to review first); returns its id.
     pub fn create(&mut self, text: String) -> String {
-        self.last_id += 1;
-        let id = format!("{ID_PREFIX}{}", self.last_id);
-        self.tabs.insert(id.clone(), TabQuery { text, ..TabQuery::default() });
-        id
+        self.open.create(TabQuery { text, ..TabQuery::default() })
     }
 
     /// What query tab `id`'s box holds, as of when it was last left.
     pub fn text(&self, id: &str) -> Option<&str> {
-        self.tabs.get(id).map(|tab| tab.text.as_str())
+        self.open.text(id)
     }
 
     /// The tab is being left: keeps what was typed in its box (its last result is
     /// already kept, from when the run that produced it landed).
     pub fn leave(&mut self, window: &MainWindow, id: &str) {
         self.keep_box(window, id);
-        self.drop_active(id);
+        self.open.hide(id);
     }
 
     /// Copies what the shown box holds into tab `id`, which stays shown.
     pub fn keep_box(&mut self, window: &MainWindow, id: &str) {
-        if let Some(tab) = self.tabs.get_mut(id) {
-            tab.text = window.global::<QueryTab>().get_text().to_string();
-        }
+        self.open.keep_text(id, window.global::<QueryTab>().get_text().to_string());
     }
 
     /// The tab is closed: its query stops (if still running) and its result goes.
     pub fn forget(&mut self, id: &str) {
-        if let Some(tab) = self.tabs.remove(id) {
-            tab.run.fetch_add(1, Ordering::Relaxed);
-            if let Some(task) = tab.task {
-                task.abort();
-            }
-        }
-        self.drop_active(id);
-    }
-
-    fn drop_active(&mut self, id: &str) {
-        if self.active.as_deref() == Some(id) {
-            self.active = None;
-        }
+        self.open.forget(id);
     }
 }
 
 /// Shows query tab `id` in the main area: its box and its last result.
 pub fn enter(app: &App, window: &MainWindow, id: &str, scroll: ScrollPos) {
     let mut queries = app.queries.borrow_mut();
-    queries.active = Some(id.to_string());
+    queries.open.set_shown(id);
     queries.navigation = Navigation::default();
-    let Some(tab) = queries.tabs.get(id) else { return };
+    let Some(tab) = queries.open.get(id) else { return };
     window.global::<QueryTab>().set_text(tab.text.as_str().into());
     window.global::<QueryTab>().set_ran(tab.ran);
     window.global::<QueryTab>().set_loading(tab.loading);
@@ -226,9 +213,9 @@ fn script_to_run(text: &str, cursor: usize, anchor: usize, whole: bool) -> Optio
 fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usize, whole: bool) {
     let started = {
         let mut queries = app.queries.borrow_mut();
-        let Some(id) = queries.active.clone() else { return };
-        let Some(tab) = queries.tabs.get_mut(&id) else { return };
-        let run = tab.run.fetch_add(1, Ordering::Relaxed) + 1;
+        let Some(id) = queries.open.shown_id() else { return };
+        let Some(tab) = queries.open.get_mut(&id) else { return };
+        let run = tab.run.next();
         tab.text.clone_from(&query);
         tab.ran = true;
         // cleared right away: the old row count must never sit next to a
@@ -236,9 +223,9 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
         tab.status = t!("running...").into_owned();
         tab.status_is_error = false;
         tab.error = None;
-        (id, tab.run.clone(), run)
+        (id, run)
     };
-    let (id, run_counter, run_number) = started;
+    let (id, ticket) = started;
     let (state, rt) = (&app.state, &app.rt);
     window.global::<QueryTab>().set_ran(true);
     window.global::<QueryTab>().set_status(t!("running...").as_ref().into());
@@ -246,7 +233,7 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
     show_error(window, None);
     let Some(to_run) = script_to_run(&query, cursor, anchor, whole).filter(|to_run| !to_run.script.trim().is_empty()) else {
         let empty = ResultTable { status: t!("The query is empty.").into_owned(), status_is_error: true, ..Default::default() };
-        apply_outcome(app, window, &id, run_number, vec![empty], None);
+        apply_outcome(app, window, &id, &ticket, vec![empty], None);
         return;
     };
 
@@ -255,26 +242,18 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
     let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     {
-        let (id, run_counter, done) = (id.clone(), run_counter.clone(), done.clone());
-        rt.spawn(async move {
-            tokio::time::sleep(LOADING_DELAY).await;
-            if done.load(Ordering::Relaxed) {
+        let (id, ticket, done) = (id.clone(), ticket.clone(), done.clone());
+        crate::app::spawn(rt, async { tokio::time::sleep(LOADING_DELAY).await }, move |app, window, _| {
+            if done.load(Ordering::Relaxed) || !ticket.is_latest() {
                 return;
             }
-            let _ = slint::invoke_from_event_loop(move || {
-                if done.load(Ordering::Relaxed) || run_counter.load(Ordering::Relaxed) != run_number {
-                    return;
-                }
-                crate::app::with(|app, window| {
-                    let mut queries = app.queries.borrow_mut();
-                    if let Some(tab) = queries.tabs.get_mut(&id) {
-                        tab.loading = true;
-                    }
-                    if queries.active.as_deref() == Some(id.as_str()) {
-                        window.global::<QueryTab>().set_loading(true);
-                    }
-                });
-            });
+            let mut queries = app.queries.borrow_mut();
+            if let Some(tab) = queries.open.get_mut(&id) {
+                tab.loading = true;
+            }
+            if queries.open.is_shown(&id) {
+                window.global::<QueryTab>().set_loading(true);
+            }
         });
     }
 
@@ -284,7 +263,7 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
     let finished = done.clone();
     let run = async move {
         let started = std::time::Instant::now();
-        let results = run_script(&state, Some(&connection_id), &to_run.script).await;
+        let results = run_script(&state, &connection_id, &to_run.script).await;
         let script = to_run.script.clone();
         let error = results.last().and_then(|result| result.error_span.clone()).and_then(|span| to_run.to_box(span));
         done.store(true, Ordering::Relaxed);
@@ -301,22 +280,23 @@ fn run(app: &App, window: &MainWindow, query: String, cursor: usize, anchor: usi
         .await;
         built.map(|built| (built, error))
     };
-    let shown_in = id.clone();
-    let task = crate::app::spawn(rt, run, move |app, window, outcome| {
+    let run = ticket.clone().run(run);
+    crate::app::spawn(rt, run, move |app, window, outcome| {
         finished.store(true, Ordering::Relaxed);
-        match outcome.and_then(|built| built.map_err(Into::into)) {
-            Ok((built, error)) => apply_outcome(app, window, &shown_in, run_number, built, error),
+        let outcome = match outcome {
+            // stopped by a newer run, or the tab closing
+            Ok(None) => return,
+            Ok(Some(built)) => built.map_err(Into::into),
+            Err(e) => Err(e),
+        };
+        match outcome {
+            Ok((built, error)) => apply_outcome(app, window, &id, &ticket, built, error),
             Err(e) => {
                 let failed = ResultTable { status: e.localized(), status_is_error: true, ..Default::default() };
-                apply_outcome(app, window, &shown_in, run_number, vec![failed], None);
+                apply_outcome(app, window, &id, &ticket, vec![failed], None);
             }
         }
     });
-    if let Some(tab) = app.queries.borrow_mut().tabs.get_mut(&id)
-        && let Some(previous) = tab.task.replace(task)
-    {
-        previous.abort();
-    }
 }
 
 /// Where Ctrl+Up / Ctrl+Down are in the connection's history: the entry shown and what was in the
@@ -377,12 +357,12 @@ fn status_text(shown: usize, truncated: bool, sources_truncated: bool) -> String
 }
 
 /// Puts the results of a run into the tab, showing the last.
-fn apply_outcome(app: &App, window: &MainWindow, id: &str, run_number: u64, results: Vec<ResultTable>, error: Option<Range<usize>>) {
+fn apply_outcome(app: &App, window: &MainWindow, id: &str, run: &Ticket, results: Vec<ResultTable>, error: Option<Range<usize>>) {
     let mut queries = app.queries.borrow_mut();
-    let is_active = queries.active.as_deref() == Some(id);
-    let Some(tab) = queries.tabs.get_mut(id) else { return };
+    let is_active = queries.open.is_shown(id);
+    let Some(tab) = queries.open.get_mut(id) else { return };
     // a newer run (or a closed tab) has taken over
-    if tab.run.load(Ordering::Relaxed) != run_number {
+    if !run.is_latest() {
         return;
     }
     tab.loading = false;
@@ -414,8 +394,8 @@ fn show_error(window: &MainWindow, error: Option<&(Range<usize>, String)>) {
 /// Shows result `index` of the active tab's last run.
 fn select_result(app: &App, window: &MainWindow, index: usize) {
     let mut queries = app.queries.borrow_mut();
-    let Some(id) = queries.active.clone() else { return };
-    let Some(tab) = queries.tabs.get_mut(&id) else { return };
+    let Some(id) = queries.open.shown_id() else { return };
+    let Some(tab) = queries.open.get_mut(&id) else { return };
     if index >= tab.results.len() {
         return;
     }
@@ -433,40 +413,43 @@ const SUGGEST_DELAY: std::time::Duration = std::time::Duration::from_millis(150)
 /// The completion list of the query box: worked out off the UI thread (it may list the keyspace)
 /// and shown if the text is still what it was asked about.
 fn suggest(app: &App, caches: &Arc<Caches>, text: String, cursor: usize, force: bool) {
-    let latest = app.queries.borrow().suggest_generation.clone();
-    let generation = latest.fetch_add(1, Ordering::SeqCst) + 1;
-    let (state, caches) = (app.state.clone(), caches.clone());
-    app.rt.spawn(async move {
-        if !force {
-            tokio::time::sleep(SUGGEST_DELAY).await;
-            if latest.load(Ordering::SeqCst) != generation {
-                return;
-            }
+    let ticket = app.queries.borrow().suggesting.next();
+    let (state, caches, typed, pause) = (app.state.clone(), caches.clone(), text.clone(), ticket.clone());
+    let connection = app.window.upgrade().map(|window| window.connection_id().to_string()).unwrap_or_default();
+    // `None`: a newer edit asked again during the pause; the work itself goes on, filling the caches
+    let work = async move {
+        if !force && pause.run(tokio::time::sleep(SUGGEST_DELAY)).await.is_none() {
+            return None;
         }
-        let found = complete(&state, &caches, &text, cursor, force).await;
-        crate::app::later(move |app, window| {
-            if latest.load(Ordering::SeqCst) != generation || window.global::<QueryTab>().get_text().as_str() != text {
-                return;
-            }
-            let rows: Vec<SuggestionRow> = found
-                .as_ref()
-                .map(|found| {
-                    found
-                        .items
-                        .iter()
-                        .map(|(item, hit)| SuggestionRow {
-                            before: item[..hit.start].into(),
-                            matched: item[hit.clone()].into(),
-                            after: item[hit.end..].into(),
-                            ..Default::default()
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            window.global::<QueryTab>().set_suggest_open(!rows.is_empty());
-            window.global::<QueryTab>().set_suggestions(ModelRc::new(VecModel::from(rows)));
-            app.queries.borrow_mut().offered = found;
-        });
+        Some(complete(&state, &caches, &connection, &typed, cursor, force).await)
+    };
+    crate::app::spawn(&app.rt, work, move |app, window, found| {
+        let found = match found {
+            Ok(Some(found)) => found,
+            Ok(None) => return,
+            Err(e) => return tracing::error!("working out the completions failed: {e}"),
+        };
+        if !ticket.is_latest() || window.global::<QueryTab>().get_text().as_str() != text {
+            return;
+        }
+        let rows: Vec<SuggestionRow> = found
+            .as_ref()
+            .map(|found| {
+                found
+                    .items
+                    .iter()
+                    .map(|(item, hit)| SuggestionRow {
+                        before: item[..hit.start].into(),
+                        matched: item[hit.clone()].into(),
+                        after: item[hit.end..].into(),
+                        ..Default::default()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        window.global::<QueryTab>().set_suggest_open(!rows.is_empty());
+        window.global::<QueryTab>().set_suggestions(ModelRc::new(VecModel::from(rows)));
+        app.queries.borrow_mut().offered = found;
     });
 }
 
@@ -618,7 +601,7 @@ pub fn init(app: &Rc<App>, window: &MainWindow) {
             let saved = state.settings.lock().create_saved_query(&name, &text, &connection_id);
             match saved {
                 Ok(_) => crate::redisql::saved::refresh(&window, state),
-                Err(e) => crate::toast::show(&window, &t!("Saving failed: %{error}", error = e.localized())),
+                Err(e) => crate::notifications::failed(t!("Saving failed"), e.localized()),
             }
         }
     });

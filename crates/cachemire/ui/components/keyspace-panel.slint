@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { TreeRowKind, SidebarView, KeyspaceRowData, SavedQueryRowData } from "types.slint";
 import { Hint, IconButton, HDivider, FloatingCard, VScrollBar, WheelScroller, PastePopup, SquareIconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { IconSearch, IconFilter, IconRefresh, IconDownload, IconChevron, IconFolder, IconKey, IconSpinner, IconClose, IconPlus, IconQuery, IconSidebar } from "icons.slint";
-import { KeyTree, SavedQueries, TabStrip } from "../globals.slint";
+import { KeyTree, SavedQueries, Shortcuts, TabStrip } from "../globals.slint";
 export { KeyspaceRowData, SavedQueryRowData }
 
 // one saved query, drawn like a key of the tree
@@ -524,16 +524,11 @@ export component KeyspacePanel inherits FloatingCard {
     // same for the saved queries' list
     property <length> queries-height-snapshot: 0px;
     property <length> queries-y-snapshot: 0px;
-    property <int> batch-size: 100;
     property <int> paint-buffer: 10;
-    // rows beyond this index aren't instantiated; grows in whole batches on
-    // scroll. Declarative (unlike AllValuesTable's) is safe here since it
-    // only reads the snapshots and rows.length, keeping up as a scan streams in.
-    property <int> rendered-count: min(rows.length,
-        ceil((floor(-content-y-snapshot / row-stride) + ceil(flick-height-snapshot / row-stride) + batch-size) / batch-size) * batch-size);
-    property <int> first-visible-index: max(0, floor(-content-y-snapshot / row-stride) - paint-buffer);
-    property <int> last-visible-index: min(rows.length - 1,
-        ceil((-content-y-snapshot + flick-height-snapshot) / row-stride) + paint-buffer);
+    // the rows that exist: those in view, `paint-buffer` more on each side
+    property <int> window-start: max(0, floor(-content-y-snapshot / row-stride) - paint-buffer);
+    property <int> window-end: min(rows.length - 1, ceil((-content-y-snapshot + flick-height-snapshot) / row-stride) + paint-buffer);
+    property <int> window-count: max(0, window-end - window-start + 1);
 
     // scrolls only when the row is off-screen, so a tab switch to a key that's
     // already visible leaves the tree where it is
@@ -813,7 +808,7 @@ export component KeyspacePanel inherits FloatingCard {
                     }
                     IconButton {
                         box-size: Theme.btn-md;
-                        hint: @tr("Refresh");
+                        hint: Shortcuts.refresh-label == "" ? @tr("Refresh") : @tr("Refresh ({})", Shortcuts.refresh-label);
                         clicked => { refresh-requested(); }
                         IconRefresh { size: Theme.icon-md; }
                     }
@@ -841,9 +836,9 @@ export component KeyspacePanel inherits FloatingCard {
                         root.tree-ring = true;
                         return accept;
                     }
-                    // Tree: windowed, not one live element per row. Rows sit absolutely
-                    // positioned at a fixed stride, so thousands never cost a layout
-                    // pass; only `rendered-count` rows near the viewport exist and paint.
+                    // Tree: windowed. Rows sit absolutely positioned at a fixed stride, so thousands never
+                    // cost a layout pass, and the repeater only runs over the rows near the viewport
+                    // (`window-count` from `window-start`), each instance reading its row from the model.
                     HorizontalLayout {
                         tree-flick := Flickable {
                             horizontal-stretch: 1;
@@ -876,39 +871,40 @@ export component KeyspacePanel inherits FloatingCard {
                                 width: root.tree-content-width;
                                 height: rows.length * row-stride;
 
-                                for row[i] in rows: Rectangle {
+                                for k in window-count: slot := Rectangle {
+                                    property <int> i: root.window-start + k;
+                                    property <KeyspaceRowData> item: rows[self.i];
                                     x: 0;
-                                    y: i * row-stride;
+                                    y: self.i * row-stride;
                                     width: parent.width;
                                     height: row-stride;
-                                    if i < rendered-count: TreeRow {
+                                    TreeRow {
                                         width: parent.width;
-                                        visible: i >= first-visible-index && i <= last-visible-index;
-                                        kind: row.kind;
-                                        name: row.name;
-                                        count: row.count;
-                                        indent: row.indent;
-                                        loading: row.loading || (row.full-name != "" && row.full-name == root.loading-key);
-                                        selected: row.full-name == root.selected;
-                                        cursor: root.tree-ring && tree-keys.has-focus && i == root.tree-cursor;
+                                        kind: slot.item.kind;
+                                        name: slot.item.name;
+                                        count: slot.item.count;
+                                        indent: slot.item.indent;
+                                        loading: slot.item.loading || (slot.item.full-name != "" && slot.item.full-name == root.loading-key);
+                                        selected: slot.item.full-name == root.selected;
+                                        cursor: root.tree-ring && tree-keys.has-focus && slot.i == root.tree-cursor;
                                         export-mode: KeyTree.export-mode;
-                                        checked: row.checked;
+                                        checked: slot.item.checked;
                                         clicked => {
-                                            root.tree-cursor = i;
-                                            root.tree-cursor-name = row.full-name;
+                                            root.tree-cursor = slot.i;
+                                            root.tree-cursor-name = slot.item.full-name;
                                             root.tree-ring = false;
                                             tree-keys.focus();
-                                            row-clicked(row.full-name);
+                                            row-clicked(slot.item.full-name);
                                         }
                                         toggled(shift) => {
-                                            if shift && root.export-anchor != "" && root.export-anchor != row.full-name {
-                                                KeyTree.export-range-toggled(root.export-anchor, row.full-name);
+                                            if shift && root.export-anchor != "" && root.export-anchor != slot.item.full-name {
+                                                KeyTree.export-range-toggled(root.export-anchor, slot.item.full-name);
                                             } else {
-                                                KeyTree.export-row-toggled(row.full-name);
+                                                KeyTree.export-row-toggled(slot.item.full-name);
                                             }
-                                            root.export-anchor = row.full-name;
+                                            root.export-anchor = slot.item.full-name;
                                         }
-                                        context-requested(x, y) => { root.row-context-requested(row.full-name, x, y); }
+                                        context-requested(x, y) => { root.row-context-requested(slot.item.full-name, x, y); }
                                     }
                                 }
                             }
@@ -916,6 +912,8 @@ export component KeyspacePanel inherits FloatingCard {
                         VScrollBar {
                             content-height: tree-flick.content-height;
                             content-y <=> tree-flick.content-y;
+                            fade-width: tree-flick.width;
+                            fade-color: Theme.bg-panel;
                         }
                     }
                 }
@@ -1143,6 +1141,8 @@ export component KeyspacePanel inherits FloatingCard {
                     VScrollBar {
                         content-height: queries-flick.content-height;
                         content-y <=> queries-flick.content-y;
+                        fade-width: queries-flick.width;
+                        fade-color: Theme.bg-panel;
                     }
                 }
             }

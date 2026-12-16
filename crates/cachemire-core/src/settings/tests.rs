@@ -53,7 +53,7 @@ fn passwords_go_to_the_vault_and_are_only_read_when_needed() {
     let vault = MemoryVault::default();
     let mut store = SettingsStore::with_vault(file.clone(), Arc::new(vault.clone()));
     let id = store.create_ssh_profile("Work", "deploy", "s3cret").unwrap();
-    assert!(!fs::read_to_string(&file).unwrap().contains("s3cret"), "the file holds no password");
+    assert!(!crate::persist::read_saved(&file).unwrap().contains("s3cret"), "the file holds no password");
     assert_eq!(vault.entries.lock()[&vault_key(&id)].ssh_password.expose(), "s3cret");
 
     // a new run reads nothing until a connection needs the profile
@@ -72,7 +72,7 @@ fn passwords_go_to_the_vault_and_are_only_read_when_needed() {
     assert_eq!(vault.entries.lock()[&vault_key(&id)].ssh_password.expose(), "s3cret", "a blank box keeps it");
     reopened.update_ssh_profile(&id, "Work 2", "deploy2", Some("n3w"), SecretsPolicy::PlainText).unwrap();
     assert_eq!(vault.entries.lock()[&vault_key(&id)].ssh_password.expose(), "n3w");
-    assert!(!fs::read_to_string(&file).unwrap().contains("n3w"));
+    assert!(!crate::persist::read_saved(&file).unwrap().contains("n3w"));
 }
 
 #[test]
@@ -98,13 +98,13 @@ fn without_a_credential_store_the_password_stays_in_the_file() {
     vault.broken.store(true, Ordering::SeqCst);
     let mut store = SettingsStore::with_vault(file.clone(), Arc::new(vault.clone()));
     store.create_ssh_profile("Work", "deploy", "s3cret").unwrap();
-    assert!(fs::read_to_string(&file).unwrap().contains("s3cret"));
+    assert!(crate::persist::read_saved(&file).unwrap().contains("s3cret"));
 
     // it moves to the vault once there is one and the profile is used
     vault.broken.store(false, Ordering::SeqCst);
     let mut reopened = SettingsStore::with_vault(file.clone(), Arc::new(vault.clone()));
     reopened.unlock_active_ssh_profile().unwrap();
-    assert!(!fs::read_to_string(&file).unwrap().contains("s3cret"));
+    assert!(!crate::persist::read_saved(&file).unwrap().contains("s3cret"));
     assert_eq!(vault.entries.lock().values().next().unwrap().ssh_password.expose(), "s3cret");
 }
 
@@ -304,7 +304,7 @@ fn the_theme_and_syntax_theme_are_kept_by_name_across_a_reopen() {
 
     let reopened = SettingsStore::with_vault(file.clone(), Arc::new(MemoryVault::default()));
     assert_eq!((reopened.theme(), reopened.syntax_theme()), ("nord", "monokai"));
-    let written = std::fs::read_to_string(&file).unwrap();
+    let written = crate::persist::read_saved(&file).unwrap();
     assert!(written.contains(r#""theme": "nord""#) && written.contains(r#""syntaxTheme": "monokai""#), "{written}");
 }
 

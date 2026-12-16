@@ -10,7 +10,6 @@ fn form_ready() -> (Harness, Rc<crate::app::App>, (tokio::runtime::Runtime, Even
     let state = test_state();
     let h = Harness::new();
     let (app, runtime, turn) = install_app(&h, &state);
-    crate::connections::init(&app, &h.window);
     h.window.global::<ConnectionEditor>().on_browse_key(|| {});
     (h, app, (runtime, turn))
 }
@@ -28,7 +27,7 @@ fn fill(h: &Harness, id: &str, name: &str, url: &str, password: &str) {
 }
 
 fn saved_names(app: &crate::app::App) -> Vec<String> {
-    app.state.connections.lock().list_state().connections.into_iter().map(|c| c.name).collect()
+    app.state.connections.lock().list().into_iter().map(|c| c.name).collect()
 }
 
 /// Clicks over the form until its Save button has been pressed and the save has landed (`done`).
@@ -61,7 +60,7 @@ fn saving_the_form_adds_the_connection_closes_the_form_and_lists_it() {
     let listed = h.window.global::<ConnectionState>().get_connections();
     let row = (0..listed.row_count()).filter_map(|i| listed.row_data(i)).find(|r| r.name == "Orders cache").expect("the list shows it");
     assert_eq!(row.connection_url, "redis://orders.example:6380/2");
-    let saved = app.state.connections.lock().list_state().connections.into_iter().find(|c| c.name == "Orders cache").unwrap();
+    let saved = app.state.connections.lock().list().into_iter().find(|c| c.name == "Orders cache").unwrap();
     assert_eq!(saved.password.expose(), "s3cret");
 }
 
@@ -109,7 +108,6 @@ fn a_form_that_cant_be_saved_says_why_and_stays_open() {
 /// The app with the connection profiles wired, and connection `c` (no profile yet) in use.
 fn profiles_ready() -> (Harness, Rc<crate::app::App>, (tokio::runtime::Runtime, EventLoopTurn)) {
     let (h, app, rt) = form_ready();
-    crate::connections::profiles::init(&app, &h.window);
     let payload =
         ConnectionPayloadInput { name: Some("Cache".into()), connection_url: Some("redis://c:6379".into()), ..Default::default() };
     app.state.connections.lock().create_with_id("c", payload, cachemire_core::secret_vault::SecretsPolicy::PlainText).unwrap();

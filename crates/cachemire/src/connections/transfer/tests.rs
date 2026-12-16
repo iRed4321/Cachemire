@@ -87,14 +87,12 @@ fn an_exported_file_imports_into_a_store_as_new_connections() {
 
     let target = AppState::for_tests(&temp_dir("import"));
     let mut store = target.connections.lock();
-    let active_before = store.active_connection_id().to_string();
     for draft in parse_drafts(&text).unwrap() {
         store.import_with_id("imported", draft.payload(), SecretsPolicy::PlainText).unwrap();
     }
     let imported = store.get("imported").unwrap();
     assert_eq!(imported.name, "Prod");
     assert_eq!(imported.ssh.unwrap().host, "bastion.example");
-    assert_eq!(store.active_connection_id(), active_before, "an import never switches connection");
 }
 
 #[test]

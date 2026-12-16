@@ -56,7 +56,9 @@ use paging::PageDir;
 use scroll::{arm_table_scroll, disarm_scroll, set_field_expanded, sync_rows_expansion};
 use search_filter::{SearchFilter, SearchTerm};
 use suggest::Suggester;
-use table::{TableData, TableSort, apply_table, build_table, reset_table_selection, select_table_range, table_fields, table_sort};
+use table::{
+    TableData, TableSort, apply_table, build_table, reset_table_selection, select_table_range, table_fields, table_sort, update_table,
+};
 use value_list::meta_text;
 
 const MAX_ITEMS: usize = 500;
@@ -96,9 +98,19 @@ struct FetchedKey {
     descending: bool,
     // whether its values can be written back: a hash's fields, or a string read whole
     editable: bool,
+    // a key of another type read in part (a string's head, a collection's first items)
+    truncated: bool,
 }
 
 impl FetchedKey {
+    /// Whether `fields` hold the whole key: every name of a hash, or the rest read whole.
+    fn holds_all(&self) -> bool {
+        match &self.all_names {
+            Some(names) => self.names_cursor.is_none() && self.start == 0 && self.fields.len() == names.len(),
+            None => !self.truncated,
+        }
+    }
+
     /// The header's size and TTL for a hash, as many names as are read so far.
     fn hash_meta(&self) -> String {
         let loaded = self.names_cursor.and(self.all_names.as_ref()).map(|names| names.len());
@@ -130,6 +142,8 @@ struct KeyDetailShared {
     // bumped when the table view is switched off, so a build finishing after is dropped
     table_generation: Arc<AtomicU64>,
     table_builds: Arc<Mutex<TableBuilds>>,
+    // a value was edited from the table: its next build updates the one shown (`update_table`)
+    table_edited: Arc<AtomicBool>,
     // bumped when a key starts loading and when the filter is applied, so a load
     // or filter overtaken by a newer one is dropped when it finishes late
     view_epoch: Arc<AtomicU64>,
@@ -183,6 +197,9 @@ struct PanelContent {
     search: SearchFilter,
     // the filter bar's path as `current` was last built with, and its match count
     path: AppliedPath,
+    // bumped when `loaded` or `current` change in place (a page added, rows dropped, a value
+    // read whole): a rebuild made from the lists as they were runs again
+    changes: u64,
 }
 
 impl PanelContent {
@@ -239,19 +256,18 @@ impl Ctx {
         let sort = self.weak.upgrade().and_then(|window| table_sort(&window));
         let build = {
             let (filter, sort) = (filter.clone(), sort.clone());
-            self.rt.spawn_blocking(move || {
+            move || {
                 // the search bar's badges narrow the table the same way they narrow
                 // the field/value list, and highlight the same way in its cells
                 let needles = filter.highlight_needles();
                 let fields = table_fields(&fields, &filter);
                 build_table(&fields, &needles, filter.case_sensitive, sort)
-            })
+            }
         };
         let ctx = self.clone();
-        self.rt.spawn(async move {
-            let table = build.await.ok();
-            let built = TableBuilt { generation, epoch, filter, sort, scroll, table };
-            let _ = slint::invoke_from_event_loop(move || ctx.table_built(built));
+        crate::app::spawn_blocking(&self.rt, build, move |_, _, table| {
+            let table = table.inspect_err(|e| tracing::error!("building the table failed: {e}")).ok();
+            ctx.table_built(TableBuilt { generation, epoch, filter, sort, scroll, table });
         });
     }
 
@@ -276,7 +292,12 @@ impl Ctx {
                 if let Some(scroll) = built.scroll {
                     arm_table_scroll(&window, scroll);
                 }
-                apply_table(&window, table);
+                // (with another build to come, that one may be the edit's)
+                let edited = match queued {
+                    Some(_) => shared.table_edited.load(Ordering::Relaxed),
+                    None => shared.table_edited.swap(false, Ordering::Relaxed),
+                };
+                if edited { update_table(&window, table) } else { apply_table(&window, table) }
             }
         }
         if let Some(scroll) = queued {
@@ -293,6 +314,7 @@ impl Ctx {
             KeyView::Fields => {
                 self.shared.table_generation.fetch_add(1, Ordering::Relaxed);
                 self.shared.table_builds.lock().queued = None;
+                self.shared.table_edited.store(false, Ordering::Relaxed);
                 clear_table(window);
             }
         }
@@ -351,8 +373,8 @@ impl Ctx {
         self.on_view_changed();
     }
 
-    /// The header's refresh button: fetches the shown key again. The filters, the open
-    /// rows and the scroll position are all still in the window, read as a tab switch does.
+    /// Fetches the shown key again (the keyspace's refresh). The filters, the open rows
+    /// and the scroll position are all still in the window, read as a tab switch does.
     fn refresh_key(&self) {
         let Some(window) = self.weak.upgrade() else { return };
         let key = window.global::<KeyPanel>().get_key_id().to_string();
@@ -451,7 +473,7 @@ fn show_nothing(window: &MainWindow, shared: &KeyDetailShared) {
     window.global::<KeyPanel>().set_editable(false);
     window.global::<KeyPanel>().set_all_values_field_chars(8);
     window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(Vec::<AllValuesRowData>::new())));
-    window.global::<KeyPanel>().set_json_filter_status("".into());
+    value_list::show_filter_status(&window.global::<KeyPanel>(), None, 0, 0);
     shared.install(PanelContent { epoch, ..PanelContent::default() }, PrettyRenderings::default());
     shared.suggester.forget();
     clear_table(window);
@@ -465,6 +487,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> KeyDetail 
         pretty_cache: PrettyCache::default(),
         table_generation: Arc::new(AtomicU64::new(0)),
         table_builds: Arc::default(),
+        table_edited: Arc::default(),
         view_epoch: Arc::new(AtomicU64::new(0)),
         load_task: Arc::default(),
         fetched: Arc::new(Mutex::new(FxHashMap::default())),
@@ -548,7 +571,6 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> KeyDetail 
             }
         }
     });
-    panel.on_refresh_key(with_ctx(Ctx::refresh_key));
     panel.on_sort_toggled(with_ctx(Ctx::toggle_sort));
     panel.on_table_sort_requested({
         let ctx = ctx.clone();
@@ -563,6 +585,11 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> KeyDetail 
 pub struct KeyDetail(Ctx);
 
 impl KeyDetail {
+    /// Fetches the shown key again, keeping its filters, open rows and scroll position.
+    pub fn refresh(&self) {
+        self.0.refresh_key();
+    }
+
     /// Shows a key, reusing what was fetched for it if `reuse` and there is any,
     /// then scrolls it to `scroll`.
     pub fn load(&self, key: String, scroll: ScrollPos, reuse: bool) {
@@ -619,6 +646,7 @@ impl KeyDetail {
                 names_cursor: None,
                 descending: false,
                 editable: false,
+                truncated: false,
             },
         );
         ctx.load_key(LoadRequest { key: id, scroll, reuse: true, announce: false });
@@ -639,6 +667,7 @@ impl KeyDetail {
             names_cursor: None,
             descending: false,
             editable: true,
+            truncated: false,
         };
         self.0.shared.fetched.lock().insert((connection.to_string(), key.to_string()), fetch);
     }

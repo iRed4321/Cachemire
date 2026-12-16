@@ -15,7 +15,7 @@ use cachemire_core::key_name::KeyName;
 use super::field::{Field, Fields, build_fields};
 use super::scroll::{ScrollPos, current_expanded_fields, current_scroll};
 use super::search_filter::SearchFilter;
-use super::value_list::{build_all_values_table, filter_fields, filter_status};
+use super::value_list::{build_all_values_table, filter_fields, show_filter_status};
 use super::{Ctx, FetchedKey, HASH_PAGE_SIZE, KeyView, current_search_filter, search_or_filter_active};
 
 /// The most rows a hash keeps loaded, and what their values may weigh: past either (by a page,
@@ -72,6 +72,17 @@ fn hash_page(fetch: &FetchedKey, dir: PageDir) -> Option<Vec<String>> {
     }
 }
 
+/// Drops from `names` those of `asked` that `fields` (read for them) lacks: gone from the hash
+/// since they were listed. Keeps the loaded fields at `names[start..start + fields.len()]`.
+pub(super) fn drop_vanished(names: &mut Arc<Vec<String>>, asked: &[String], fields: &Fields) {
+    if fields.len() == asked.len() {
+        return;
+    }
+    let read: FxHashSet<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    let vanished: FxHashSet<&str> = asked.iter().map(String::as_str).filter(|name| !read.contains(name)).collect();
+    Arc::make_mut(names).retain(|name| !vanished.contains(name.as_str()));
+}
+
 /// Whether the loaded fields of `fetch` include `field`, or it isn't a hash field
 /// at all (so a different page wouldn't help); a name not read yet may still be one.
 pub(super) fn holds_field(fetch: &FetchedKey, field: &str) -> bool {
@@ -113,17 +124,20 @@ impl Ctx {
     /// A hash page just landed: merges it into the reuse cache and, if the contents it
     /// was read for (`epoch`) are still shown, into `loaded`, then adds its rows (under
     /// the applied path and the search bar) before or after those shown, off the UI thread.
-    fn on_hash_page_loaded(&self, connection: &str, key: &str, epoch: u64, dir: PageDir, new_fields: Fields) {
+    fn on_hash_page_loaded(&self, connection: &str, key: &str, epoch: u64, dir: PageDir, asked: &[String], new_fields: Fields) {
         let shared = &self.shared;
         let Some(window) = self.weak.upgrade().filter(|_| shared.shows(epoch)) else {
             self.page_done();
             return;
         };
         if let Some(fetch) = shared.fetched.lock().get_mut(&(connection.to_string(), key.to_string())) {
+            if let Some(names) = fetch.all_names.as_mut() {
+                drop_vanished(names, asked, &new_fields);
+            }
             match dir {
                 PageDir::Next => fetch.fields.extend(new_fields.iter().cloned()),
                 PageDir::Previous => {
-                    fetch.start = fetch.start.saturating_sub(new_fields.len());
+                    fetch.start = fetch.start.saturating_sub(asked.len());
                     fetch.fields.splice(0..0, new_fields.iter().cloned());
                 }
             }
@@ -136,18 +150,26 @@ impl Ctx {
                     content.loaded.splice(0..0, new_fields.iter().cloned());
                 }
             }
+            content.changes += 1;
             content.path.path.clone()
         };
         let search = current_search_filter(&window);
         let expanded = current_expanded_fields(&window);
         let ctx = self.clone();
-        self.rt.spawn_blocking(move || {
+        let build = move || {
             let (shown, matches) = filter_fields(&new_fields, path.as_ref());
             let (field_chars, rows) = build_all_values_table(&shown, &search, &expanded);
-            let _ = slint::invoke_from_event_loop(move || {
-                ctx.show_page(dir, epoch, BuiltPage { shown, matches, search, field_chars, rows });
+            BuiltPage { shown, matches, search, field_chars, rows }
+        };
+        crate::app::spawn_blocking(&self.rt, build, move |_, _, built| match built {
+            Ok(page) => {
+                ctx.show_page(dir, epoch, page);
                 ctx.page_done();
-            });
+            }
+            Err(e) => {
+                tracing::error!("building a page's rows failed: {e}");
+                ctx.page_failed(epoch);
+            }
         });
     }
 
@@ -157,7 +179,7 @@ impl Ctx {
         let BuiltPage { shown, matches, search, field_chars, rows } = page;
         let shared = &self.shared;
         let Some(window) = self.weak.upgrade() else { return };
-        let status = {
+        let (path, matches, fields) = {
             let mut content = shared.content.lock();
             if content.epoch != epoch {
                 return;
@@ -168,11 +190,12 @@ impl Ctx {
                     content.current.splice(0..0, shown);
                 }
             }
+            content.changes += 1;
             content.path.matches += matches;
-            filter_status(content.path.path.as_ref(), content.path.matches, content.current.len())
+            (content.path.path.clone(), content.path.matches, content.current.len())
         };
         let panel = window.global::<KeyPanel>();
-        panel.set_json_filter_status(status.into());
+        show_filter_status(&panel, path.as_ref(), matches, fields);
         // badges changed while the rows were built: every row is built again under them
         if current_search_filter(&window) != search {
             self.on_search_changed();
@@ -232,7 +255,8 @@ impl Ctx {
         let open = current_expanded_fields(window);
         let mut content = self.shared.content.lock();
         let n = content.loaded.len();
-        if stride <= 0.0 || !content.is_hash() || content.current.len() != n || model.row_count() != n {
+        // (with a path applied, `current` isn't `loaded`: the rows can't be matched to the fields)
+        if stride <= 0.0 || !content.is_hash() || content.path.path.is_some() || content.current.len() != n || model.row_count() != n {
             return 0;
         }
         let bytes: usize = content.loaded.iter().map(|field| field.raw.len()).sum();
@@ -262,6 +286,7 @@ impl Ctx {
             fields.truncate(n - back);
             fields.drain(..front);
         }
+        shown.changes += 1;
         let slot = (window.connection_id().to_string(), shown.key.clone());
         drop(content);
         if let Some(fetch) = self.shared.fetched.lock().get_mut(&slot) {
@@ -373,13 +398,14 @@ impl Ctx {
             return;
         };
         let (state, asked, name) = (self.state.clone(), connection.clone(), KeyName::from_id(&key));
+        let page_names = names.clone();
         let page = async move {
-            let HashValues { values, oversized, binary } = explorer::hash_field_page(&state, Some(&asked), &name, &names).await?;
+            let HashValues { values, oversized, binary } = explorer::hash_field_page(&state, &asked, &name, &names).await?;
             Ok(tokio::task::spawn_blocking(move || build_fields(Value::Object(values), oversized, &binary, &names)).await?)
         };
         let ctx = self.clone();
         crate::app::spawn(&self.rt, page, move |_, _, page| match page.flatten() {
-            Ok(fields) => ctx.on_hash_page_loaded(&connection, &key, epoch, dir, fields),
+            Ok(fields) => ctx.on_hash_page_loaded(&connection, &key, epoch, dir, &page_names, fields),
             // not retried right away: the next scroll near the end asks again
             Err(_) => ctx.page_failed(epoch),
         });
@@ -393,7 +419,7 @@ impl Ctx {
         }
         let descending = self.weak.upgrade().is_some_and(|w| w.global::<KeyPanel>().get_sort_descending());
         let (state, asked, name) = (self.state.clone(), connection.clone(), KeyName::from_id(&key));
-        let more = async move { explorer::hash_more_names(&state, Some(&asked), &name, cursor, descending).await };
+        let more = async move { explorer::hash_more_names(&state, &asked, &name, cursor, descending).await };
         let ctx = self.clone();
         crate::app::spawn(&self.rt, more, move |_, window, result| {
             let shared = &ctx.shared;

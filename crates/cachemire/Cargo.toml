@@ -10,8 +10,10 @@ license = "GPL-3.0-only"
 [dependencies]
 cachemire-core = { path = "../cachemire-core" }
 tokio.workspace = true
+# `CancellationToken`, under the stale-answer guard (see latest.rs)
+tokio-util = { version = "0.7", default-features = false }
 serde.workspace = true
-serde_json = { workspace = true, features = ["preserve_order"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 # YAML and XML values: read to check them and to lay them out as a table, YAML written from JSON
 serde_norway = "0.9"
 roxmltree = "0.21"
@@ -52,9 +54,13 @@ kube = { version = "5.2", default-features = false, features = ["client", "rustl
 serde_norway = "0.9"
 slint-build = { git = "https://github.com/iRed4321/SlintFork.git", rev = "669793340b1d78ced848aaf271140578e725bb59" }
 
-# a message to the window that clears winit's drag latch (see drag_latch.rs)
+# the desktop's dark mode, asked to its settings portal (see theme/system.rs); Slint's own zbus
+[target.'cfg(unix)'.dependencies]
+zbus = { version = "5.14", default-features = false, features = ["async-io", "blocking-api"] }
+
+# a message to the window that clears winit's drag latch (see drag_latch.rs), the registry (theme/system.rs)
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Recovery", "Win32_System_Shutdown", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Recovery", "Win32_System_Registry", "Win32_System_Shutdown", "Win32_UI_WindowsAndMessaging"] }
 
 # embeds resources/icon.ico (+ version info) into the Windows executable
 [target.'cfg(windows)'.build-dependencies]
@@ -65,8 +71,9 @@ winresource = "0.1"
 maintainer = "Léo Parent <leoparentperso@gmail.com>"
 section = "database"
 extended-description = "Made for Redis hashes full of JSON: read each value as colored JSON, filter them all with a JSON path, and lay the matches out as a table you can export to CSV. Redisql, a small SQL-like query language, pulls rows out of several keys and joins them together. Works through SSH tunnels and with AWS ElastiCache."
-depends = "libc6, libgcc-s1, libfontconfig1, libfreetype6"
-recommends = "gnome-keyring | kwalletmanager, libwayland-client0, libxkbcommon0, libx11-6, libxkbcommon-x11-0"
+# `$auto`: the linked libraries at the versions the binary needs (dpkg-shlibdeps), then those it loads at run time
+depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcb1, libxi6, libdbus-1-3"
+recommends = "gnome-keyring | kwalletmanager"
 assets = [
     ["target/release/cachemire", "usr/bin/", "755"],
     ["../../resources/cachemire.desktop", "usr/share/applications/", "644"],

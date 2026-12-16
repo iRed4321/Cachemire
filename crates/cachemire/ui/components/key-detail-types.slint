@@ -46,6 +46,8 @@ export global KeyScroll {
 // column (already coloured; a nested object or array arrives pretty-printed)
 export struct TableRowData {
     field: string,
+    // which item of the field's array the row is (-1: the field's whole value)
+    item: int,
     cells: [styled-text],
 }
 

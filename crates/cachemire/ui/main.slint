@@ -1,4 +1,5 @@
 import { Theme } from "components/theme.slint";
+import { Palette } from "std-widgets.slint";
 import { TitleBar, ConnectionDetails, ConnectionMenu } from "components/title-bar.slint";
 import { AwsProfileDropdown } from "components/cloud-picker.slint";
 import { ValueEditor, ValueEditorModal } from "components/value-editor.slint";
@@ -16,17 +17,20 @@ import { KeyDetail, KeyScroll, ExportPrefs, AllValuesRowData, FindResult, LineSe
 import { SearchPanel, SearchRowData } from "components/search-panel.slint";
 import { QueryEditor, QueryToolbar, ResultTabs, HistoryRow } from "components/query-panel.slint";
 import { TableRowData } from "components/key-detail-types.slint";
+import { Notifications, NotificationData, NotificationStack } from "components/notifications.slint";
 import { BackdropArea, FloatingCard, Hint, HResizeHandle, SquareIconButton } from "components/widgets.slint";
 import { IconSidebar } from "components/icons.slint";
 import { SettingsModal, SshProfileRowData, SshProfileForm, ConnProfileForm } from "components/settings.slint";
-import { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ShortcutRow, ThemeChoice, AwsProfileRow } from "components/types.slint";
+import { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ShortcutRow, ThemeChoice, ThemeMode, AwsProfileRow } from "components/types.slint";
 import { ConnectionView, ConnectionState, ConnectionEditor, AwsAccount, About, Preferences, Shortcuts, KeyTree, SavedQueries, TabStrip, SearchTab, QueryTab, KeyPanel } from "globals.slint";
 
+// the notifications at the bottom right
+export { Notifications, NotificationData }
 // read and written by Rust: where each tab left the key panel scrolled to
 // (Rust tints the background: see Theme.env-tint)
 export { KeyScroll, ExportPrefs, Theme, About, CloudSettings, ConnectionTransfer, LineSelection, ValueLine, ValueEditor, KeyNameDialog, KeyNameAction, FolderDeleteDialog, KeyringDialog, SecretsPrompt, HostKeyDialog, ClusterBrowser }
 // the enumerations Rust shares with the UI
-export { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ThemeChoice }
+export { ConnectionStatus, TreeRowKind, ExportFormat, ExportTarget, LanguageSetting, SettingsCategory, ProfileTint, KeyView, OpeningView, SidebarView, SearchScope, ShortcutAction, ThemeChoice, ThemeMode }
 // a row of the settings' Key bindings page
 export { ShortcutRow }
 // a profile of the title bar's AWS list
@@ -84,6 +88,11 @@ export component MainWindow inherits Window {
 
     // the display's scale factor, kept up to date by Rust
     in-out property <float> device-scale: 1.0;
+    // the system's light or dark mode, as Slint follows it: Rust reads it, and is told of a change
+    out property <bool> system-dark: Palette.color-scheme == ColorScheme.dark;
+    out property <bool> system-scheme-known: Palette.color-scheme != ColorScheme.unknown;
+    property <ColorScheme> system-scheme: Palette.color-scheme;
+    changed system-scheme => { Preferences.system-scheme-changed(self.system-dark, self.system-scheme-known); }
     // A connection has been picked: connected, or tried and failed (the
     // reason is then set). Until then the keyspace panel is hidden; a
     // failure keeps it, so the reason and retry stay reachable.
@@ -93,9 +102,20 @@ export component MainWindow inherits Window {
     // opening or closing the connection profile form drops what the last action said
     property <bool> conn-profile-editing: Preferences.conn-profile-editing;
     changed conn-profile-editing => { Preferences.error = ""; }
+    // another connection shown: the tree's menu and dialogs, asked about the one left, close
+    property <string> shown-connection: ConnectionState.view.connection-id;
+    changed shown-connection => {
+        root.row-menu-open = false;
+        KeyNameDialog.open = false;
+        FolderDeleteDialog.cancelled();
+    }
 
     // the title bar's dropdowns: open or not, and where; whether the form edits a connection
     property <bool> connections-open: false;
+    // a dialog covers the window: the window's shortcuts and Esc are left to it
+    property <bool> modal-open: Preferences.open || ValueEditor.open || KeyNameDialog.open || FolderDeleteDialog.open
+        || ConnectionTransfer.open || CloudSettings.open || ConnectionEditor.open || ClusterBrowser.open || KeyringDialog.open
+        || HostKeyDialog.open || SecretsPrompt.open;
     // the title bar's "more" menu, which ends where its button does
     property <bool> connection-menu-open: false;
     property <length> connection-menu-right: 0px;
@@ -105,6 +125,19 @@ export component MainWindow inherits Window {
     // a gear's hint shown when the list closes would stay, with nothing left to hide it
     changed aws-profiles-open => { if !aws-profiles-open { Hint.hide(); } }
     changed connections-open => { if !connections-open { Hint.hide(); } }
+    // so would one shown when a dialog opens over it, or closes with it
+    property <int> open-dialogs: (Preferences.open ? 1 : 0)
+        + (ValueEditor.open ? 1 : 0)
+        + (KeyNameDialog.open ? 1 : 0)
+        + (FolderDeleteDialog.open ? 1 : 0)
+        + (ConnectionTransfer.open ? 1 : 0)
+        + (CloudSettings.open ? 1 : 0)
+        + (ConnectionEditor.open ? 1 : 0)
+        + (ClusterBrowser.open ? 1 : 0)
+        + (KeyringDialog.open ? 1 : 0)
+        + (HostKeyDialog.open ? 1 : 0)
+        + (SecretsPrompt.open ? 1 : 0);
+    changed open-dialogs => { Hint.hide(); }
     property <length> aws-profiles-x: 0px;
     // the sidebar (the keyspace and the saved queries) is hidden; the tab bar has the button to bring it back
     in-out property <bool> sidebar-hidden: false;
@@ -174,7 +207,7 @@ export component MainWindow inherits Window {
             if (event.text == Key.Control) {
                 ctrl-held = true;
             }
-            if (event.text == Key.Escape) {
+            if (event.text == Key.Escape && !root.modal-open) {
                 collapse-tick += 1;
                 if (KeyTree.export-mode && !KeyTree.export-busy) {
                     KeyTree.export-mode-toggled();
@@ -195,6 +228,7 @@ export component MainWindow inherits Window {
         KeyBinding { keys: Shortcuts.zoom-reset; activated => { zoom-reset(); } }
         KeyBinding {
             keys: Shortcuts.search;
+            enabled: !root.modal-open;
             activated => {
                 if (KeyPanel.loaded && !TabStrip.active-is-search) {
                     key-search-focus-tick += 1;
@@ -203,9 +237,19 @@ export component MainWindow inherits Window {
                 }
             }
         }
-        KeyBinding { keys: Shortcuts.close-tab; activated => { TabStrip.close-active(); } }
+        KeyBinding { keys: Shortcuts.close-tab; enabled: !root.modal-open; activated => { TabStrip.close-active(); } }
+        KeyBinding {
+            keys: Shortcuts.refresh;
+            enabled: !root.modal-open;
+            activated => {
+                if (root.connection-chosen) {
+                    KeyTree.refresh-requested();
+                }
+            }
+        }
         KeyBinding {
             keys: Shortcuts.connection-list;
+            enabled: !root.modal-open;
             activated => {
                 root.aws-profiles-open = false;
                 root.connection-menu-open = false;
@@ -292,7 +336,7 @@ export component MainWindow inherits Window {
                                 return;
                             }
                             root.row-menu-name = name;
-                            root.row-menu-x = min(x, root.width - Theme.px(200px) - Theme.px(4px));
+                            root.row-menu-x = min(x, root.width - Theme.px(230px) - Theme.px(4px));
                             root.row-menu-y = min(y, root.height - Theme.px(220px));
                             root.row-menu-open = true;
                         }
@@ -613,94 +657,16 @@ export component MainWindow inherits Window {
             }
         }
 
-        // the hover hint (see Hint), at window level so nothing clips it; no TouchArea, so it never
-        // intercepts input; kept inside the window, eliding only text wider than the window
-        if Hint.visible: Rectangle {
-            x: max(Theme.px(4px), min(Hint.x, root.width - self.width - Theme.px(4px)));
-            y: Hint.above
-                ? max(Theme.px(4px), Hint.anchor-y - self.height)
-                : min(Hint.anchor-y, root.height - self.height - Theme.px(4px));
-            width: max(tooltip-label.width, Hint.footer == "" ? 0px : tooltip-footer.width) + Theme.px(16px);
-            height: Hint.footer == "" ? Theme.px(24px) : Theme.px(47px);
-            background: Theme.bg-elevated;
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: Theme.border-soft;
-            drop-shadow-color: Theme.shadow-color;
-            drop-shadow-blur: Theme.shadow-blur;
-            drop-shadow-offset-y: Theme.shadow-offset-y;
-
-            tooltip-label := Text {
-                x: Theme.px(8px);
-                y: (Theme.px(24px) - self.height) / 2;
-                width: min(self.preferred-width, root.width - Theme.px(24px));
-                text: Hint.text;
-                font-size: Theme.pt(12px);
-                font-family: Theme.font-mono;
-                color: Theme.text-primary;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            // the footer line, under a separator
-            if Hint.footer != "": Rectangle {
-                x: Theme.px(6px);
-                y: Theme.px(24px);
-                width: parent.width - Theme.px(12px);
-                height: 1px;
-                background: Theme.border-soft;
-            }
-            tooltip-footer := Text {
-                visible: Hint.footer != "";
-                x: Theme.px(8px);
-                y: Theme.px(25px) + (Theme.px(22px) - self.height) / 2;
-                width: min(self.preferred-width, root.width - Theme.px(24px));
-                text: Hint.footer;
-                font-size: Theme.pt(11px);
-                color: Theme.text-tertiary;
-                vertical-alignment: center;
-                overflow: elide;
-            }
+        // the notifications, at the bottom right; under the dialogs and what they raise
+        NotificationStack {
+            x: parent.width - self.width - Theme.px(14px);
+            y: parent.height - self.height - Theme.px(14px);
+            width: Theme.px(340px);
+            height: self.preferred-height;
         }
 
-        // toast pill: above the pointer (below it when there's no room, e.g.
-        // near the title bar), kept inside the window, no TouchArea so it
-        // never swallows input. Every dimension explicit — it doesn't size to content.
-        toast := Rectangle {
-            x: toast-anchor-x < 0px
-                ? (parent.width - self.width) / 2
-                : max(Theme.px(4px), min(toast-anchor-x - self.width / 2, parent.width - self.width - Theme.px(4px)));
-            y: toast-anchor-y < 0px
-                ? parent.height - Theme.px(26px) - self.height - Theme.px(14px)
-                : (toast-anchor-y - self.height - Theme.px(20px) >= Theme.px(4px)
-                    ? toast-anchor-y - self.height - Theme.px(20px)
-                    : toast-anchor-y + Theme.px(24px));
-            width: toast-label.preferred-width + Theme.px(28px);
-            height: Theme.px(30px);
-            border-radius: self.height / 2;
-            background: Theme.bg-elevated;
-            border-width: 1px;
-            border-color: Theme.border-soft;
-            drop-shadow-color: Theme.shadow-color;
-            drop-shadow-blur: Theme.shadow-blur;
-            drop-shadow-offset-y: Theme.shadow-offset-y;
-            opacity: toast-visible ? 1 : 0;
-            animate opacity { duration: 160ms; easing: ease-out; }
-
-            toast-label := Text {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                text: toast-text;
-                accessible-live-region: polite;
-                font-size: Theme.pt(12px);
-                font-weight: 600;
-                color: Theme.text-primary;
-                vertical-alignment: center;
-            }
-        }
-
-        // the dialogs are placed by hand (`x`, `y`): an overlay doesn't count toward the size
-        // of what it covers
-        // takes the keyboard while open, so what is typed stays out of the window behind; an Esc
+        // dialogs are placed by hand (`x`, `y`): an overlay doesn't count toward what it covers.
+        // This one takes the keyboard while open, so typing stays out of the window behind; an Esc
         // no field inside took ends up here
         if Preferences.open: FocusScope {
             x: 0px;
@@ -799,6 +765,92 @@ export component MainWindow inherits Window {
             width: 100%;
             height: 100%;
             clipboard-has-text() => { return root.clipboard-has-text(); }
+        }
+
+        // over the dialogs too, which raise hints and toasts of their own
+        // the hover hint (see Hint), at window level so nothing clips it; no TouchArea, so it never
+        // intercepts input; kept inside the window, eliding only text wider than the window
+        if Hint.visible: Rectangle {
+            x: max(Theme.px(4px), min(Hint.x, root.width - self.width - Theme.px(4px)));
+            y: Hint.above
+                ? max(Theme.px(4px), Hint.anchor-y - self.height)
+                : min(Hint.anchor-y, root.height - self.height - Theme.px(4px));
+            width: max(tooltip-label.width, Hint.footer == "" ? 0px : tooltip-footer.width) + Theme.px(16px);
+            height: Hint.footer == "" ? Theme.px(24px) : Theme.px(47px);
+            background: Theme.bg-elevated;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border-soft;
+            drop-shadow-color: Theme.shadow-color;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset-y;
+
+            tooltip-label := Text {
+                x: Theme.px(8px);
+                y: (Theme.px(24px) - self.height) / 2;
+                width: min(self.preferred-width, root.width - Theme.px(24px));
+                text: Hint.text;
+                font-size: Theme.pt(12px);
+                font-family: Theme.font-mono;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            // the footer line, under a separator
+            if Hint.footer != "": Rectangle {
+                x: Theme.px(6px);
+                y: Theme.px(24px);
+                width: parent.width - Theme.px(12px);
+                height: 1px;
+                background: Theme.border-soft;
+            }
+            tooltip-footer := Text {
+                visible: Hint.footer != "";
+                x: Theme.px(8px);
+                y: Theme.px(25px) + (Theme.px(22px) - self.height) / 2;
+                width: min(self.preferred-width, root.width - Theme.px(24px));
+                text: Hint.footer;
+                font-size: Theme.pt(11px);
+                color: Theme.text-tertiary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // toast pill: above the pointer (below it when there's no room, e.g.
+        // near the title bar), kept inside the window, no TouchArea so it
+        // never swallows input. Every dimension explicit — it doesn't size to content.
+        toast := Rectangle {
+            x: toast-anchor-x < 0px
+                ? (parent.width - self.width) / 2
+                : max(Theme.px(4px), min(toast-anchor-x - self.width / 2, parent.width - self.width - Theme.px(4px)));
+            y: toast-anchor-y < 0px
+                ? parent.height - Theme.px(26px) - self.height - Theme.px(14px)
+                : (toast-anchor-y - self.height - Theme.px(20px) >= Theme.px(4px)
+                    ? toast-anchor-y - self.height - Theme.px(20px)
+                    : toast-anchor-y + Theme.px(24px));
+            width: toast-label.preferred-width + Theme.px(28px);
+            height: Theme.px(30px);
+            border-radius: self.height / 2;
+            background: Theme.bg-elevated;
+            border-width: 1px;
+            border-color: Theme.border-soft;
+            drop-shadow-color: Theme.shadow-color;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset-y;
+            opacity: toast-visible ? 1 : 0;
+            animate opacity { duration: 160ms; easing: ease-out; }
+
+            toast-label := Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                text: toast-text;
+                accessible-live-region: polite;
+                font-size: Theme.pt(12px);
+                font-weight: 600;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
         }
     }
 

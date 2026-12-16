@@ -19,12 +19,15 @@ mod error;
 mod fonts;
 mod host_key_dialog;
 mod i18n;
+mod install;
 mod key_detail;
 mod keyring_dialogs;
 mod keyspace;
 mod last_session;
+mod latest;
 mod links;
 mod logging;
+mod notifications;
 mod redisql;
 mod search;
 mod server_stats;
@@ -32,6 +35,7 @@ mod settings;
 mod shortcuts;
 #[cfg(windows)]
 mod shutdown;
+mod special_tabs;
 mod styled_text;
 mod table_text;
 mod tabs;
@@ -135,6 +139,9 @@ fn select_backend() -> Result<(), slint::PlatformError> {
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+/// How long quitting waits for the settings and connections still being written.
+const SAVES_AT_EXIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn main() -> Result<(), slint::PlatformError> {
     // a kubeconfig's sign-in command (`aws eks get-token`…) runs without opening a console window
     #[cfg(windows)]
@@ -142,7 +149,12 @@ fn main() -> Result<(), slint::PlatformError> {
     unsafe {
         std::env::set_var("KUBE_RS_UNSTABLE_CREATE_NO_WINDOW", "1")
     };
-    let _log = logging::init(&cachemire_core::state::resolve_data_file().with_file_name("logs"));
+    // an update's check, a switch to the other install, the uninstaller: no window opens
+    #[cfg(windows)]
+    if install::run_task() {
+        return Ok(());
+    }
+    let _log = logging::init(&logging::dir());
     cachemire_core::connection::tls::install_crypto_provider();
     let link = links::from_args(std::env::args().skip(1));
     // held until the process ends
@@ -173,13 +185,14 @@ fn main() -> Result<(), slint::PlatformError> {
             .show();
         return Ok(());
     }
-    // Wayland has no per-window icon: the shell finds it through the app id,
-    // as the icon of the cachemire.desktop entry (resources/cachemire.desktop)
+    // Wayland has no per-window icon: the shell finds it through the app id, as the icon of the
+    // cachemire.desktop entry (resources/cachemire.desktop), or in a Flatpak of the one named after it
     select_backend()?;
-    slint::set_xdg_app_id("cachemire")?;
+    slint::set_xdg_app_id(std::env::var("FLATPAK_ID").as_deref().unwrap_or("cachemire"))?;
     let window = MainWindow::new()?;
     let save_window_state = window_state::install(&window);
     toast::init(&window);
+    notifications::init(&window);
     install_window_events(&window);
 
     window.on_request_drag_window({
@@ -209,52 +222,17 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // asked before the stores are loaded: a file they can't read is moved aside
+    let first_start = cachemire_core::state::is_first_start();
     let state = Arc::new(AppState::load());
     // the interface language: needs the window (Slint) and the settings
     i18n::apply(state.settings.lock().language());
     let rt = cachemire_core::runtime::spawn();
-    updates::init(&window, state.clone(), rt.clone());
+    updates::announce_update(&state, first_start);
     // no auto-connect here unless the settings ask for the last session
     // back (see last_session): otherwise the user picks a connection
-    let app = app::install(app::App {
-        window: window.as_weak(),
-        key_detail: key_detail::init(&window, state.clone(), rt.clone()),
-        keyspace: keyspace::Keyspace::new(&window, state.clone(), rt.clone()),
-        state: state.clone(),
-        rt: rt.clone(),
-        tabs: Default::default(),
-        picked: Default::default(),
-        searches: Default::default(),
-        queries: Default::default(),
-        transfer: Default::default(),
-        cloud: Default::default(),
-        asked: Default::default(),
-        browsing: Default::default(),
-        kube_lists: Default::default(),
-    });
-
-    // what needs the app's shared state (tabs, the tree, search and query tabs...)
-    tabs::init(&app, &window);
-    keyspace::init(&app, &window);
-    search::init(&app, &window);
-    redisql::init(&app, &window);
-    connections::init(&app, &window);
-    cloud::init(&app, &window);
-    connections::transfer::init(&window);
-    cloud::settings::init(&window);
-    connections::profiles::init(&app, &window);
-    links::init(&app, &window);
-    keyring_dialogs::init(&window);
-    host_key_dialog::init(&window);
-    cluster_browser::init(&window);
-
-    // what only needs the stores and the runtime
-    server_stats::init(&window, state.clone(), rt.clone());
-    redisql::saved::init(&window, state.clone());
-    shortcuts::init(&window, state.clone());
-    settings::init(&window, state, rt);
-    // nothing is connected yet: no connection stays active from the last run
-    connections::keep_active_in_step(&app, &window);
+    let app = app::install(app::App::new(&window, state, rt));
+    app::wire(&app, &window);
     // a link launched with goes where it leads instead of the last session
     match link {
         Some(link) => links::open(&app, &window, &link),
@@ -273,11 +251,16 @@ fn main() -> Result<(), slint::PlatformError> {
             app::with(|app, window| last_session::save(app, window));
             save_window_state();
             app::with(|app, _| connections::delete_temporary_relays(app));
+            cachemire_core::persist::flush(None, Some(SAVES_AT_EXIT));
         }
     });
     let outcome = window.run();
     last_session::save(&app, &window);
     save_window_state();
     connections::delete_temporary_relays(&app);
+    cachemire_core::persist::flush(None, Some(SAVES_AT_EXIT));
+    // the updated app takes the lock in turn
+    drop(instance);
+    updates::restart_if_updated();
     outcome
 }

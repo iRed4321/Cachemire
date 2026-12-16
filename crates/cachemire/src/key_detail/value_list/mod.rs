@@ -38,16 +38,15 @@ fn select_matches<'a>(path: &JsonPath, json: &'a Value) -> Vec<&'a Value> {
     }
 }
 
-/// One field's value after `path`, with how many matched: `None` if nothing
-/// does or the field isn't JSON. One match becomes the value; several become
-/// an array — laid out as a table (see [`super::table::build_table`]) per object/array.
-pub(super) fn filter_field(field: &Arc<Field>, path: &JsonPath) -> Option<(Arc<Field>, usize)> {
+/// The values of `field`'s JSON that `path` keeps (none when it isn't JSON); `None` when
+/// `path` keeps the field as it is.
+pub(super) fn matched_values<'a>(field: &'a Field, path: &JsonPath) -> Option<Vec<&'a Value>> {
     let has_value_key = field.json.as_ref().is_some_and(|json| json.get("value").is_some());
     if path.is_identity() || (path.is_value_alias_only() && !has_value_key) {
-        return Some((field.clone(), 1));
+        return None;
     }
-    let json = field.json.as_ref()?;
-    let matches: Vec<&Value> = match path.without_trailing_wildcard() {
+    let Some(json) = field.json.as_ref() else { return Some(Vec::new()) };
+    Some(match path.without_trailing_wildcard() {
         Some(parent) => {
             let parents = if parent.is_identity() { vec![json] } else { select_matches(&parent, json) };
             parents
@@ -60,7 +59,14 @@ pub(super) fn filter_field(field: &Arc<Field>, path: &JsonPath) -> Option<(Arc<F
                 .collect()
         }
         None => select_matches(path, json),
-    };
+    })
+}
+
+/// One field's value after `path`, with how many matched: `None` if nothing
+/// does or the field isn't JSON. One match becomes the value; several become
+/// an array — laid out as a table (see [`super::table::build_table`]) per object/array.
+pub(super) fn filter_field(field: &Arc<Field>, path: &JsonPath) -> Option<(Arc<Field>, usize)> {
+    let Some(matches) = matched_values(field, path) else { return Some((field.clone(), 1)) };
     let count = matches.len();
     let value = match matches.as_slice() {
         [] => return None,
@@ -78,6 +84,12 @@ pub(super) fn filter_fields(fields: &[Arc<Field>], path: Option<&JsonPath>) -> (
     let kept: Vec<(Arc<Field>, usize)> = fields.par_iter().filter_map(|field| filter_field(field, path)).collect();
     let matches = kept.iter().map(|(_, n)| n).sum();
     (kept.into_iter().map(|(field, _)| field).collect(), matches)
+}
+
+/// Puts [`filter_status`] beside the filter, and tells the table whether a path kept no field.
+pub(super) fn show_filter_status(panel: &crate::KeyPanel, path: Option<&JsonPath>, matches: usize, fields: usize) {
+    panel.set_json_filter_status(filter_status(path, matches, fields).into());
+    panel.set_json_filter_no_match(path.is_some() && fields == 0);
 }
 
 /// What the bar says beside the filter: how much it matched ("" with no filter).
@@ -136,9 +148,8 @@ pub(super) fn build_all_values_table(
     filter: &SearchFilter,
     expanded: &FxHashSet<String>,
 ) -> (i32, Vec<AllValuesRowData>) {
-    // spread across cores too: a big hash means a big scan, and each field's
-    // `filter.matches` is now independent (memoized lowercasing lives on the
-    // `Field`/`SearchFilter` instances, not in any shared mutable state)
+    // spread across cores: each field's `filter.matches` is independent (its memoized
+    // lowercasing lives on the `Field` and `SearchFilter`, no shared mutable state)
     let matching: Vec<&Field> = fields.par_iter().map(|f| &**f).filter(|f| filter.matches(f)).collect();
 
     let field_chars = matching

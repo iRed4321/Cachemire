@@ -115,7 +115,7 @@ for each output:
                           Ok(None)          -> key gone, left out
                           Ok(Some)          -> open the Sink on first item, append it
         progress(done, total)
-    close the array and the object, flush
+    close the array and the object, flush, rename `<file>.partial` to the file
 ```
 
 Details:
@@ -123,11 +123,12 @@ Details:
 - Output is streamed: the file head (`{"prefix": ..., "items": [`) is written at the first key and
   items are appended with indentation, so a large folder is never held in memory.
 - The `Sink` writes on a blocking thread fed by a bounded channel (`SINK_QUEUE` 32 chunks): a slow
-  disk makes the export wait rather than grow memory. The file is created through
+  disk makes the export wait rather than grow memory. It writes `<file>.partial`, created through
   [`persist::create_private`](crate::persist::create_private) (owner-only permissions). It stops at
-  the first I/O error, which comes back through `write` or `join`.
-- On cancel or on an error the file being written is removed (`Sink::discard` only removes a file
-  the thread actually created), and `run` returns the error, or an [`Outcome`](crate::export_files::Outcome)
+  the first I/O error, which comes back through `write` or `join`; `finish` syncs it and renames
+  it over the file, so a file being replaced stays whole until the new one is.
+- On cancel or on an error the partial file is removed (`Sink::discard` only removes one the thread
+  actually created) and the file it would replace is untouched; `run` returns the error, or an [`Outcome`](crate::export_files::Outcome)
   with `cancelled: true`. Files already finished stay.
 - A file with no key actually written (all gone) is not created.
 - Keys over `EXPORT_MAX_ITEMS` entries are cut and flagged `"truncated": true` in their item.

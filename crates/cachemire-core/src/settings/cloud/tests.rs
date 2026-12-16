@@ -72,12 +72,13 @@ fn an_endpoint_can_turn_off_what_its_account_sets() {
 }
 
 #[test]
-fn a_deleted_connection_profile_counts_as_none() {
+fn a_deleted_connection_profile_stays_named_and_its_users_are_listed() {
     let (mut store, _, _) = new_store();
     let staging = store.create_connection_profile("Staging", ProfileColor::Green, false, false).unwrap();
-    store.set_cloud_scope(&account(), "", Some(staging.clone()), None, SecretsPolicy::PlainText).unwrap();
+    store.set_cloud_scope(&account(), "Team", Some(staging.clone()), None, SecretsPolicy::PlainText).unwrap();
+    assert_eq!(store.cloud_entries_using(&staging), ["Team"]);
     store.remove_connection_profile(&staging).unwrap();
-    assert_eq!(effective(&store, "any").0, "");
+    assert_eq!(effective(&store, "any").0, staging, "kept, so the connection is read as read-only");
 }
 
 #[test]
@@ -123,7 +124,7 @@ fn listed_endpoints_get_their_settings_without_secrets_until_asked() {
 fn tunnel_secrets_live_in_the_vault_and_come_back_after_a_restart() {
     let (mut store, vault, file) = new_store();
     store.set_cloud_scope(&endpoint("orders"), "", None, Some(tunnel("bastion", "s3cret")), SecretsPolicy::PlainText).unwrap();
-    assert!(!std::fs::read_to_string(&file).unwrap().contains("s3cret"));
+    assert!(!crate::persist::read_saved(&file).unwrap().contains("s3cret"));
     assert_eq!(vault.entries.lock()[&cloud_vault_key(&endpoint("orders"))].ssh_password.expose(), "s3cret");
 
     let mut reopened = store_in(&file, &vault);

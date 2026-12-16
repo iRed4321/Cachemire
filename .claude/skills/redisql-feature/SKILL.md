@@ -6,7 +6,9 @@ description: Use when changing the Redisql query language (keyword, function, pa
 # Redisql feature
 
 Core, `crates/cachemire-core/src/redisql/`: `lexer.rs` (tokens), `ast.rs`, `parser/mod.rs`, `exec/mod.rs`,
-`complete/mod.rs` (autocomplete), `history/`, `script/`. Tests: `redisql/tests.rs`; real-Redis ones in `src/e2e/redisql`.
+`complete/mod.rs` (autocomplete), `history/`, `script/`. Tests: each part's sibling `tests.rs` (`redisql/tests.rs`, `parser/tests.rs`, `exec/tests.rs`,
+`complete/tests.rs`, `history/tests.rs`, `script/tests.rs`); real-Redis ones in `src/e2e/redisql.rs`; the panel's in
+`crates/cachemire/src/redisql/tests.rs`.
 UI: `crates/cachemire/src/redisql/mod.rs` and `ui/components/query-panel.slint`.
 
 Order: lexer -> ast -> parser -> exec -> complete -> UI. Update completion whenever syntax changes.

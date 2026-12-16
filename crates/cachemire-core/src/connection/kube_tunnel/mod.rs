@@ -4,7 +4,7 @@
 
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use k8s_openapi::api::core::v1::{Pod, Secret as KubeSecret, Service};
@@ -122,9 +122,9 @@ echo "it has none of socat, nc or bash to connect with" >&2
 exit 127
 "#;
 
-/// The image a temporary relay pod runs unless the connection names another: busybox has the
-/// `sh`, `nc` and `mkfifo` that [`RELAY_SCRIPT`] needs, in about 2 MB.
-pub const DEFAULT_RELAY_IMAGE: &str = "busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec";
+/// The image a temporary relay pod runs unless the connection or the settings name another:
+/// busybox has the `sh`, `nc` and `mkfifo` that [`RELAY_SCRIPT`] needs, in about 2 MB.
+pub const DEFAULT_RELAY_IMAGE: &str = "busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5";
 
 /// How long a temporary relay pod may take to run, the first pull of its image included.
 pub const RELAY_START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -138,6 +138,14 @@ const RELAY_LEASE_SCRIPT: &str =
 /// give it up (the pod then stops by itself).
 const RELAY_RENEW_SCRIPT: &str = ": > /tmp/renew";
 const RELAY_RENEW_EVERY: Duration = Duration::from_secs(30);
+
+/// How long a relay pod waits for a renewal of its lease before it ends (24 × 5 s, see [`RELAY_LEASE_SCRIPT`]).
+const RELAY_LEASE: Duration = Duration::from_secs(120);
+
+/// Now on the wall clock, which goes on while the computer sleeps, in ms since the epoch.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
 
 /// The labels of the temporary relay pods, as a selector.
 const RELAY_LABELS: &str = "app.kubernetes.io/managed-by=cachemire,app.kubernetes.io/name=cachemire-relay";
@@ -162,7 +170,7 @@ struct KubeDialer {
     // the relay pod started for this tunnel, deleted with it
     temporary: Option<TemporaryRelay>,
     // what keeps an EKS cluster's token fresh, while the tunnel lives
-    _eks: Option<Arc<EksAuth>>,
+    eks: Option<Arc<EksAuth>>,
     // the pod found for each address asked for, until a port-forward to it fails
     targets: Mutex<FxHashMap<(String, u16), Target>>,
 }
@@ -173,7 +181,7 @@ impl Dialer for KubeDialer {
     }
 
     fn is_alive(&self) -> bool {
-        self.temporary.as_ref().is_none_or(|relay| relay.alive.load(Ordering::SeqCst))
+        self.temporary.as_ref().is_none_or(TemporaryRelay::is_alive)
     }
 }
 
@@ -183,6 +191,9 @@ impl KubeDialer {
     }
 
     async fn connect(&self, host: &str, port: u16) -> Result<BoxedStream, KubeError> {
+        if let Some(eks) = &self.eks {
+            eks.fresh().await;
+        }
         match &self.relay {
             Some(pod) => self.relay(pod, host, port).await,
             None => self.forward(host, port).await,
@@ -333,6 +344,8 @@ struct TemporaryRelay {
     name: String,
     // false once the lease can't be renewed: the tunnel is then down
     alive: Arc<AtomicBool>,
+    // when the lease was last renewed (`wall_ms`): past `RELAY_LEASE`, as after a sleep, the pod has ended
+    renewed: Arc<AtomicU64>,
     lease: Option<JoinHandle<()>>,
     runtime: Handle,
 }
@@ -358,6 +371,7 @@ impl TemporaryRelay {
             pods,
             name: created.metadata.name.unwrap_or_default(),
             alive: Arc::new(AtomicBool::new(true)),
+            renewed: Arc::new(AtomicU64::new(wall_ms())),
             lease: None,
             runtime: Handle::current(),
         };
@@ -378,8 +392,15 @@ impl TemporaryRelay {
             delete_relay(&relay.pods, &name).await;
             return Err(error);
         }
-        relay.lease = Some(tokio::spawn(keep_lease(relay.pods.clone(), relay.name.clone(), relay.alive.clone())));
+        relay.renewed.store(wall_ms(), Ordering::SeqCst);
+        let lease = keep_lease(relay.pods.clone(), relay.name.clone(), relay.alive.clone(), relay.renewed.clone());
+        relay.lease = Some(tokio::spawn(lease));
         Ok(relay)
+    }
+
+    /// Whether the pod still runs: its lease renewed, and not so long ago on the wall clock that it ended.
+    fn is_alive(&self) -> bool {
+        self.alive.load(Ordering::SeqCst) && wall_ms().saturating_sub(self.renewed.load(Ordering::SeqCst)) < RELAY_LEASE.as_millis() as u64
     }
 
     /// Waits until the pod runs, keeping in `status` why it doesn't yet; what made it fail otherwise.
@@ -502,7 +523,7 @@ fn progress(pod: &Pod) -> Progress {
 
 /// Renews the lease of relay pod `name` until aborted, or until it fails three times in a row
 /// or the pod is gone, which ends `alive`.
-async fn keep_lease(pods: Api<Pod>, name: String, alive: Arc<AtomicBool>) {
+async fn keep_lease(pods: Api<Pod>, name: String, alive: Arc<AtomicBool>, last_renewed: Arc<AtomicU64>) {
     let mut failures = 0;
     loop {
         tokio::time::sleep(RELAY_RENEW_EVERY).await;
@@ -524,7 +545,10 @@ async fn keep_lease(pods: Api<Pod>, name: String, alive: Arc<AtomicBool>) {
             Err(error) => Err(error.to_string()),
         };
         match renewed {
-            Ok(()) => failures = 0,
+            Ok(()) => {
+                failures = 0;
+                last_renewed.store(wall_ms(), Ordering::SeqCst);
+            }
             Err(error) => {
                 failures += 1;
                 tracing::warn!(pod = %name, %error, failures, "couldn't renew the temporary relay pod's lease");
@@ -679,7 +703,7 @@ async fn dialer(
         None
     };
     let relay = temporary.as_ref().map(|relay| relay.name.clone()).or_else(|| non_empty(&kube.relay_pod));
-    let dialer = KubeDialer { client, namespace, relay, temporary, _eks: eks, targets: Mutex::default() };
+    let dialer = KubeDialer { client, namespace, relay, temporary, eks, targets: Mutex::default() };
 
     if let Some(pod) = &dialer.relay {
         dialer.probe_relay(pod, host, port).await?;

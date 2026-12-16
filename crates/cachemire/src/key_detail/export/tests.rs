@@ -68,6 +68,7 @@ fn table_exports_take_their_rows_from_the_fields_the_search_leaves() {
         weak: Weak::default(),
         state: Arc::new(AppState::for_tests(&cachemire_core::test_support::temp_dir("table-exports"))),
         content: Arc::new(Mutex::new(content)),
+        fetched: FetchedCache::default(),
     };
     let (shown, search, key) = exporter.table_source();
     assert_eq!(key, "k");

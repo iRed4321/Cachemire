@@ -1,13 +1,17 @@
 //! The app's colors: the themes (four colors each, from which every other interface color
-//! is derived) and the syntax themes picked in the settings, set on the Slint `Theme`
-//! global and kept as a [`Paint`] for the text Rust colors itself.
+//! is derived), a dark and a light one taken after the mode picked or the system's, and the
+//! syntax themes; set on the Slint `Theme` global and kept as a [`Paint`] for Rust's text.
 
+mod system;
+
+use std::cell::Cell;
 use std::sync::LazyLock;
 
+use cachemire_core::settings::{SettingsStore, ThemeMode as StoredMode};
 use parking_lot::RwLock;
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{MainWindow, Preferences, Theme, ThemeChoice};
+use crate::{MainWindow, Preferences, Theme, ThemeChoice, ThemeMode};
 
 /// A theme: its name in the settings file, the one shown, and its four colors
 /// (background, text, accent, highlight) as `0xRRGGBB`.
@@ -16,6 +20,10 @@ pub struct Combo {
     pub name: &'static str,
     pub colors: [u32; 4],
 }
+
+/// The default dark and light themes.
+const DEFAULT_DARK: &str = "cachemire-dark";
+const DEFAULT_LIGHT: &str = "cachemire-light";
 
 /// The themes, in the order the settings list them; the first is the default.
 pub const COMBOS: &[Combo] = &[
@@ -172,6 +180,79 @@ pub const SYNTAXES: &[Syntax] = &[
 /// The theme named `id`, the default one for a name that isn't one's.
 pub fn combo(id: &str) -> &'static Combo {
     COMBOS.iter().find(|combo| combo.id == id).unwrap_or(&COMBOS[0])
+}
+
+/// Whether a theme is a dark one: its background darker than mid-gray.
+pub fn is_dark(combo: &Combo) -> bool {
+    luminance(rgb(combo.colors[0])) < 0.5
+}
+
+/// The dark theme (or light one) named `id`; the default one for a name that isn't such a theme's.
+pub fn side_combo(id: &str, dark: bool) -> &'static Combo {
+    let found = COMBOS.iter().find(|combo| combo.id == id && is_dark(combo) == dark);
+    found.unwrap_or_else(|| combo(if dark { DEFAULT_DARK } else { DEFAULT_LIGHT }))
+}
+
+/// The mode and the two themes the settings hold.
+pub struct Picked {
+    pub mode: StoredMode,
+    pub dark: &'static Combo,
+    pub light: &'static Combo,
+}
+
+/// What `settings` hold; a single theme saved by an older version is its side's theme, and its
+/// side the mode, until they are picked.
+pub fn picked(settings: &SettingsStore) -> Picked {
+    let single = COMBOS.iter().find(|combo| combo.id == settings.theme());
+    let mode = settings.theme_mode().unwrap_or(match single {
+        Some(combo) if is_dark(combo) => StoredMode::Dark,
+        Some(_) => StoredMode::Light,
+        None => StoredMode::System,
+    });
+    let side = |id: &str, dark: bool| match single.filter(|combo| id.is_empty() && is_dark(combo) == dark) {
+        Some(combo) => combo,
+        None => side_combo(id, dark),
+    };
+    Picked { mode, dark: side(settings.dark_theme(), true), light: side(settings.light_theme(), false) }
+}
+
+thread_local! {
+    /// The system's mode as last told by Slint or read at startup (dark: true; `None`: not known).
+    static SYSTEM_DARK: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Keeps the system's mode, as Slint tells it once known or changed.
+pub fn system_changed(dark: bool) {
+    SYSTEM_DARK.set(Some(dark));
+}
+
+/// Whether the system is in dark mode: as Slint follows it, or else read from the system once;
+/// dark when it doesn't say (the tests never ask the system).
+fn system_dark(window: &MainWindow) -> bool {
+    if window.get_system_scheme_known() {
+        return window.get_system_dark();
+    }
+    if SYSTEM_DARK.get().is_none() && !cfg!(test) {
+        SYSTEM_DARK.set(system::prefers_dark());
+    }
+    SYSTEM_DARK.get().unwrap_or(true)
+}
+
+/// The Slint mode of a stored one, and back.
+pub fn to_slint(mode: StoredMode) -> ThemeMode {
+    match mode {
+        StoredMode::System => ThemeMode::System,
+        StoredMode::Dark => ThemeMode::Dark,
+        StoredMode::Light => ThemeMode::Light,
+    }
+}
+
+pub fn from_slint(mode: ThemeMode) -> StoredMode {
+    match mode {
+        ThemeMode::System => StoredMode::System,
+        ThemeMode::Dark => StoredMode::Dark,
+        ThemeMode::Light => StoredMode::Light,
+    }
 }
 
 /// The syntax theme named `id`, the default one for a name that isn't one's.
@@ -383,10 +464,15 @@ fn set_paint(paint: Paint) {
     }
 }
 
-/// Makes the window take the theme `combo` and the syntax theme `syntax` (names as in the
-/// settings file): the `Theme` colors, the [`paint`], and which choice the settings tick.
-pub fn apply(window: &MainWindow, combo_id: &str, syntax_id: &str) {
-    let (combo, syntax) = (combo(combo_id), syntax(syntax_id));
+/// Makes the window take the theme of the mode picked (or the system's) and the syntax theme
+/// `syntax_id`: the `Theme` colors, the [`paint`], and what the settings show as picked.
+pub fn apply(window: &MainWindow, picked: &Picked, syntax_id: &str) {
+    let dark = match picked.mode {
+        StoredMode::Dark => true,
+        StoredMode::Light => false,
+        StoredMode::System => system_dark(window),
+    };
+    let (combo, syntax) = (if dark { picked.dark } else { picked.light }, syntax(syntax_id));
     let palette = derive(combo);
     set_paint(paint_for(combo, syntax));
     let theme = window.global::<Theme>();
@@ -415,7 +501,10 @@ pub fn apply(window: &MainWindow, combo_id: &str, syntax_id: &str) {
     theme.set_accent_cyan(palette.accent_cyan);
     theme.set_paint_tick(theme.get_paint_tick().wrapping_add(1));
     let preferences = window.global::<Preferences>();
-    preferences.set_theme(combo.id.into());
+    preferences.set_theme_mode(to_slint(picked.mode));
+    preferences.set_dark_theme(picked.dark.id.into());
+    preferences.set_light_theme(picked.light.id.into());
+    preferences.set_dark_in_use(dark);
     preferences.set_syntax_theme(syntax.id.into());
     // the Display settings' sample, in these colors
     let (field, value, lines) = crate::key_detail::display_sample();
@@ -430,13 +519,16 @@ fn choice(id: &str, name: &str, colors: &[u32]) -> ThemeChoice {
     ThemeChoice { id: SharedString::from(id), name: SharedString::from(name), colors: ModelRc::new(VecModel::from(colors)) }
 }
 
-/// Fills the settings' two lists: the themes with their four colors, the syntax themes
-/// with those of a key, a string, a number and a boolean.
+/// Fills the settings' lists: the dark and the light themes with their four colors, the syntax
+/// themes with those of a key, a string, a number and a boolean.
 pub fn init(window: &MainWindow) {
-    let combos: Vec<ThemeChoice> = COMBOS.iter().map(|c| choice(c.id, c.name, &c.colors)).collect();
+    let side = |dark: bool| -> Vec<ThemeChoice> {
+        COMBOS.iter().filter(|c| is_dark(c) == dark).map(|c| choice(c.id, c.name, &c.colors)).collect()
+    };
     let syntaxes: Vec<ThemeChoice> = SYNTAXES.iter().map(|s| choice(s.id, s.name, &[s.key, s.string, s.number, s.bool])).collect();
     let preferences = window.global::<Preferences>();
-    preferences.set_themes(ModelRc::new(VecModel::from(combos)));
+    preferences.set_dark_themes(ModelRc::new(VecModel::from(side(true))));
+    preferences.set_light_themes(ModelRc::new(VecModel::from(side(false))));
     preferences.set_syntax_themes(ModelRc::new(VecModel::from(syntaxes)));
 }
 

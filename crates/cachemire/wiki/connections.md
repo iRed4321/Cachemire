@@ -31,7 +31,7 @@ The callbacks live on Slint globals (generated, so shown as plain code):
 - `ConnectionState`: `selected(id)`, `established()`, `disconnect-requested()`,
   `copy-connection-string()`; properties `view` (a `ConnectionView`: status, address, name,
   `ssh_via`, `ssh_failed`, `status_detail`...), `connections`, `cloud_connections`.
-- `ConnectionEditor`: `saved(form)`, `test-requested(form)`, `deleted(id)`, `browse-key()`;
+- `ConnectionEditor`: `saved(form)`, `saved-and-opened(form)`, `test-requested(form)`, `deleted(id)`, `browse-key()`;
   output properties `error`, `testing`, `test_ok`, `test_status`.
 - `KeyringDialog`, `SecretsPrompt`, `HostKeyDialog`: the three dialogs.
 - `AwsAccount`, `CloudSettings`, `ConnectionTransfer`.
@@ -69,7 +69,7 @@ sequenceDiagram
     else unknown SSH host key
         Note over U: host_key_dialog::ask(.., retry), return
     else ok
-        Note over U: remember_server(id, kind) (asked in the task: server_info::server_kind)<br/>connections.set_active(id) (saves last_connected_at)
+        Note over U: remember_server(id, kind) (asked in the task: server_info::server_kind)<br/>connections.mark_used(id) (saves last_connected_at)
     end
     Note over U: build ConnectionView (connected / failed_view), show(): set view, apply_tint<br/>announce? ConnectionState.established() -> refresh list + keyspace::reload<br/>then() (the continuation, if any), tabs::follow_connection
 ```
@@ -80,9 +80,9 @@ Points worth knowing:
   every attempt and checked again on the UI thread when the result lands. A superseded outcome is
   dropped; since the check and the switch to the new active connection both happen on the UI
   thread, nothing can start between them. The cloud "resume" logic compares this counter too.
-- **The store's active connection changes only here**, after success (`set_active`). On failure
-  `show` with an empty id also clears the active one
-  (`clear_active`), so code falling back to "the active connection" finds none.
+- **The connection in use changes only here**, in `show`: the view's `connection_id` is the one
+  record of it (nothing is saved). On success `mark_used` notes the time for the picker; a failed
+  save is only logged, never a failed connect.
 - **`announce`** raises `established`, which refreshes the list and reloads the keyspace tree.
   [`connect_active`](crate::connections::connect_active) and
   [`connect_active_then`](crate::connections::connect_active_then) pass `false`: they re-verify the
@@ -100,8 +100,8 @@ Points worth knowing:
   connected to, in use, or that failed (`with_shown`). While connecting, the connection in use keeps
   its `connection_id`.
 - [`disconnect`](crate::connections::disconnect) (the title bar menu's "Disconnect") clears
-  `picked`, discards the tabs and the remembered last session, clears the active connection,
-  invalidates the pool (closing its tunnel), and refreshes.
+  `picked`, discards the tabs and the remembered last session, invalidates the pool (closing its
+  tunnel), and refreshes.
 - **Reconnect** (in the pill when the connection is lost, and in the menu) is `connect_to` on
   `app.picked`, announcing: the keyspace reloads once it is back.
 
@@ -126,7 +126,8 @@ failure, the server (`ConnectionView.server`, from the remembered
 
 `ConnectionDropdown` (`components/connection-picker.slint`) works like the AWS profiles' list; Rust
 builds it in [`picker::list`](crate::connections::picker), on `ConnectionState.list-requested`
-(when it opens, and on each change of the filter, the source, a chip or a pin):
+(when it opens, on each change of the filter, the source, a chip or a pin, and when `connections::refresh` bumps
+`ConnectionState.revision`, as a cloud listing comes in while it is open):
 
 - the filter keeps the connections holding every typed word in their name, address, profile, kind,
   SSH host or Kubernetes context/namespace (not shown, but searched); the source switch (only with cloud connections) keeps the saved ones or the cloud
@@ -137,13 +138,19 @@ builds it in [`picker::list`](crate::connections::picker), on `ConnectionState.l
   another profile, a restart) is drawn from what was last seen of it (`pinned_cloud`, refreshed by
   `cloud::remember_pins` on each listing and pin), saying "AWS · profile"; picking it
   (`connections::select`) goes through `cloud::open_pinned`, which signs in, lists that profile and
-  connects (`cloud::resume`), or says the endpoint is gone if that profile is the one listed; the rows come in two sections, saved then cloud, each last used
+  connects (`cloud::resume`), or says the endpoint is gone if that profile is the one listed. With `pins_by_cloud_profile` on, only
+  the cloud pins of the AWS profile in use show (signed out, of the last one used), apart in
+  `ConnectionState.cloud_pins`; the saved ones always do. A tile dragged among the others (`PinTile` and
+  `PinGrid`, shared with the AWS profiles) calls `pin_moved` with the pin whose place it takes, so the
+  order holds with some pins filtered out;
+- the rows come in two sections, saved then cloud, each last used
   first (`last_connected_at`; for a cloud connection, during the run only), titled only when both exist;
 - each row is one line: the name and address, then only what the connection has, its profile,
   `Cluster` (nothing for a server on its own or before the first connection), `SSH` or `Kubernetes`
   and read-only, and when it was used ("in use" with a green dot, "open" with a green ring for one
-  kept in the background, both also on pinned tiles). The pencil opens the form (`picker::edit`, filling `ConnectionEditor`) or a
-  cloud connection's settings. Up, Down, Enter and Escape work from the filter.
+  kept in the background, both also on pinned tiles). The pencil, on rows and pinned tiles, opens the form (`picker::edit`, filling
+  `ConnectionEditor`) or a cloud connection's settings (a pinned one its profile doesn't list now too, by
+  what `pinned_cloud` says of it). Up, Down, Enter and Escape work from the filter.
 
 ## Dialogs that interrupt an attempt
 
@@ -208,7 +215,7 @@ sequenceDiagram
     Note over T: [rediss] TLS handshake over channel, name check<br/>bind 127.0.0.1:P, spawn forward_loop
     Note over T: create_connection(via P): plain TCP 127.0.0.1:P, first conn,<br/>AUTH/SELECT, cluster check, 2 more conns in parallel<br/>(a cluster: 3 cluster conns, each node through the tunnel)
     T-->>U: Result<ConnectionItem, Error>
-    Note over U: later(): unknown key? dialog -> trust -> connect_then again<br/>else set_active, view = Connected, established, follow_connection
+    Note over U: later(): unknown key? dialog -> trust -> connect_then again<br/>else mark_used, view = Connected, established, follow_connection
 ```
 
 When TLS is on, each forwarded client connection gets its own TLS handshake against the real host
@@ -229,7 +236,8 @@ The form has two exclusive tunnel sections, SSH and "Inside a Kubernetes cluster
 turns the other off). The Kubernetes one holds the context (a dropdown read by
 [`kube_tunnel::contexts`](cachemire_core::connection::kube_tunnel::contexts) when the switch is turned
 on or the form opens, still typeable), the namespace, then "Start a temporary relay pod" with its image
-(placeholder: the default image without its digest, `kube-default-relay-image`), or else the relay pod's
+(placeholder: the default image of the Tunnels settings, else the app's own without its digest,
+`kube-default-relay-image`), or else the relay pod's
 name, all blank by default; the payload carries them as `kube_*` and the URL host is the name inside the
 cluster. The title bar's details add "temporary relay pod" after the context and namespace.
 "EKS cluster, signed in with an AWS profile" swaps the context for an AWS profile (a dropdown of the
@@ -250,8 +258,8 @@ under it (eight rows, then it scrolls); a pick fills the box, which stays typeab
 
 [`cluster_browser`](crate::cluster_browser) drives the `ClusterBrowser` global
 (`components/cluster-browser.slint`): it runs
-[`kube_tunnel::discover`](cachemire_core::connection::kube_tunnel::discover) on a cluster (a `generation`
-drops stale looks) and lists what it found with why, how it is reached and where its password is. Two ways in:
+[`kube_tunnel::discover`](cachemire_core::connection::kube_tunnel::discover) on a cluster (a ticket per look,
+`looks`, stops and drops a stale one) and lists what it found with why, how it is reached and where its password is. Two ways in:
 
 - an EKS cluster's row in the connection list (ids `eks:<cluster>`, `PickerRow.browse`: no pin, no pencil;
   [`cloud`](crate::cloud) lists them after the ElastiCache endpoints, and shows only them, with a toast, when
@@ -266,12 +274,11 @@ with no selector (unless a relay pod is named), the password's Secret, and the n
   `save_payload`): runs `create_with_id` or `update` inside
   `staged`, on a blocking thread, since the keyring may prompt. The new id is generated outside
   the closure (the rehearsal and the real run must agree). After an update the pool is
-  invalidated so it does not keep reaching the server as before the edit. On success
-  [`keep_active_in_step`](crate::connections::keep_active_in_step) re-asserts the connection in use
-  (the store makes a *created* connection active, which the title bar did not choose), the form closes,
+  invalidated so it does not keep reaching the server as before the edit. On success the form closes,
   the list refreshes, the tint is applied and [`links::retry_pending`](crate::links::retry_pending) runs
-  (a link may have been waiting for a connection to its server). `CantStore` opens the keyring dialog; anything
-  else is shown in `ConnectionEditor.error`.
+  (a link may have been waiting for a connection to its server). **Save and open**, on a new connection's form
+  (`saved-and-opened`), then opens it as a click in the list does (`select`). `CantStore` opens the keyring
+  dialog, which saves again the same way; anything else is shown in `ConnectionEditor.error`.
 - **Test** (`test_form`): validates the payload, asks for any missing
   passwords the form leaves blank, then `staged(unlock_secrets + preview)` builds the connection **as the
   form would save it, without saving**, and [`test_connection`](cachemire_core::connection::test_connection)
@@ -285,7 +292,7 @@ with no selector (unless a relay pod is named), the password's Secret, and the n
   ([`browse_ssh_key`](crate::connections::browse_ssh_key)), shared with the cloud form.
 
 [`refresh`](crate::connections::refresh) rebuilds the `ConnectionRowData` models (saved and cloud
-rows) from the stores, marking the active one, the ones parked in background tabs, and each row's
+rows) from the stores, marking the one the window shows, the ones parked in background tabs, and each row's
 profile badge. A profile id that no longer exists counts as none.
 
 ## Connection profiles
@@ -302,9 +309,13 @@ exhaustive matches, so a colour added on one side fails to compile.
 [`transfer`](crate::connections::transfer) is the `ConnectionTransfer` window.
 
 - **File format**: `{exportedAtUtc, includesPasswords, count, connections: [...]}`; each
-  connection has `id, name, connectionUrl, host, port, db, username, password, readOnly` and an
-  optional `ssh` object. `host/port/db` are also written for older versions. A file that is just an array
-  is accepted. A draft needs a name and a URL or host.
+  connection has `id, name, connectionUrl, host, port, db, username, password, readOnly` and
+  optional `ssh`, `kubernetes` and `profile` (`name, color, readOnly, lightTint`) objects. `host/port/db`
+  are also written for older versions. A file that is just an array is accepted. A draft needs a name
+  and a URL or host. A connection whose profile is gone is exported `readOnly`, as it is read here.
+- **Profiles**: on import a profile is matched by name (case-insensitive) and made from the file's if
+  none has it (`import_profile`); a read-only one in the file over a writable one here makes the
+  connection itself read-only, so an import never turns a read-only connection writable.
 - **Passwords**: exported as `null` unless "include passwords" is ticked; then
   `staged(unlock_secrets)` reads them first.
 - **Import**: parsing happens off the UI thread; drafts are listed with "added as a copy" when the
@@ -340,8 +351,8 @@ local profiles, selected profile, a `generation` counter and a pending [`resume`
   an estimated width, since Slint has no wrapping layout. `AwsAccount.chip` is the one picked ("" for all):
   `chip_picked` saves it (`set_cloud_chip`), and `list` shows the saved one while it exists, so it outlasts a
   closed list and a restart. The star calls `pin_toggled`: `set_cloud_pinned` keeps the pinned names in the
-  settings, in order. Pinned profiles leave `profiles` for `AwsAccount.pins`, drawn two per line above the
-  list; Enter in the filter box picks the first of them when the list is empty.
+  settings, in order, and a drag moves one (`pin_moved`, `move_cloud_pinned`). Pinned profiles leave `profiles` for `AwsAccount.pins`, drawn two per line above the
+  list, with the same gear once their account is known; Enter in the filter box picks the first of them when the list is empty.
 - **Resume**: [`resume`](crate::cloud::resume) is how the last session reaches a cloud
   connection: it signs in if needed, lists the profile, then calls `connect_to`, unless the user made another
   attempt in between (the stored `attempt` no longer equals the counter).
@@ -364,7 +375,7 @@ the place it appears. The core variants and their translation are covered in [er
 | profile edit | `Preferences.error` |
 | cloud sign-in / listing | `AwsAccount.error` |
 | cloud settings | `CloudSettings.error` |
-| write failure of the active id | a toast (`Saving failed: ...`) |
+| write failure of the last-used time | the log only |
 
 ## Things noticed
 

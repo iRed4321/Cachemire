@@ -130,6 +130,8 @@ component TransferList inherits Rectangle {
         if root.needs-scrollbar: VScrollBar {
             content-height: list-flick.content-height;
             content-y <=> list-flick.content-y;
+            fade-width: list-flick.width;
+            fade-color: Theme.bg-sunken;
         }
     }
 }

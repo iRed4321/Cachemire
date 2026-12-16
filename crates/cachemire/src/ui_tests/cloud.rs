@@ -13,7 +13,6 @@ const ENDPOINT: &str = "aws:dev:orders";
 fn form_ready() -> (Harness, Rc<crate::app::App>, tokio::runtime::Runtime, EventLoopTurn) {
     let h = Harness::new();
     let (app, runtime, turn) = install_app(&h, &test_state());
-    crate::cloud::settings::init(&h.window);
     h.window.global::<AwsAccount>().set_profile("dev".into());
     let orders = ConnectionItem {
         id: ENDPOINT.into(),
@@ -132,7 +131,6 @@ fn listed(h: &Harness) -> (String, Vec<String>) {
 fn the_picked_chip_stays_when_the_list_opens_again_and_waits_while_it_is_missing() {
     let h = Harness::new();
     let (app, _rt, _turn) = install_app(&h, &test_state());
-    crate::cloud::init(&app, &h.window);
     let profiles = ["dev", "ops"].map(cachemire_core::aws::Profile::named).to_vec();
     app.cloud.borrow_mut().set_profiles(profiles);
     // dev's account is known (no connection profile), ops' isn't yet: a chip each

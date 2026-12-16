@@ -7,6 +7,7 @@ mod changelog;
 mod deb;
 mod deps;
 mod e2e;
+mod flatpak;
 mod i18n;
 mod install;
 mod linux;
@@ -119,7 +120,22 @@ enum Task {
         #[arg(long)]
         with_zip: bool,
     },
-    /// The .deb and the AppImage from a single release build (needs cargo-deb)
+    /// Release build packed as a Flatpak bundle in target/flatpak (needs flatpak, and appstream-compose)
+    BuildFlatpak {
+        /// Use the `fast` profile (no LTO, quicker link) and build the working tree, not a release; output in target/flatpak-fast
+        #[arg(long)]
+        fast: bool,
+        /// Build the latest stable release instead of the latest one
+        #[arg(long)]
+        stable: bool,
+        /// Build the working tree as this version (in the release profile, or the `fast` one), as the Release workflow does
+        #[arg(long, value_name = "VERSION", conflicts_with = "stable")]
+        as_version: Option<String>,
+        /// Build with `cargo --timings` and save it, with the package, as the "Release build" step of the CI report (see `report`)
+        #[arg(long = "report")]
+        reported: bool,
+    },
+    /// The .deb, the AppImage and the Flatpak from a single release build (needs cargo-deb and flatpak)
     BuildLinux {
         /// Use the `fast` profile (no LTO, quicker link) and build the working tree, not a release
         #[arg(long)]
@@ -185,6 +201,7 @@ fn main() {
             appimage::run_task(fast, stable, as_version.as_deref(), with_zip, reported)
         }
         Task::BuildDeb { fast, stable, as_version, with_zip } => deb::run_task(fast, stable, as_version.as_deref(), with_zip),
+        Task::BuildFlatpak { fast, stable, as_version, reported } => flatpak::run_task(fast, stable, as_version.as_deref(), reported),
         Task::BuildLinux { fast, stable, as_version, with_zip, reported } => {
             linux::run_task(fast, stable, as_version.as_deref(), with_zip, reported)
         }

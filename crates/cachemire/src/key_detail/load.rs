@@ -19,7 +19,7 @@ use super::formats::{ShowFormat, paragraphs_for};
 use super::paging::holds_field;
 use super::scroll::{ScrollPos, arm_all_scroll, current_expanded_fields, disarm_scroll};
 use super::table::clear_table;
-use super::value_list::{build_all_values_table, filter_fields, filter_status, meta_text, parse_filter};
+use super::value_list::{build_all_values_table, filter_fields, meta_text, parse_filter, show_filter_status};
 use super::{
     AppliedPath, Ctx, FetchedKey, HASH_PAGE_SIZE, KeyDetailShared, KeyView, MAX_ITEMS, PanelContent, current_search_filter, show_key_name,
 };
@@ -89,14 +89,14 @@ impl Ctx {
         content.lock().search = filter.clone();
         let applied = path.clone();
 
-        let (state, asked) = (ctx.state.clone(), key.clone());
+        let (state, asked, read_slot) = (ctx.state.clone(), key.clone(), cache_slot.clone());
         let load = async move {
             // Ok: what was fetched before, reused; Err: what was just read, to build it from
             let reused_or_read = match cached {
                 Some(fetch) => Ok(Ok(fetch)),
                 None => explorer::get_key_details(
                     &state,
-                    Some(&cache_slot.0),
+                    &read_slot.0,
                     &KeyName::from_id(&asked),
                     MAX_ITEMS,
                     HASH_PAGE_SIZE,
@@ -116,16 +116,18 @@ impl Ctx {
             // count, so it all happens on a blocking thread rather than in the event-loop
             // closure below, which only wraps models and sets properties
             tokio::task::spawn_blocking(move || {
+                // what was just read goes into the cache once shown: a page of what was
+                // shown before, landing meanwhile, still goes into the old entry
+                let mut read = None;
                 let fetch = reused_or_read.map(|got| {
                     got.unwrap_or_else(|details| {
                         let fetch = fetched_key(details, descending);
-                        fetched.lock().insert(cache_slot, fetch.clone());
+                        read = Some(fetch.clone());
                         fetch
                     })
                 });
                 fetch.map(|FetchedKey { key_type, meta, fields, editable, .. }| {
                     let (shown, matches) = filter_fields(&fields, path.as_ref());
-                    let status = filter_status(path.as_ref(), matches, shown.len());
                     // rows about to reopen (`expanded`) get pretty text rendered here, so a
                     // restored row doesn't flash "Formatting..." then grow
                     let mut renderings = PrettyRenderings::default();
@@ -134,7 +136,7 @@ impl Ctx {
                     }
                     let (av_field_chars, av_rows) = build_all_values_table(&shown, &filter, &expanded);
 
-                    (key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)
+                    (read, key_type, meta, fields, editable, shown, matches, av_field_chars, av_rows, renderings)
                 })
             })
             .await
@@ -153,14 +155,17 @@ impl Ctx {
                 return;
             }
             match prepared {
-                Ok((key_type, meta, fields, editable, shown, matches, status, av_field_chars, av_rows, renderings)) => {
+                Ok((read, key_type, meta, fields, editable, shown, matches, av_field_chars, av_rows, renderings)) => {
+                    if let Some(read) = read {
+                        fetched.lock().insert(cache_slot, read);
+                    }
                     let badge = key_type.as_ref().map(|t| t.as_str().to_uppercase()).unwrap_or_default();
                     window.global::<KeyPanel>().set_badge(badge.into());
                     window.global::<KeyPanel>().set_editable(editable && !window.global::<crate::ConnectionState>().get_read_only());
                     window.global::<KeyPanel>().set_loaded(true);
                     show_key_name(window, &key);
                     window.global::<KeyPanel>().set_meta(meta.into());
-                    window.global::<KeyPanel>().set_json_filter_status(status.into());
+                    show_filter_status(&window.global::<KeyPanel>(), applied.as_ref(), matches, shown.len());
 
                     // the view that shows this content takes the jump when the content
                     // reaches it: the value list right here, the table once it is built
@@ -187,6 +192,7 @@ impl Ctx {
                         PanelContent { epoch, key: key.clone(), key_type, loaded: fields, current: shown, path, ..PanelContent::default() };
                     ctx.shared.install(next, renderings);
                     suggester.forget();
+                    ctx.shared.table_edited.store(false, Ordering::Relaxed);
                     ctx.show_view(window, Some(scroll));
                     // a tab restored with an active search and a hash not
                     // fully loaded yet: keep paging through the rest of it
@@ -201,10 +207,11 @@ impl Ctx {
                     window.global::<KeyPanel>().set_loaded(false);
                     window.global::<KeyPanel>().set_editable(false);
                     show_key_name(window, &key);
-                    window.global::<KeyPanel>().set_meta(t!("failed to load: %{error}", error = e.localized()).as_ref().into());
+                    window.global::<KeyPanel>().set_meta("".into());
+                    crate::notifications::failed(t!("Couldn't load %{key}", key = KeyName::display_id(&key)), e.localized());
                     window.global::<KeyPanel>().set_all_values_field_chars(8);
                     window.global::<KeyPanel>().set_all_values_rows(ModelRc::new(VecModel::from(Vec::<AllValuesRowData>::new())));
-                    window.global::<KeyPanel>().set_json_filter_status("".into());
+                    show_filter_status(&window.global::<KeyPanel>(), None, 0, 0);
                     ctx.shared.install(PanelContent { epoch, key: key.clone(), ..PanelContent::default() }, PrettyRenderings::default());
                     suggester.forget();
                     clear_table(window);
@@ -220,10 +227,15 @@ impl Ctx {
 /// What the panel keeps of a key just read: its fields (a hash's first page of them), its
 /// type's badge and the meta line.
 fn fetched_key(details: KeyDetails, descending: bool) -> FetchedKey {
+    let mut all_names = details.all_field_names.map(Arc::new);
     let fields: Fields = if details.key_type == RedisValueType::Hash {
-        let names = details.all_field_names.as_deref().unwrap_or_default();
-        let page = &names[details.page_start.min(names.len())..(details.page_start + HASH_PAGE_SIZE).min(names.len())];
-        build_fields(details.value, details.oversized, &details.binary_fields, page)
+        let names = all_names.as_deref().map(Vec::as_slice).unwrap_or_default();
+        let page = names[details.page_start.min(names.len())..(details.page_start + HASH_PAGE_SIZE).min(names.len())].to_vec();
+        let fields = build_fields(details.value, details.oversized, &details.binary_fields, &page);
+        if let Some(names) = all_names.as_mut() {
+            super::paging::drop_vanished(names, &page, &fields);
+        }
+        fields
     } else {
         vec![Arc::new(single_value_field(details.value, details.binary_value))]
     };
@@ -233,13 +245,14 @@ fn fetched_key(details: KeyDetails, descending: bool) -> FetchedKey {
         key_type: Some(details.key_type.clone()),
         meta: String::new(),
         fields,
-        all_names: details.all_field_names.map(Arc::new),
+        all_names,
         start: details.page_start,
         field_count: details.field_count,
         ttl: details.ttl,
         names_cursor: details.names_cursor,
         descending,
         editable: details.key_type == RedisValueType::Hash || (details.key_type == RedisValueType::String && !details.truncated),
+        truncated: details.key_type != RedisValueType::Hash && details.truncated,
     };
     fetch.meta = if details.key_type == RedisValueType::Hash {
         fetch.hash_meta()

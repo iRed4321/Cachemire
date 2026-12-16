@@ -2,6 +2,7 @@
 //! `[package.metadata.deb]` table of the app's `Cargo.toml` and built by `cargo-deb` (installed if missing).
 
 use std::path::PathBuf;
+use std::process::Command;
 
 use crate::tools::{Result, cargo, repo_root, run, works, zip_file};
 use crate::version::in_release;
@@ -18,6 +19,13 @@ pub fn build(fast: bool, with_zip: bool, no_build: bool) -> Result<PathBuf> {
     if !works("cargo-deb", "--version") {
         println!("cargo-deb is not installed: installing it (once)...");
         run(cargo().args(["install", "cargo-deb", "--locked"]))?;
+    }
+    // without dpkg-shlibdeps the package names no glibc version: it would install where the binary can't start
+    if Command::new("dpkg-shlibdeps").arg("--version").output().is_err() {
+        if std::env::var_os("GITHUB_ACTIONS").is_some() {
+            return Err("dpkg-shlibdeps is missing (package dpkg-dev): the .deb would name no library versions".into());
+        }
+        println!("dpkg-shlibdeps is missing (package dpkg-dev): this .deb names no library versions");
     }
     let out = repo_root().join("target/debian");
     let profile = if fast { "fast" } else { "release" };

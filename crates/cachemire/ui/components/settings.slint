@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
-import { LanguageSetting, OpeningView, SettingsCategory, ProfileTint, SshProfileRowData, SshProfileForm, ConnProfileForm, ThemeChoice } from "types.slint";
-import { VScrollBar, ModalButton, CheckRow, SegmentedToggle, IconButton, PastePopup, BackdropArea, KeyActivation, FocusRing } from "widgets.slint";
-import { IconPlus, IconPencil, IconSettings, IconKey, IconPalette, IconFlask, IconInfo, IconKeyboard, IconDisplay, IconUndo, IconSearch, IconClose } from "icons.slint";
+import { LanguageSetting, OpeningView, SettingsCategory, InstallKind, ProfileTint, SshProfileRowData, SshProfileForm, ConnProfileForm, ThemeChoice, ThemeMode } from "types.slint";
+import { VScrollBar, ModalButton, CheckRow, SegmentedToggle, IconButton, PastePopup, BackdropArea, DisabledHint, KeyActivation, FocusRing } from "widgets.slint";
+import { IconPlus, IconPencil, IconSettings, IconKey, IconPalette, IconSliders, IconInfo, IconKeyboard, IconDisplay, IconUndo, IconSearch, IconClose } from "icons.slint";
 import { ConnectionModalField, ConnProfileRowData, TintDot } from "connection-picker.slint";
 import { Preferences, About, Shortcuts } from "../globals.slint";
 import { SearchField } from "key-detail-widgets.slint";
@@ -303,9 +303,9 @@ component CategoryIcon inherits Rectangle {
     if !root.results && root.category == SettingsCategory.general: IconSettings { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.display: IconDisplay { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.key-bindings: IconKeyboard { size: Theme.icon-md; tint: root.tint; }
-    if !root.results && root.category == SettingsCategory.ssh-profiles: IconKey { size: Theme.icon-md; tint: root.tint; }
+    if !root.results && root.category == SettingsCategory.tunnels: IconKey { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.conn-profiles: IconPalette { size: Theme.icon-md; tint: root.tint; }
-    if !root.results && root.category == SettingsCategory.experimental: IconFlask { size: Theme.icon-md; tint: root.tint; }
+    if !root.results && root.category == SettingsCategory.advanced: IconSliders { size: Theme.icon-md; tint: root.tint; }
     if !root.results && root.category == SettingsCategory.about: IconInfo { size: Theme.icon-md; tint: root.tint; }
 }
 
@@ -614,23 +614,31 @@ component SettingsPage inherits HorizontalLayout {
     VScrollBar {
         content-height: page-flick.content-height;
         content-y <=> page-flick.content-y;
+        fade-width: page-flick.width;
+        fade-color: Theme.bg-elevated;
     }
 }
 
 // the explanations under the settings, which the search reads too
 global SettingTexts {
     out property <string> zoom-hint: @tr("The zoom the app starts at, and Ctrl+0 returns to. Ctrl with + or -, or the mouse wheel, still zooms for the session.");
-    out property <string> theme-hint: @tr("Each theme is four colors: background, text, accent and highlight. Every other color of the app is worked out from them, except those of the connection profiles.");
+    out property <string> theme-hint: @tr("Following the system, Cachemire takes the dark or the light theme as the system's mode changes. Each theme is four colors: background, text, accent and highlight. Every other color of the app is worked out from them, except those of the connection profiles.");
     out property <string> fonts-hint: @tr("The fonts installed on this computer; values and queries take monospaced ones only. A character a font lacks is drawn in another one.");
     out property <string> syntax-hint: @tr("The colors of JSON, YAML, XML and Redisql text. One that would be hard to read on the theme's background is brought closer to its text color.");
     out property <string> depth-hint: @tr("How many entries of each key (hash fields, list items, set members...) the global search reads. Fewer is faster, but a match deeper inside a big key is missed.");
     out property <string> opening-view-hint: @tr("The view a key shows when its tab opens. A query's result always opens as a table, and a search hit or a link to a field in the fields view.");
     out property <string> shutdown-hint: @tr("Windows then waits before shutting down or restarting, and names Cachemire as still open: Shut down anyway closes it. Off, Cachemire saves its tabs and closes along with Windows.");
+    out property <string> pins-hint: @tr("Switch to another AWS profile to see its pinned connections; signed out, those of the last one used show. The other pinned connections always show.");
     out property <string> restore-hint: @tr("Cachemire reconnects to the connection it was closed on, with its tabs and open folders. An AWS connection signs in again first, in the browser if its session has expired.");
+    out property <string> background-hint: @tr("A new version is downloaded without asking, and runs the next time Cachemire starts.");
+    out property <string> user-install-hint: @tr("Cachemire is installed for you only. Switching installs it for every user of this PC: it asks for an administrator, then reopens. Your connections and settings are kept.");
+    out property <string> system-install-hint: @tr("Cachemire is installed for every user of this PC. Switching installs it for you only and removes it for the others: it asks for an administrator once, then reopens. Your connections and settings are kept.");
+    out property <string> logs-hint: @tr("One file per day, kept for a week: useful to report a problem. They can hold host and key names.");
     out property <string> updates-hint: @tr("Each time Cachemire starts, it looks for a newer version on the channel picked above, and opens it when there is one.");
     out property <string> server-search-hint: @tr("The global search lets Redis filter the data itself, so far less of it travels. It uses the server's CPU while it runs, needs permission to run scripts, and goes back to the normal search if the server refuses.");
     out property <string> ssh-hint: @tr("The active profile logs in to the SSH tunnels that have no username of their own. A connection that fills in its own username and password uses those instead.");
     out property <string> host-keys-hint: @tr("An SSH server whose host key isn't in the app's list or in ~/.ssh/known_hosts is normally shown with its fingerprint for you to trust. Turn this on to trust and remember it without asking; a key that changes is always refused.");
+    out property <string> relay-hint: @tr("The image a Kubernetes connection's temporary relay pod runs when the connection names none of its own. It needs sh, and socat, nc or bash to reach the server. Left blank: busybox.");
     out property <string> conn-hint: @tr("A connection that has one of these profiles tints the app's background while you are connected to it, to tell environments apart.");
 }
 
@@ -823,6 +831,48 @@ component ThemeChoices inherits Rectangle {
     }
 }
 
+// a list of themes under its name ("Dark theme"), marked while its theme is the one in use
+component ThemeGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <bool> in-use;
+    in property <[ThemeChoice]> choices;
+    in property <string> current;
+    callback picked(id: string);
+
+    spacing: Theme.px(6px);
+    padding-top: Theme.px(4px);
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.px(8px);
+        Text {
+            text: root.title;
+            font-size: Theme.pt(12px);
+            font-weight: 600;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+        if root.in-use: Rectangle {
+            width: in-use-label.preferred-width + Theme.px(12px);
+            height: Theme.px(18px);
+            border-radius: self.height / 2;
+            background: Theme.accent-blue.with-alpha(0.15);
+            in-use-label := Text {
+                text: @tr("In use");
+                font-size: Theme.pt(11px);
+                font-weight: 600;
+                color: Theme.accent-blue;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+        }
+    }
+    ThemeChoices {
+        choices: root.choices;
+        current: root.current;
+        picked(id) => { root.picked(id); }
+    }
+}
+
 // The floating font list: which one is open (0 none, 1 the interface's, 2 the values'), and
 // where its button is, in window coordinates (SettingsModal draws it over the page).
 global FontMenu {
@@ -997,6 +1047,8 @@ component FontList inherits Rectangle {
             if list-flick.content-height > list-flick.height: VScrollBar {
                 content-height: list-flick.content-height;
                 content-y <=> list-flick.content-y;
+                fade-width: list-flick.width;
+                fade-color: Theme.bg-elevated;
             }
         }
     }
@@ -1128,13 +1180,30 @@ component DisplaySettings inherits VerticalLayout {
         }
         SettingHint { text: SettingTexts.fonts-hint; }
     }
+    // the mode, then a theme for each: following the system, the window switches between them
     if root.show-theme: VerticalLayout {
         spacing: Theme.px(6px);
         SettingTitle { text: @tr("Theme"); }
-        ThemeChoices {
-            choices: Preferences.themes;
-            current: Preferences.theme;
-            picked(id) => { Preferences.theme-selected(id); }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.px(6px);
+            SegmentButton { text: @tr("Follow the system"); selected: Preferences.theme-mode == ThemeMode.system; clicked => { Preferences.theme-mode-selected(ThemeMode.system); } }
+            SegmentButton { text: @tr("Dark"); selected: Preferences.theme-mode == ThemeMode.dark; clicked => { Preferences.theme-mode-selected(ThemeMode.dark); } }
+            SegmentButton { text: @tr("Light"); selected: Preferences.theme-mode == ThemeMode.light; clicked => { Preferences.theme-mode-selected(ThemeMode.light); } }
+        }
+        ThemeGroup {
+            title: @tr("Dark theme");
+            in-use: Preferences.dark-in-use;
+            choices: Preferences.dark-themes;
+            current: Preferences.dark-theme;
+            picked(id) => { Preferences.dark-theme-selected(id); }
+        }
+        ThemeGroup {
+            title: @tr("Light theme");
+            in-use: !Preferences.dark-in-use;
+            choices: Preferences.light-themes;
+            current: Preferences.light-theme;
+            picked(id) => { Preferences.light-theme-selected(id); }
         }
         SettingHint { text: SettingTexts.theme-hint; }
     }
@@ -1155,6 +1224,7 @@ component GeneralSettings inherits VerticalLayout {
     in property <bool> show-export: true;
     in property <bool> show-opening-view: true;
     in property <bool> show-depth: true;
+    in property <bool> show-pins: true;
     in property <bool> show-restore: true;
     in property <bool> show-shutdown: true;
 
@@ -1195,6 +1265,17 @@ component GeneralSettings inherits VerticalLayout {
             SegmentButton { text: "1000"; selected: Preferences.search-depth == 1000; clicked => { Preferences.search-depth-selected(1000); } }
         }
         SettingHint { text: SettingTexts.depth-hint; }
+    }
+
+    if root.show-pins: VerticalLayout {
+        spacing: Theme.px(4px);
+        SettingTitle { text: @tr("Connection list"); }
+        CheckRow {
+            text: @tr("Only show the pinned AWS connections of the current AWS profile");
+            checked: Preferences.pins-by-cloud-profile;
+            toggled => { Preferences.pins-by-cloud-profile-toggled(!Preferences.pins-by-cloud-profile); }
+        }
+        SettingHint { text: SettingTexts.pins-hint; }
     }
 
     if root.show-restore: VerticalLayout {
@@ -1278,8 +1359,8 @@ component KeyBindingSettings inherits VerticalLayout {
     }
 }
 
-// the Experimental page's one setting
-component ExperimentalSettings inherits VerticalLayout {
+// the Advanced page's one setting
+component AdvancedSettings inherits VerticalLayout {
     spacing: Theme.px(4px);
     CheckRow {
         text: @tr("Search on the server (Lua script)");
@@ -1291,11 +1372,16 @@ component ExperimentalSettings inherits VerticalLayout {
     }
 }
 
-// the About page: the version and the repository, then the updates, each hidden when its
+// the About page: the version and the repository, the updates, the install, then the logs, each hidden when its
 // `show-` is false (not found by the search)
 component AboutSettings inherits VerticalLayout {
     in property <bool> show-version: true;
     in property <bool> show-updates: true;
+    in property <bool> show-install: true;
+    in property <bool> show-logs: true;
+    // updates in the background go with the check at startup, and keep the app in the user's folder
+    property <bool> background-shown: About.install != InstallKind.other && Preferences.check-updates-at-startup;
+    property <bool> switch-blocked: About.install == InstallKind.user && Preferences.check-updates-at-startup && Preferences.background-updates;
 
     spacing: Theme.px(20px);
     if root.show-version: HorizontalLayout {
@@ -1377,6 +1463,18 @@ component AboutSettings inherits VerticalLayout {
             }
         }
         SettingHint { text: SettingTexts.updates-hint; }
+        if root.background-shown: HorizontalLayout {
+            alignment: start;
+            CheckRow {
+                property <bool> available: About.install != InstallKind.system;
+                text: @tr("Update in the background");
+                enabled: self.available;
+                checked: self.available && Preferences.background-updates;
+                toggled => { Preferences.background-updates-toggled(!Preferences.background-updates); }
+                DisabledHint { why: parent.available ? "" : @tr("Switch to user install to enable this option"); }
+            }
+        }
+        if root.background-shown: SettingHint { text: SettingTexts.background-hint; }
         if About.status != "": Text {
             // a layout can't tell how far wrapped text grows: about 60 characters a line
             height: Theme.pt(16px) * max(1, ceil(self.text.character-count / 60));
@@ -1386,18 +1484,59 @@ component AboutSettings inherits VerticalLayout {
             wrap: word-wrap;
         }
     }
+
+    if root.show-install && (About.install == InstallKind.user || About.install == InstallKind.system): VerticalLayout {
+        spacing: Theme.px(8px);
+        SettingTitle { text: @tr("Installation"); }
+        HorizontalLayout {
+            alignment: start;
+            ModalButton {
+                text: About.install == InstallKind.user ? @tr("Switch to system install") : @tr("Switch to user install");
+                enabled: !root.switch-blocked && !About.busy;
+                clicked => { About.switch-install(); }
+                DisabledHint { why: root.switch-blocked ? @tr("Disable background updates to switch to system install") : ""; }
+            }
+        }
+        SettingHint { text: About.install == InstallKind.user ? SettingTexts.user-install-hint : SettingTexts.system-install-hint; }
+        if About.install-status != "": SettingHint { text: About.install-status; }
+    }
+
+    if root.show-logs: VerticalLayout {
+        spacing: Theme.px(8px);
+        SettingTitle { text: @tr("Logs"); }
+        HorizontalLayout {
+            alignment: start;
+            ModalButton {
+                text: @tr("Open the log folder");
+                clicked => { About.open-logs(); }
+            }
+        }
+        SettingHint { text: SettingTexts.logs-hint; }
+    }
 }
 
-// the SSH profiles under their hint: on their own page (`scrolls`) the list grows with its
-// rows and scrolls once the page is full; in the search's results it shows every row
+// the SSH profiles under their title and hint: on their own page (`scrolls`) the list grows with
+// its rows and scrolls once the page is full; in the search's results it shows every row
 component SshProfileList inherits VerticalLayout {
     in property <bool> scrolls: true;
+    callback add();
     callback edit(id: string, name: string, username: string);
     property <[SshProfileRowData]> profiles: Preferences.ssh-profiles;
     property <length> row-height: Theme.px(46px);
 
     spacing: Theme.px(12px);
-    SettingHint { text: SettingTexts.ssh-hint; }
+    VerticalLayout {
+        spacing: Theme.px(6px);
+        HorizontalLayout {
+            height: Theme.px(24px);
+            SettingTitle { text: @tr("SSH profiles"); vertical-alignment: center; horizontal-stretch: 1; }
+            AddLink {
+                text: @tr("Add profile");
+                clicked => { root.add(); }
+            }
+        }
+        SettingHint { text: SettingTexts.ssh-hint; }
+    }
     VerticalLayout {
         spacing: Theme.px(4px);
         CheckRow {
@@ -1447,6 +1586,8 @@ component SshProfileList inherits VerticalLayout {
             VScrollBar {
                 content-height: list-flick.content-height;
                 content-y <=> list-flick.content-y;
+                fade-width: list-flick.width;
+                fade-color: Theme.bg-sunken;
             }
         }
         if root.profiles.length > 0 && !root.scrolls: VerticalLayout {
@@ -1460,7 +1601,25 @@ component SshProfileList inherits VerticalLayout {
             }
         }
     }
-    if root.scrolls: Rectangle { vertical-stretch: 1; }
+}
+
+// the image of the relay pods Kubernetes connections start when they name none
+component RelayImageSetting inherits VerticalLayout {
+    callback clipboard-has-text() -> bool;
+
+    // its own height: the page's room left over goes below it
+    vertical-stretch: 0;
+    alignment: start;
+    spacing: Theme.px(6px);
+    SettingTitle { text: @tr("Kubernetes relay pods"); }
+    ConnectionModalField {
+        clipboard-has-text() => { return root.clipboard-has-text(); }
+        label: @tr("Default image");
+        placeholder: Preferences.builtin-relay-image;
+        text <=> Preferences.relay-image;
+        changed text => { Preferences.relay-image-edited(self.text); }
+    }
+    SettingHint { text: SettingTexts.relay-hint; }
 }
 
 // the connection profiles under their hint, laid out like SshProfileList
@@ -1510,6 +1669,8 @@ component ConnProfileList inherits VerticalLayout {
             VScrollBar {
                 content-height: conn-flick.content-height;
                 content-y <=> conn-flick.content-y;
+                fade-width: conn-flick.width;
+                fade-color: Theme.bg-sunken;
             }
         }
         if root.profiles.length > 0 && !root.scrolls: VerticalLayout {
@@ -1575,7 +1736,7 @@ export component SettingsModal inherits Rectangle {
     // each setting is found by its page's name and its own texts
     property <bool> found-language: root.hit(@tr("Display") + " " + @tr("Language") + " " + @tr("Automatic") + " English Français");
     property <bool> found-zoom: root.hit(@tr("Display") + " " + @tr("Zoom") + " " + SettingTexts.zoom-hint);
-    property <bool> found-theme: root.hit(@tr("Display") + " " + @tr("Theme") + " " + SettingTexts.theme-hint);
+    property <bool> found-theme: root.hit(@tr("Display") + " " + @tr("Theme") + " " + @tr("Follow the system") + " " + @tr("Dark theme") + " " + @tr("Light theme") + " " + SettingTexts.theme-hint);
     property <bool> found-syntax: root.hit(@tr("Display") + " " + @tr("Syntax highlighting") + " " + SettingTexts.syntax-hint);
     property <bool> found-fonts: root.hit(@tr("Display") + " " + @tr("Fonts") + " " + @tr("Interface font") + " " + @tr("Font of values and queries") + " " + SettingTexts.fonts-hint);
     // the preview: on the Display page, and over the search's results when they hold a setting it shows
@@ -1584,25 +1745,31 @@ export component SettingsModal inherits Rectangle {
     property <bool> found-export: root.hit(@tr("General") + " " + @tr("Export format") + " " + @tr("JSON") + " " + @tr("Escaped JSON"));
     property <bool> found-opening-view: root.hit(@tr("General") + " " + @tr("New tabs open in") + " " + @tr("Fields view") + " " + @tr("Table view") + " " + @tr("Last view picked") + " " + SettingTexts.opening-view-hint);
     property <bool> found-depth: root.hit(@tr("General") + " " + @tr("Search depth") + " 60 200 1000 " + SettingTexts.depth-hint);
+    property <bool> found-pins: root.hit(@tr("General") + " " + @tr("Connection list") + " " + @tr("Only show the pinned AWS connections of the current AWS profile") + " " + SettingTexts.pins-hint);
     property <bool> found-restore: root.hit(@tr("General") + " " + @tr("Startup") + " " + @tr("Restore the last connection") + " " + SettingTexts.restore-hint);
     property <bool> found-shutdown: Platform.os == OperatingSystemType.windows
         && root.hit(@tr("General") + " " + @tr("Windows shutdown") + " " + @tr("Hold the shutdown while Cachemire is open") + " " + SettingTexts.shutdown-hint);
-    property <bool> found-server-search: root.hit(@tr("Experimental") + " " + @tr("Search on the server (Lua script)") + " " + SettingTexts.server-search-hint);
+    property <bool> found-server-search: root.hit(@tr("Advanced") + " " + @tr("Search on the server (Lua script)") + " " + SettingTexts.server-search-hint);
     property <bool> found-version: root.hit(@tr("About") + " Cachemire Léo Parent " + About.version + " " + @tr("GitHub repository"));
-    property <bool> found-updates: root.hit(@tr("About") + " " + @tr("Updates") + " " + @tr("Stable") + " " + @tr("Beta") + " " + @tr("Check for updates") + " " + @tr("Check for Updates at startup") + " " + SettingTexts.updates-hint);
-    property <bool> found-ssh: root.hit(@tr("SSH profiles") + " " + @tr("Add profile") + " " + SettingTexts.ssh-hint + " " + @tr("Accept new SSH host keys automatically") + " " + SettingTexts.host-keys-hint);
+    property <bool> found-updates: root.hit(@tr("About") + " " + @tr("Updates") + " " + @tr("Stable") + " " + @tr("Beta") + " " + @tr("Check for updates") + " " + @tr("Check for Updates at startup") + " " + SettingTexts.updates-hint
+        + (About.install == InstallKind.other ? "" : " " + @tr("Update in the background") + " " + SettingTexts.background-hint));
+    property <bool> found-install: (About.install == InstallKind.user || About.install == InstallKind.system)
+        && root.hit(@tr("About") + " " + @tr("Installation") + " " + @tr("Switch to system install") + " " + @tr("Switch to user install") + " " + (About.install == InstallKind.user ? SettingTexts.user-install-hint : SettingTexts.system-install-hint));
+    property <bool> found-logs: root.hit(@tr("About") + " " + @tr("Logs") + " " + @tr("Open the log folder") + " " + SettingTexts.logs-hint);
+    property <bool> found-ssh: root.hit(@tr("Tunnels") + " " + @tr("SSH profiles") + " " + @tr("Add profile") + " " + SettingTexts.ssh-hint + " " + @tr("Accept new SSH host keys automatically") + " " + SettingTexts.host-keys-hint);
+    property <bool> found-relay: root.hit(@tr("Tunnels") + " " + @tr("Kubernetes relay pods") + " " + @tr("Default image") + " " + SettingTexts.relay-hint + " " + Preferences.builtin-relay-image);
     property <bool> found-conn: root.hit(@tr("Connection profiles") + " " + @tr("Add profile") + " " + SettingTexts.conn-hint);
-    property <bool> found-any: root.found(SettingsCategory.general) || root.found(SettingsCategory.display) || root.found(SettingsCategory.key-bindings) || root.found(SettingsCategory.ssh-profiles)
-        || root.found(SettingsCategory.conn-profiles) || root.found(SettingsCategory.experimental) || root.found(SettingsCategory.about);
+    property <bool> found-any: root.found(SettingsCategory.general) || root.found(SettingsCategory.display) || root.found(SettingsCategory.key-bindings) || root.found(SettingsCategory.tunnels)
+        || root.found(SettingsCategory.conn-profiles) || root.found(SettingsCategory.advanced) || root.found(SettingsCategory.about);
 
     pure function found(category: SettingsCategory) -> bool {
-        return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-restore || root.found-shutdown
+        return category == SettingsCategory.general ? root.found-export || root.found-opening-view || root.found-depth || root.found-pins || root.found-restore || root.found-shutdown
             : category == SettingsCategory.display ? root.found-language || root.found-zoom || root.found-theme || root.found-syntax || root.found-fonts
             : category == SettingsCategory.key-bindings ? root.query == "" || Shortcuts.rows.length > 0 || Shortcuts.standard.length > 0
-            : category == SettingsCategory.ssh-profiles ? root.found-ssh
+            : category == SettingsCategory.tunnels ? root.found-ssh || root.found-relay
             : category == SettingsCategory.conn-profiles ? root.found-conn
-            : category == SettingsCategory.experimental ? root.found-server-search
-            : root.found-version || root.found-updates;
+            : category == SettingsCategory.advanced ? root.found-server-search
+            : root.found-version || root.found-updates || root.found-install || root.found-logs;
     }
 
     init => { Shortcuts.filter-changed("", "", ""); }
@@ -1614,7 +1781,7 @@ export component SettingsModal inherits Rectangle {
     changed searching => { root.select(root.category); }
 
     property <bool> confirming-delete: false;
-    property <bool> on-ssh-form: root.editing && (root.searching || root.category == SettingsCategory.ssh-profiles);
+    property <bool> on-ssh-form: root.editing && (root.searching || root.category == SettingsCategory.tunnels);
     property <bool> on-conn-form: root.editing-conn-profile && (root.searching || root.category == SettingsCategory.conn-profiles);
 
     // Esc not taken inside (the search box empties first, a key being recorded stops): an open
@@ -1745,8 +1912,8 @@ export component SettingsModal inherits Rectangle {
                             clicked => { root.select(self.category); }
                         }
                         if !root.searching: CategoryItem {
-                            category: SettingsCategory.ssh-profiles;
-                            text: @tr("SSH profiles");
+                            category: SettingsCategory.tunnels;
+                            text: @tr("Tunnels");
                             selected: root.category == self.category;
                             clicked => { root.select(self.category); }
                         }
@@ -1757,8 +1924,8 @@ export component SettingsModal inherits Rectangle {
                             clicked => { root.select(self.category); }
                         }
                         if !root.searching: CategoryItem {
-                            category: SettingsCategory.experimental;
-                            text: @tr("Experimental");
+                            category: SettingsCategory.advanced;
+                            text: @tr("Advanced");
                             selected: root.category == self.category;
                             clicked => { root.select(self.category); }
                         }
@@ -1791,9 +1958,9 @@ export component SettingsModal inherits Rectangle {
                                 : root.searching ? @tr("Settings found")
                                 : root.category == SettingsCategory.display ? @tr("Display")
                                 : root.category == SettingsCategory.key-bindings ? @tr("Key bindings")
-                                : root.category == SettingsCategory.ssh-profiles ? @tr("SSH profiles")
+                                : root.category == SettingsCategory.tunnels ? @tr("Tunnels")
                                 : root.category == SettingsCategory.conn-profiles ? @tr("Connection profiles")
-                                : root.category == SettingsCategory.experimental ? @tr("Experimental")
+                                : root.category == SettingsCategory.advanced ? @tr("Advanced")
                                 : root.category == SettingsCategory.about ? @tr("About")
                                 : @tr("General");
                             font-size: Theme.pt(14px);
@@ -1802,10 +1969,6 @@ export component SettingsModal inherits Rectangle {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                             overflow: elide;
-                        }
-                        if !root.searching && root.category == SettingsCategory.ssh-profiles && !root.on-ssh-form: AddLink {
-                            text: @tr("Add profile");
-                            clicked => { root.show-form("", "", ""); }
                         }
                         if !root.searching && root.category == SettingsCategory.conn-profiles && !root.on-conn-form: AddLink {
                             text: @tr("Add profile");
@@ -1823,15 +1986,24 @@ export component SettingsModal inherits Rectangle {
                     if !root.searching && root.category == SettingsCategory.key-bindings: SettingsPage {
                         KeyBindingSettings { }
                     }
-                    if !root.searching && root.category == SettingsCategory.experimental: SettingsPage {
-                        ExperimentalSettings { }
+                    if !root.searching && root.category == SettingsCategory.advanced: SettingsPage {
+                        AdvancedSettings { }
                     }
                     if !root.searching && root.category == SettingsCategory.about: SettingsPage {
                         AboutSettings { }
                     }
-                    if !root.searching && root.category == SettingsCategory.ssh-profiles && !root.editing: SshProfileList {
+                    if !root.searching && root.category == SettingsCategory.tunnels && !root.editing: VerticalLayout {
                         vertical-stretch: 1;
-                        edit(id, name, username) => { root.show-form(id, name, username); }
+                        spacing: Theme.px(20px);
+                        SshProfileList {
+                            vertical-stretch: 1;
+                            add => { root.show-form("", "", ""); }
+                            edit(id, name, username) => { root.show-form(id, name, username); }
+                        }
+                        RelayImageSetting {
+                            clipboard-has-text() => { return root.clipboard-has-text(); }
+                        }
+                        Rectangle { vertical-stretch: 1; }
                     }
                     if !root.searching && root.category == SettingsCategory.conn-profiles && !root.editing-conn-profile: ConnProfileList {
                         vertical-stretch: 1;
@@ -1847,6 +2019,7 @@ export component SettingsModal inherits Rectangle {
                                 show-export: root.found-export;
                                 show-opening-view: root.found-opening-view;
                                 show-depth: root.found-depth;
+                                show-pins: root.found-pins;
                                 show-restore: root.found-restore;
                                 show-shutdown: root.found-shutdown;
                             }
@@ -1867,14 +2040,16 @@ export component SettingsModal inherits Rectangle {
                             text: @tr("Key bindings");
                             KeyBindingSettings { }
                         }
-                        if root.found(SettingsCategory.ssh-profiles): ResultSection {
-                            category: SettingsCategory.ssh-profiles;
-                            text: @tr("SSH profiles");
-                            add-text: @tr("Add profile");
-                            add => { root.show-form("", "", ""); }
-                            SshProfileList {
+                        if root.found(SettingsCategory.tunnels): ResultSection {
+                            category: SettingsCategory.tunnels;
+                            text: @tr("Tunnels");
+                            if root.found-ssh: SshProfileList {
                                 scrolls: false;
+                                add => { root.show-form("", "", ""); }
                                 edit(id, name, username) => { root.show-form(id, name, username); }
+                            }
+                            if root.found-relay: RelayImageSetting {
+                                clipboard-has-text() => { return root.clipboard-has-text(); }
                             }
                         }
                         if root.found(SettingsCategory.conn-profiles): ResultSection {
@@ -1887,10 +2062,10 @@ export component SettingsModal inherits Rectangle {
                                 edit(id, name, tint, read-only, light-tint) => { root.show-conn-form(id, name, tint, read-only, light-tint); }
                             }
                         }
-                        if root.found(SettingsCategory.experimental): ResultSection {
-                            category: SettingsCategory.experimental;
-                            text: @tr("Experimental");
-                            ExperimentalSettings { }
+                        if root.found(SettingsCategory.advanced): ResultSection {
+                            category: SettingsCategory.advanced;
+                            text: @tr("Advanced");
+                            AdvancedSettings { }
                         }
                         if root.found(SettingsCategory.about): ResultSection {
                             category: SettingsCategory.about;
@@ -1898,6 +2073,8 @@ export component SettingsModal inherits Rectangle {
                             AboutSettings {
                                 show-version: root.found-version;
                                 show-updates: root.found-updates;
+                                show-install: root.found-install;
+                                show-logs: root.found-logs;
                             }
                         }
                     }

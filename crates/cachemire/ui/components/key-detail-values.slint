@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { HDivider, HResizeHandle, VScrollBar, WheelScroller, KeyActivation, FocusRing } from "widgets.slint";
+import { HDivider, HResizeHandle, VScrollBar, EdgeFade, WheelScroller, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyScroll, AllValuesRowData, ExportPrefs } from "key-detail-types.slint";
 import { AllValuesRow, RowHeader } from "key-detail-row.slint";
 import { IconSortTriangle } from "icons.slint";
@@ -409,6 +409,14 @@ export component AllValuesTable inherits Rectangle {
                     }
                 }
 
+                // under the header and button below: the rows fade out at an edge with more past it
+                EdgeFade {
+                    width: 100%;
+                    height: 100%;
+                    content-size: all-values-flick.content-height;
+                    offset: all-values-flick.content-y;
+                    backdrop: Theme.bg-panel;
+                }
                 // the fixed header of the stuck row (see `stuck-index`), over the rows: at
                 // the top of the view, or riding up with the end of its row
                 if root.stuck-index >= 0: RowHeader {

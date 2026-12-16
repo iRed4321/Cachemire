@@ -1,11 +1,12 @@
-//! The UI thread's state, in one place: built once in `main`, then handed to each
-//! module's `init`. Work coming back from Tokio (whose closures must be `Send`, so
+//! The UI thread's state, in one place: built once (`App::new`), then handed to each
+//! module's `init` (`wire`). Work coming back from Tokio (whose closures must be `Send`, so
 //! can't hold it) reaches it again with [`later`].
 
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use slint::ComponentHandle;
 use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
 
@@ -14,6 +15,7 @@ use crate::cloud::Cloud;
 use crate::connections::transfer::TransferLists;
 use crate::key_detail::KeyDetail;
 use crate::keyspace::Keyspace;
+use crate::latest::Latest;
 use crate::redisql::QueryTabs;
 use crate::search::SearchTabs;
 use crate::tabs::Tabs;
@@ -37,6 +39,8 @@ pub struct App {
     pub key_detail: KeyDetail,
     /// the keyspace tree
     pub keyspace: Keyspace,
+    /// the connection shown: its tickets are superseded, their work stopped, once another is
+    pub connection: Latest,
     /// the connection last picked, which a retry connects to ("" for none)
     pub picked: RefCell<String>,
     /// what the open dialogs about secrets will do with the answer
@@ -45,6 +49,54 @@ pub struct App {
     pub browsing: RefCell<crate::cluster_browser::Browsing>,
     /// what the connection form's EKS cluster and namespace lists were read for
     pub kube_lists: RefCell<crate::connections::kube_lists::Listed>,
+}
+
+impl App {
+    /// The app for `window`: the key panel and the tree made, everything else empty.
+    pub fn new(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> Self {
+        let connection = Latest::default();
+        Self {
+            window: window.as_weak(),
+            key_detail: crate::key_detail::init(window, state.clone(), rt.clone()),
+            keyspace: Keyspace::new(window, state.clone(), rt.clone(), connection.clone()),
+            connection,
+            state,
+            rt,
+            tabs: Default::default(),
+            picked: Default::default(),
+            searches: Default::default(),
+            queries: Default::default(),
+            transfer: Default::default(),
+            cloud: Default::default(),
+            asked: Default::default(),
+            browsing: Default::default(),
+            kube_lists: Default::default(),
+        }
+    }
+}
+
+/// Attaches every module's handlers to `window`: the same wiring for the app and its tests.
+pub fn wire(app: &Rc<App>, window: &MainWindow) {
+    let (state, rt) = (&app.state, &app.rt);
+    crate::install::init(window, state.clone(), rt.clone());
+    crate::updates::init(window, state.clone(), rt.clone());
+    crate::tabs::init(app, window);
+    crate::keyspace::init(app, window);
+    crate::search::init(app, window);
+    crate::redisql::init(app, window);
+    crate::connections::init(app, window);
+    crate::cloud::init(app, window);
+    crate::connections::transfer::init(window);
+    crate::cloud::settings::init(window);
+    crate::connections::profiles::init(app, window);
+    crate::links::init(app, window);
+    crate::keyring_dialogs::init(window);
+    crate::host_key_dialog::init(window);
+    crate::cluster_browser::init(window);
+    crate::server_stats::init();
+    crate::redisql::saved::init(window, state.clone());
+    crate::shortcuts::init(window, state.clone());
+    crate::settings::init(window, state.clone(), rt.clone());
 }
 
 thread_local! {

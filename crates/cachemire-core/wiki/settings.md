@@ -85,14 +85,22 @@ comment):
 
 - preferences: `language`, `export_escaped`, `opening_view`, `last_view_table`, `restore_session`,
   `hold_shutdown` (Windows),
-  `check_updates_at_startup`, `update_channel`, `accept_new_ssh_host_keys`, `server_search`,
-  `search_depth`, `shortcuts`, `theme`, `syntax_theme` (names the app gives its themes);
+  `check_updates_at_startup`, `update_channel`, `background_updates` (Windows: the update found at startup
+  installs itself for the next start), `accept_new_ssh_host_keys`, `relay_image` (the default image of
+  temporary relay pods, "" for the app's own), `server_search`,
+  `search_depth`, `zoom` (percent, 0 until chosen), `shortcuts`, `theme_mode`
+  ([`ThemeMode`](crate::settings::ThemeMode), none until picked),
+  `dark_theme`, `light_theme`, `syntax_theme` (names the app gives its themes), and `theme`, the one theme
+  of older versions, read by the app until the others are picked; `ui_font` and `mono_font` (family names,
+  "" for the app's own);
+- `last_version`: the version that ran last, to tell at startup that the app was updated since;
 - lists: `ssh_profiles` (+ `active_ssh_profile`), `connection_profiles`, `saved_queries`;
 - `cloud`: per AWS account / endpoint overrides, plus which local AWS profile last listed what, and
   the pinned cloud connections as last listed ([`PinnedCloud`](crate::settings::PinnedCloud): profile,
   name, address, account, region, server), forgotten when unpinned.
-- the title bar's connection list: `pinned_connections` (ids, in the order pinned), and the source
-  and profile chip picked over it (`connection_source`, `connection_chip`).
+- the title bar's connection list: `pinned_connections` (ids, in the order shown: a new one goes last, `move_pinned_connection` moves one), and the source
+  and profile chip picked over it (`connection_source`, `connection_chip`), and whether only the AWS
+  profile in use shows its pinned connections (`pins_by_cloud_profile`).
 
 Reads of the preferences are plain getters (`language`, `restore_session`, ...). `search_depth` is
 validated against [`SEARCH_DEPTHS`](crate::settings::SEARCH_DEPTHS) and falls back to
@@ -116,7 +124,7 @@ flowchart TD
 ```
 
 `SettingsStore` stores `dry_run = !writable`: when the bad file could not be moved, every later
-`commit` updates memory but skips `persist::save`, so the user's file is never overwritten.
+`commit` updates memory but skips the save, so the user's file is never overwritten.
 
 ### Saving: temp file, flush, rename
 
@@ -125,9 +133,18 @@ flowchart TD
 old content or the whole new one. On failure the temp file is removed and a
 [`FileError`](crate::error::FileError) comes back (see [errors](crate::wiki::errors)).
 Directories it creates are `0700` on Unix ([`create_private_dir`](crate::persist::create_private_dir)),
-because the files may hold passwords when the keyring was refused.
+because the files may hold passwords when the keyring was refused. The data directory itself goes
+through [`ensure_private_dir`](crate::persist::ensure_private_dir), which also closes one an older version left open.
 
 Windows has no mode bits there: the files rely on the per-user directory.
+
+The stores save with [`save_later`](crate::persist::save_later): the JSON is built on the caller's
+thread, written on a thread of the file's own, so a toggle or a slider never waits for the disk.
+Saves asked while one is written coalesce (only the last is written next), and the thread ends once
+its file is idle. A failed write goes to the report the app sets with
+[`on_save_failure`](crate::persist::on_save_failure) ("Saving failed"). [`load`](crate::persist::load)
+first waits for the saves queued for its file, and the app waits for them all, 5 s at most, as it quits
+([`flush`](crate::persist::flush)).
 
 ## The commit pattern of `SettingsStore`
 
@@ -136,13 +153,13 @@ Every setter has the same shape, which is the one thing to know before editing t
 ```text
 let mut next = self.state.clone();   // work on a copy
 next.<field> = <new value>;          // validate first, return Err(Invalid::..) early
-self.commit(next, false)             // save, then replace self.state
+self.commit(next, false)             // replace self.state, queue the save
 ```
 
 `commit_with` does, in order: (optionally) move changed secrets to the credential store; build an
-`on_disk` copy in which the passwords of entries flagged `in_vault` are blanked; save it unless
-`dry_run`; only then replace `self.state`. If the save fails, memory is unchanged and the error goes
-to the caller, so the UI never shows a value that is not on disk.
+`on_disk` copy in which the passwords of entries flagged `in_vault` are blanked; queue its save
+unless `dry_run`; replace `self.state`. A failure to vault a secret or to build the JSON leaves memory
+unchanged and goes to the caller; a failed write is told later, through the save report.
 
 Secrets inside the settings (SSH profile passwords, tunnel secrets of cloud entries) follow the
 [secrets](crate::wiki::secrets) rules:
@@ -176,8 +193,10 @@ A [`ConnectionProfile`](crate::settings::ConnectionProfile) is a name, a
 [`ProfileColor`](crate::settings::ProfileColor) (fixed palette of eight, each checked against the
 app background), a `read_only` flag and a `light_tint` flag (only the connection pill takes the color). The default profile has the fixed id `production`.
 The store does not know which connections use a profile: `remove_connection_profile` leaves that
-check to the caller. Read-only is enforced by [`is_read_only`](crate::state::is_read_only) /
-[`ensure_writable`](crate::state::ensure_writable).
+check to the caller, which also asks [`cloud_entries_using`](crate::settings::SettingsStore::cloud_entries_using)
+for the cloud accounts and endpoints set to it. Read-only is enforced by [`is_read_only`](crate::state::is_read_only) /
+[`ensure_writable`](crate::state::ensure_writable): a profile id that names no profile (deleted, or the settings
+lost) counts as read-only, so a lost Production profile never leaves its connections writable.
 
 ### Saved queries (`saved_queries.rs`)
 
@@ -195,7 +214,7 @@ name to the `account/region` it last listed, used to resolve links).
 
 - Inheritance: an endpoint's own setting wins over its account's (`cloud_effective`); an unset
   field inherits, a disabled tunnel (`CloudSsh::none`) means "no tunnel even if the account has
-  one". A profile id that no longer exists counts as none.
+  one". A profile id that no longer exists is kept as it is: it shows no tint, and counts as read-only.
 - [`apply_cloud`](crate::settings::SettingsStore::apply_cloud) stamps a listing's items with the
   effective profile and tunnel (without secrets); `fill_cloud_secrets` adds them at connect time.
 - Pruning: [`observe_cloud_listing`](crate::settings::SettingsStore::observe_cloud_listing) counts

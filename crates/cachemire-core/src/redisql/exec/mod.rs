@@ -163,6 +163,13 @@ fn materialize_row(row: &Row, selects: &[Select]) -> Map<String, Value> {
         return out;
     }
     for select in selects {
+        // a bare `*` among other items: every source's fields, as a lone `*` gives them
+        if select.alias == "*" {
+            for (alias, record) in row {
+                flatten(alias, record, multi_source, &mut out);
+            }
+            continue;
+        }
         let prefixed = select.explicit_alias || multi_source;
         let Some(record) = row_get(row, &select.alias) else {
             out.insert(if prefixed { format!("{}.{}", select.alias, select.field) } else { select.field.clone() }, Value::Null);
@@ -301,7 +308,7 @@ const MAX_FIELD_NAMES: usize = 100;
 
 /// The field names the records of `key` have, from its first records only (a hash's first
 /// page of fields, or the object or array a string holds), in the order they appear.
-pub async fn field_names(state: &AppState, connection_id: Option<&str>, key: &str) -> Result<Vec<String>, Error> {
+pub async fn field_names(state: &AppState, connection_id: &str, key: &str) -> Result<Vec<String>, Error> {
     let mut session = Session::open(state, connection_id).await?;
     let name = KeyName::from(key);
     let records: Vec<Map<String, Value>> = match session.key_type(&name).await? {
