@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Cachemire MSI (WiX v6 or v7, `cargo xtask build-windows`): per-machine, in-place upgrades (never change
+<!-- Cachemire MSI (WiX v6 or v7, `cargo lacet build windows`): per-machine, in-place upgrades (never change
      the UpgradeCode), a first page where nothing happens until Install, Update or Uninstall is clicked, and an
      offer to open the app on the last (CachemireExitDlg). A first install asks on its first page for the
      shortcuts and who it's for: the user alone by default (JUSTME), which this package only unpacks. -->

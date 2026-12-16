@@ -42,7 +42,7 @@ The files in it:
 | `last_session.json`, `window.json`, `logs/`, `links/` | the app crate (see its [settings](crate::wiki::settings) chapter, not core) | session, window rect, log files, link inbox |
 
 The portable marker is checked first, so a portable install never touches `%APPDATA%`.
-The `portable` file is created by the packaging task (`cargo xtask build-windows`), not by the app.
+The `portable` file is created by the packaging task (`cargo lacet build windows`), not by the app.
 
 ### Migration of old layouts
 

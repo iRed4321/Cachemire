@@ -1,0 +1,10 @@
+name: lacet
+description: Puts cargo-lacet (https://github.com/iRed4321/lacet) on the PATH, at the release pinned here, checked against its build attestation.
+
+runs:
+  using: composite
+  steps:
+    # the action and its binary at the same release: Renovate moves both together (renovate.json)
+    - uses: iRed4321/lacet/setup@v0.1.0
+      with:
+        version: v0.1.0

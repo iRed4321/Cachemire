@@ -13,14 +13,14 @@ targets (CI runs both).
 - `src/links/mod.rs` and core [`link`](cachemire_core::link): `cachemire://` links and the inbox.
 - `src/updates.rs` and core [`updates`](cachemire_core::updates).
 - `src/logging.rs`: [`init`](crate::logging::init).
-- `build.rs` (Windows resources), `resources/cachemire.desktop`, `resources/cachemire.wxs`, `resources/cachemire.metainfo.xml`, `crates/xtask/src/{windows,appimage,deb,flatpak}.rs`.
+- `build.rs` (Windows resources), `resources/cachemire.desktop`, `resources/cachemire.wxs`, `resources/cachemire.metainfo.xml`, `lacet.toml` (packaging by [lacet](https://github.com/iRed4321/lacet)).
 
 ## Differences at a glance
 
 | Topic | Windows | Linux |
 |---|---|---|
 | Data directory | `%APPDATA%\Cachemire` | `~/.local/share/Cachemire` |
-| Portable mode | `portable` file beside the exe (zip made by `xtask build-windows`) | same mechanism, no package builds it |
+| Portable mode | `portable` file beside the exe (zip made by `cargo lacet build windows`, `windows.portable-file` in `lacet.toml`) | same mechanism, no package builds it |
 | Renderer | software renderer, forced by `select_backend` unless `SLINT_BACKEND` is set | the slint feature set compiles only `renderer-software`, so it is that one too |
 | Window attributes | `with_transparent(false)` | default |
 | Window icon | the exe's resource id 1, applied from the winit hook | Wayland: via the app id and the `.desktop` entry |
@@ -246,9 +246,10 @@ If the log directory cannot be written the app prints a line to stderr and goes 
   Deleting it (`DELETEUSERDATA`, or Yes in a user install's `--uninstall`) first deletes the saved secrets from the
   Credential Manager (`--forget-secrets`, `install::forget_secrets`), then the data folder.
 - `resources/cachemire.desktop`: `Exec=cachemire %u`, `MimeType=x-scheme-handler/cachemire;`, `StartupWMClass=cachemire`.
-- `crates/xtask`: `build-windows` (exe, MSI, portable zip with the empty `portable` file), `build-appimage`,
-  `build-deb`, `build-flatpak`; the `fast` cargo profile builds without LTO for quick tries. `docs/releasing.md` has the release process.
-- `crates/installer-test`: a stand-in app used to test the real MSI (`build-installer-test`).
+- `cargo lacet build windows|appimage|deb|flatpak|linux` (lacet, set up by `lacet.toml`): exe, MSI, portable zip
+  with the empty `portable` file, AppImage, .deb, Flatpak; the `fast` cargo profile builds without LTO for quick tries.
+  `docs/releasing.md` has the release process.
+- `crates/installer-test`: a stand-in app used to test the real MSI (`cargo xtask build-installer-test`).
 
 ## Gotchas
 

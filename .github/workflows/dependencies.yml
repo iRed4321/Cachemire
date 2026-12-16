@@ -2,7 +2,7 @@ name: Dependencies
 
 # Renovate (.github/renovate.json), each night or by hand, then again after each merge into
 # main to rebase its other pull requests. What its merges bring to main is released as a fix
-# (`cargo ship deps-release`), and each published fix or stable release is brought into next.
+# (`cargo lacet deps-release`), and each published fix or stable release is brought into next.
 on:
   schedule:
     # once a night (2am in Paris in winter, 3am in summer): GitHub often starts it hours
@@ -35,7 +35,7 @@ defaults:
     shell: bash
 
 jobs:
-  # with the RENOVATE_TOKEN secret (`cargo ship setup`): pull requests made with the workflow's own token
+  # with the RENOVATE_TOKEN secret (`cargo lacet setup`): pull requests made with the workflow's own token
   # wouldn't start their checks, so they could never be merged
   renovate:
     name: Renovate
@@ -74,7 +74,7 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ secrets.RENOVATE_TOKEN }}
-      - uses: ./.github/actions/xtask
+      - uses: ./.github/actions/lacet
       # the advisories the updates fix, for the changelog
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
@@ -86,10 +86,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          xtask release deps-release
+          cargo-lacet deps-release
 
-  # after a fix or a stable release is published: next takes in main (`cargo ship sync`). A conflict
-  # other than the changelog's or the lock file's fails it: then `cargo ship sync` by hand
+  # after a fix or a stable release is published: next takes in main (`cargo lacet sync`). A conflict
+  # other than the changelog's or the lock file's fails it: then `cargo lacet sync` by hand
   sync:
     name: Bring main into next
     if: >-
@@ -107,11 +107,11 @@ jobs:
           ref: next
           fetch-depth: 0
           token: ${{ secrets.RENOVATE_TOKEN }}
-      - uses: ./.github/actions/xtask
+      - uses: ./.github/actions/lacet
       - name: Sync
         env:
           GH_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          xtask release sync
+          cargo-lacet sync

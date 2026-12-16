@@ -233,5 +233,5 @@ The project's terms, in alphabetical order, each with the chapter or item that e
 : These chapters; built with `cargo wiki --open`. See the [front page](crate).
 
 **`xtask`**
-: The tooling crate (`cargo xtask i18n`, `cargo ship`, end-to-end). See [testing](crate::wiki::testing) and
+: The tooling crate (`cargo xtask i18n`, end-to-end, wiki). See [testing](crate::wiki::testing) and
   [i18n](crate::wiki::i18n).

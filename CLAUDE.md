@@ -18,10 +18,12 @@ OS keyring, Redisql query language. UI text is English + French.
 
 - `crates/cachemire-core/` UI-free library (connections, session, redisql, secret vault, settings, aws). See its CLAUDE.md.
 - `crates/cachemire/` Slint app: `src/` Rust glue per feature, `ui/` .slint files. See its CLAUDE.md.
-- `crates/xtask/` dev and release tooling (`cargo xtask`, `cargo ship`).
+- `crates/xtask/` Cachemire's dev tooling (`cargo xtask`: i18n, e2e, wiki, installer test, install).
+- `lacet.toml` sets up `cargo lacet` (releases, packages, CI reports): its own repository, https://github.com/iRed4321/lacet
+  (MIT), installed with `cargo install --git https://github.com/iRed4321/lacet cargo-lacet --locked`; CI pins a release.
 - `crates/installer-test/` stand-in app to try the MSI installer quickly.
 - `resources/` icons, desktop entry, MSI, fonts, `lang/` (`cachemire.pot`, `fr/…/cachemire.po`, `app.yml`).
-- `docs/` `releasing.md` (branch model, `cargo ship`), `slint-fork.md` (the Slint fork, upgrades), `README.fr.md`,
+- `docs/` `releasing.md` (branch model, `cargo lacet`), `slint-fork.md` (the Slint fork, upgrades), `README.fr.md`,
   `kubernetes-test-cluster.md` (k3s in Docker to try Kubernetes connections).
 - Default members: `cachemire` + `cachemire-core`. Edition 2024, resolver 3, Rust pinned in `rust-toolchain.toml` (Renovate bumps it).
 
@@ -33,8 +35,8 @@ OS keyring, Redisql query language. UI text is English + French.
 - Lint (CI): `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo deny check`.
 - Wiki (rustdoc guide + code docs of both crates): `cargo wiki --open` (= `cargo xtask wiki`); check links with
   `RUSTDOCFLAGS='-D warnings' cargo wiki`. Diagrams: ```` ```mermaid ```` (drawn in the browser) or ```` ```dot ```` (needs Graphviz).
-- i18n: `cargo xtask i18n`. Packaging: `cargo xtask build-linux|build-deb|build-appimage|build-flatpak|build-windows`.
-- Releases: `cargo ship …` only when asked (see `docs/releasing.md`).
+- i18n: `cargo xtask i18n`. Packaging: `cargo lacet build linux|deb|appimage|flatpak|windows`.
+- Releases: `cargo lacet …` only when asked (see `docs/releasing.md`).
 
 ## Conventions
 
@@ -53,8 +55,9 @@ OS keyring, Redisql query language. UI text is English + French.
 - Every crate's crypto is `ring`, not aws-lc-rs: only one provider may be built in. A crate feature that brings
   aws-lc-rs (ureq's `rustls`) leaves rustls with no default provider: every TLS connection panics. `deny.toml` bans it.
 - `deny.toml` lists accepted advisories with reasons; any other finding is new. Add new ones with a reason.
-- `cargo xtask`/`cargo ship` build into `target/xtask`, not the app's target dir.
-- CI: workflows run `xtask …` (a cached or downloaded binary), not `cargo xtask`. A branch only reads its own caches
+- `cargo xtask` builds into `target/xtask`, not the app's target dir.
+- CI: workflows run `xtask …` (a cached or downloaded binary) and `cargo-lacet …` (a pinned release, `.github/actions/lacet`),
+  not `cargo xtask`/`cargo lacet`. A branch only reads its own caches
   and `main`'s (`release/*` never sees `next`'s): share between jobs with artifacts. Betas build with `--fast --as-version`.
   Details in `docs/releasing.md` ("xtask in the workflows").
 - Worktree agents start from `main`, not `next`: `git reset --hard` to the right commit first.
@@ -80,9 +83,9 @@ OS keyring, Redisql query language. UI text is English + French.
   away. Fix any build failure first.
 - Never run `git commit` (or push) unless explicitly asked.
 - Branches: work goes on `next` (what the next minor brings), and urgent fixes of the
-  stable release on a `fix/<name>` branch made by `cargo ship start-fix`. `main` only
-  changes through the pull requests `cargo ship` opens: never commit to it. Never switch
-  branches or run `cargo ship` unless asked. The process: `docs/releasing.md`.
+  stable release on a `fix/<name>` branch made by `cargo lacet start-fix`. `main` only
+  changes through the pull requests `cargo lacet` opens: never commit to it. Never switch
+  branches or run `cargo lacet` unless asked. The process: `docs/releasing.md`.
 - Comments: 3 lines max, always — this counts every line of the comment
   block, doc comments (`///`) included, and applies to existing comments you
   edit or extend too. State what something does or how it works — never why
@@ -106,7 +109,7 @@ OS keyring, Redisql query language. UI text is English + French.
   Internal work (refactors, CI, tooling) gets no line, except a dependency update
   that fixes a security advisory: give it a **Security** line under Fixes, naming
   what it protects and the advisory IDs. Never rename `## Unreleased`
-  or write a version heading: `cargo ship stable` and `cargo ship fix` do that.
+  or write a version heading: `cargo lacet stable` and `cargo lacet fix` do that.
 
 ## Environment
 

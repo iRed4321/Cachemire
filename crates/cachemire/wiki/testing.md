@@ -136,7 +136,7 @@ cargo llvm-cov report              coverage, test-only files excluded
 ```
 
 The `ci` nextest profile has `fail-fast = false` and writes JUnit XML for the summary job
-(`xtask report-build`); coverage excludes `test_support`, `ui_tests`, `e2e` and `tests` files. The Release
+(`cargo lacet report-build`); coverage excludes `test_support`, `ui_tests`, `e2e` and `tests` files. The Release
 workflow runs the same nextest steps before building. Doctests run with a local `cargo test` only: nextest skips
 them, so CI never runs them (the core crate's rule that wiki code blocks are ```` ```text ```` exists so a doctest run does not try to compile them).
 

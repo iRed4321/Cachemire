@@ -28,6 +28,14 @@
       "depNameTemplate": "rust",
       "packageNameTemplate": "rust-lang/rust",
       "datasourceTemplate": "github-releases"
+    },
+    {
+      "description": "The cargo-lacet release the lacet action installs, beside the setup action's own tag",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/actions/lacet/action\\.yml$/"],
+      "matchStrings": ["version: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "iRed4321/lacet",
+      "datasourceTemplate": "github-releases"
     }
   ],
   "packageRules": [
@@ -56,7 +64,7 @@
       "enabled": false
     },
     {
-      "description": "next takes the other updates from main, through `cargo ship sync`",
+      "description": "next takes the other updates from main, through `cargo lacet sync`",
       "matchBaseBranches": ["next"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest", "lockFileMaintenance"],
       "enabled": false
@@ -67,6 +75,11 @@
       "matchUpdateTypes": ["minor"],
       "matchCurrentVersion": "/^0\\./",
       "enabled": true
+    },
+    {
+      "description": "lacet's setup action and the release it installs, in one pull request",
+      "matchPackageNames": ["iRed4321/lacet", "iRed4321/lacet/setup"],
+      "groupName": "lacet"
     },
     {
       "description": "The Slint fork, pinned to a commit on purpose",

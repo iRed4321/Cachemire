@@ -1,8 +1,8 @@
 name: Release
 
 # Publishes a release once its tests and builds pass, tagging its commit: a beta of next pushed as
-# release/<request> (`cargo ship`), or a fix or stable pull request merged into main with the `release`
-# label (`cargo ship fix`, `cargo ship stable`). Started by hand (`cargo ship try`), it only builds.
+# release/<request> (`cargo lacet`), or a fix or stable pull request merged into main with the `release`
+# label (`cargo lacet fix`, `cargo lacet stable`). Started by hand (`cargo lacet try`), it only builds.
 on:
   push:
     branches: ["release/*"]
@@ -67,47 +67,19 @@ jobs:
       - uses: ./.github/actions/xtask
         with:
           upload: true
+      - uses: ./.github/actions/lacet
       # a beta comes from next and a release from main (merged pull request); a try build from any branch
+      # (`cargo lacet plan`: the request from the event, checked, then its version from the tags)
       - id: next
         name: Next version
         env:
           REQUEST: ${{ inputs.request }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
-        run: |
-          try=false
-          case "$GITHUB_EVENT_NAME" in
-            push) request=${GITHUB_REF_NAME#release/} ;;
-            pull_request)
-              case "$HEAD_REF" in
-                fix/*) request=fix ;;
-                stable/*) request=${HEAD_REF#stable/} ;;
-                *) echo "::error::$HEAD_REF is neither a fix/ nor a stable/ branch: only those are released"; exit 1 ;;
-              esac ;;
-            workflow_dispatch)
-              if [[ "$REQUEST" == try ]]; then
-                # built as what it leads to: a fix of the stable, or next's next beta
-                try=true
-                [[ "$GITHUB_REF_NAME" == fix/* || "$GITHUB_REF_NAME" == main ]] && request=fix || request=beta
-              else
-                request=beta
-                [[ "$GITHUB_REF_NAME" == next ]] || { echo "::error::betas are released from next, not $GITHUB_REF_NAME"; exit 1; }
-              fi ;;
-          esac
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$request" == beta* ]] || { echo "::error::release/$request: only betas are requested by a branch, stable releases and fixes by pull requests"; exit 1; }
-            git merge-base --is-ancestor "$SHA" origin/next || { echo "::error::$SHA is not on next: betas are released from next"; exit 1; }
-          fi
-          if [[ "$try" == true ]]; then
-            version=$(xtask next-version "$request" --try "$GITHUB_RUN_NUMBER")
-            echo "Try build of $GITHUB_REF_NAME as $version, from $SHA" >> "$GITHUB_STEP_SUMMARY"
-          else
-            version=$(xtask next-version "$request")
-            echo "Releasing $version from $SHA" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          { echo "sha=$SHA"; echo "version=$version"; echo "try=$try"; } >> "$GITHUB_OUTPUT"
+        run: cargo-lacet plan --request "$REQUEST" --head-ref "$HEAD_REF" --sha "$SHA"
 
-  # xtask's Windows executable, for the Windows jobs: a branch's cache isn't readable from the others, an artifact is
+  # xtask's Windows executable, for the Windows tests' end-to-end run: a branch's cache isn't readable from
+  # the others, an artifact is
   xtask-windows:
     name: xtask (Windows)
     if: >-
@@ -173,6 +145,7 @@ jobs:
         with:
           tool: cargo-nextest
       - uses: ./.github/actions/xtask-download
+      - uses: ./.github/actions/lacet
       # quiet: the build log then lists what gets compiled, not each crate downloaded
       - &fetch
         name: Fetch crates
@@ -198,7 +171,7 @@ jobs:
         run: cargo clippy --all-targets --timings -- -D warnings
       - name: Save the report (clippy)
         if: matrix.task == 'lint'
-        run: xtask report-build Clippy
+        run: cargo-lacet report-build Clippy
       # the tests, as the CI's test job runs them but for coverage
       - name: Wait for nextest
         wait-all:
@@ -248,7 +221,7 @@ jobs:
         wait-all:
       - name: Save the report (tests)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: xtask report-build Tests --tests "Tests=target/test-output/tests.xml" --tests "End-to-end=target/test-output/e2e.xml"
+        run: cargo-lacet report-build Tests --tests "Tests=target/test-output/tests.xml" --tests "End-to-end=target/test-output/e2e.xml"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -258,7 +231,7 @@ jobs:
 
   windows:
     name: Windows (MSI and portable zip)
-    needs: [plan, xtask-windows]
+    needs: plan
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -277,7 +250,7 @@ jobs:
           dotnet tool install --global wix --version "7.*"
           "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append
           & "$env:USERPROFILE\.dotnet\tools\wix.exe" eula accept wix7
-      - uses: ./.github/actions/xtask-download
+      - uses: ./.github/actions/lacet
       - *fetch
       - name: Wait for WiX
         wait-all:
@@ -290,7 +263,7 @@ jobs:
           CARGO_PROFILE_FAST_STRIP: "true"
           CARGO_PROFILE_FAST_DEBUG: "false"
           CARGO_PROFILE_FAST_INCREMENTAL: "false"
-        run: xtask build-windows --as-version "$VERSION" $FAST --report
+        run: cargo-lacet build windows --as-version "$VERSION" $FAST --report
       - uses: actions/upload-artifact@v7
         with:
           name: report-windows
@@ -322,7 +295,7 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-deb
-      - uses: ./.github/actions/xtask-download
+      - uses: ./.github/actions/lacet
       # a stable release's notes: its section of CHANGELOG.md, checked before anything is built
       - name: Release notes
         if: ${{ !contains(needs.plan.outputs.version, '-') }}
@@ -330,7 +303,7 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           mkdir -p target/notes
-          xtask release-notes "$VERSION" > target/notes/release-notes.md
+          cargo-lacet release-notes "$VERSION" > target/notes/release-notes.md
       - if: ${{ !contains(needs.plan.outputs.version, '-') }}
         uses: actions/upload-artifact@v7
         with:
@@ -360,7 +333,7 @@ jobs:
           CARGO_PROFILE_FAST_STRIP: "true"
           CARGO_PROFILE_FAST_DEBUG: "false"
           CARGO_PROFILE_FAST_INCREMENTAL: "false"
-        run: xtask build-linux --as-version "$VERSION" $FAST --report
+        run: cargo-lacet build linux --as-version "$VERSION" $FAST --report
       - uses: actions/upload-artifact@v7
         with:
           name: report-linux
@@ -452,7 +425,7 @@ jobs:
             gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
           fi
 
-  # one summary for the whole run, from the reports the jobs saved (`cargo xtask report-build`)
+  # one summary for the whole run, from the reports the jobs saved (`cargo lacet report-build`)
   summary:
     name: Summary
     needs: [plan, test, windows, linux]
@@ -464,10 +437,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.plan.outputs.sha || github.sha }}
-      - if: needs.plan.result == 'success'
-        uses: ./.github/actions/xtask-download
-      - if: needs.plan.result != 'success'
-        uses: ./.github/actions/xtask
+      - uses: ./.github/actions/lacet
       - uses: actions/download-artifact@v8
         with:
           pattern: report-*
@@ -481,4 +451,4 @@ jobs:
           title="🚀 Release v$VERSION"
           [[ "$TRY" == true ]] && title="🧪 Try build v$VERSION"
           [[ -z "$VERSION" ]] && title="🚀 Release request $GITHUB_REF_NAME"
-          xtask report "$title" --dir reports
+          cargo-lacet report "$title" --dir reports

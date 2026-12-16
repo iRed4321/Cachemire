@@ -1,6 +1,6 @@
 name: CI
 
-# The checks of a pull request (those main's rules require: `cargo ship setup`) and of every push to main
+# The checks of a pull request (those main's rules require: `cargo lacet setup`) and of every push to main
 # and next; releases run their own tests (release.yml).
 on:
   pull_request:
@@ -33,7 +33,7 @@ defaults:
 
 jobs:
   # each OS twice, in parallel: `lint` (format, dependencies, Clippy) and `test` (the tests and their
-  # coverage); each its own runner and cache. `main` requires the four checks (`cargo ship setup`)
+  # coverage); each its own runner and cache. `main` requires the four checks (`cargo lacet setup`)
   test:
     name: ${{ matrix.task == 'lint' && 'Lint' || 'Test' }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -124,8 +124,10 @@ jobs:
           key: ${{ matrix.task }}
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' }}
-      # the xtask binary, built once per version of its sources (every job of the OS, in all workflows)
+      # the xtask binary, built once per version of its sources (every job of the OS, in all workflows), and cargo-lacet
       - uses: ./.github/actions/xtask
+        if: env.CODE
+      - uses: ./.github/actions/lacet
         if: env.CODE
       # quiet: the build log then lists what gets compiled, not each crate downloaded
       - name: Fetch crates
@@ -160,7 +162,7 @@ jobs:
         run: cargo clippy --all-targets --timings -- -D warnings
       - name: Save the report (clippy)
         if: env.CODE && matrix.task == 'lint'
-        run: xtask report-build Clippy
+        run: cargo-lacet report-build Clippy
 
       # test: the tools installed in the background above (and the runner's description)
       - name: Wait for the tools
@@ -232,7 +234,7 @@ jobs:
       - name: Save the report (tests)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          xtask report-build Tests --coverage target/test-output/coverage.json --tests "Tests=target/test-output/tests.xml" --tests "End-to-end=target/test-output/e2e.xml"
+          cargo-lacet report-build Tests --coverage target/test-output/coverage.json --tests "Tests=target/test-output/tests.xml" --tests "End-to-end=target/test-output/e2e.xml"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && env.CODE }}
         with:
@@ -240,7 +242,7 @@ jobs:
           path: target/reports/
           retention-days: 5
 
-  # one summary for the whole run, from the reports the jobs saved (`cargo xtask report-build`)
+  # one summary for the whole run, from the reports the jobs saved (`cargo lacet report-build`)
   summary:
     name: Summary
     needs: [test]
@@ -251,7 +253,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/xtask
+      - uses: ./.github/actions/lacet
       - uses: actions/download-artifact@v8
         with:
           pattern: report-*
@@ -262,4 +264,4 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           if [[ -n "$PR" ]]; then title="🔍 Pull request #$PR"; else title="🔍 ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}"; fi
-          xtask report "$title" --dir reports
+          cargo-lacet report "$title" --dir reports

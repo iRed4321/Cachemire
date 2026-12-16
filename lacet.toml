@@ -1,0 +1,39 @@
+# What `cargo lacet` releases and how it packages it (https://github.com/iRed4321/lacet, docs/releasing.md)
+
+# the package released: its version is the release's, its binary the one packaged
+package = "cachemire"
+# the start of the packages' file names: Cachemire-3.5.0-x64.msi
+name = "Cachemire"
+
+[github]
+# the checks a pull request into main must pass: the CI's lint and tests, on each OS (`cargo lacet setup`)
+checks = ["Lint (ubuntu-latest)", "Lint (windows-latest)", "Test (ubuntu-latest)", "Test (windows-latest)"]
+# the secret the Dependencies workflow pushes with, so that its pushes start the checks
+token = "RENOVATE_TOKEN"
+
+[linux]
+desktop = "resources/cachemire.desktop"
+icon = "resources/icon.png"
+icon-svg = "resources/icon.svg"
+
+[flatpak]
+id = "io.github.ired4321.Cachemire"
+runtime = "26.08"
+metainfo = "resources/cachemire.metainfo.xml"
+# the network, the display, the keyring (Secret Service), and the SSH, AWS and Kubernetes files the app
+# reads (AWS's SSO cache is written). Files picked in a dialog go through the portal
+permissions = [
+    "--share=network",
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--talk-name=org.freedesktop.secrets",
+    "--filesystem=~/.ssh:ro",
+    "--filesystem=~/.aws:create",
+    "--filesystem=~/.kube:ro",
+]
+
+[windows]
+wxs = "resources/cachemire.wxs"
+# beside the executable in the portable zip: the app then keeps its data in a `data` folder beside it
+portable-file = "portable"

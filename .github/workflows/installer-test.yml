@@ -31,6 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/xtask
+      - uses: ./.github/actions/lacet
       - name: Install WiX
         shell: pwsh
         run: |

@@ -66,7 +66,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
-# `cargo xtask build-deb` (cargo-deb): the .deb layout
+# `cargo lacet build deb` (cargo-deb): the .deb layout
 [package.metadata.deb]
 maintainer = "Léo Parent <leoparentperso@gmail.com>"
 section = "database"

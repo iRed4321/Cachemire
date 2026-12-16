@@ -1,5 +1,5 @@
 # `cargo nextest run --profile ci`: every test runs, failures or not, and the results go to
-# target/nextest/ci/junit.xml for the CI report (`cargo xtask report-build --tests`)
+# target/nextest/ci/junit.xml for the CI report (`cargo lacet report-build --tests`)
 [profile.ci]
 fail-fast = false
 # a test still running after 5 minutes is stopped (and named): a hang fails the run instead of stalling it

@@ -112,7 +112,8 @@ doctests.
 - `crates/cachemire/src/`: one module per feature, each with an `init` called from `main`.
 - `crates/cachemire-core/src/`: the library.
 - `resources/lang/`: translations (`app.yml` for Rust messages, `.po` files for `.slint` texts).
-- `crates/xtask/`: project tooling (`cargo xtask i18n`, `cargo ship`, end-to-end runs).
+- `crates/xtask/`: project tooling (`cargo xtask i18n`, end-to-end runs, the wiki).
+- `lacet.toml`: how `cargo lacet` ([lacet](https://github.com/iRed4321/lacet)) releases and packages the app.
 
 The working rules of the repository (no tests unless asked, comment length, changelog, translation
 workflow) are in `CLAUDE.md` at the repository root and in each crate.

@@ -145,7 +145,7 @@ Ajoutez une connexion depuis la barre de titre (**Nouvelle connexion…**), sél
 
 `cargo test` lance les tests unitaires et ceux de l'interface sans fenêtre. `cargo xtask e2e` lance les tests de bout en bout : l'application et son cœur face à un serveur Redis jetable, un `redis-server` (ou `valkey-server`) local s'il y en a un, sinon le `redis:7.4-alpine` de Docker, sinon sous Windows le `redis-server` de WSL. Chaque test prend une base vidée rien que pour lui.
 
-Les installeurs se construisent avec `cargo xtask build-windows` (MSI et zip portable), `cargo xtask build-deb`, `cargo xtask build-appimage` et `cargo xtask build-flatpak` (ou les trois à partir d'une seule compilation avec `cargo xtask build-linux`).
+Les installeurs se construisent avec `cargo lacet build windows` (MSI et zip portable), `cargo lacet build deb`, `cargo lacet build appimage` et `cargo lacet build flatpak` (ou les trois à partir d'une seule compilation avec `cargo lacet build linux`), [lacet](https://github.com/iRed4321/lacet) s'installant avec `cargo install --git https://github.com/iRed4321/lacet cargo-lacet --locked`.
 
 Pour essayer le MSI seul, `cargo xtask build-installer-test --version 1.2.0` y met une application factice, rapide à compiler, à la version voulue ; sur GitHub, lancez le workflow *Installer test* et téléchargez son artefact.
 

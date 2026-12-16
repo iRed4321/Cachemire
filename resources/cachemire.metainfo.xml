@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- What software centers show of the Flatpak (`cargo xtask build-flatpak`, which fills in <releases/>) -->
+<!-- What software centers show of the Flatpak (`cargo lacet build flatpak`, which fills in <releases/>) -->
 <component type="desktop-application">
   <id>io.github.ired4321.Cachemire</id>
   <metadata_license>CC0-1.0</metadata_license>
