@@ -1,6 +1,6 @@
 //! `cargo xtask e2e`: the end-to-end tests, against a throwaway Redis server and cluster started
-//! for them: `redis-server` (or Valkey, Memurai) on the PATH, else Docker, else `redis-server` in
-//! WSL (the server only). The tests read where they are from `CACHEMIRE_E2E_REDIS` and `CACHEMIRE_E2E_CLUSTER`.
+//! for them ([`Via`]: Docker, else `redis-server` or the like on the PATH, else `redis-server` in WSL, the
+//! server only). The tests read where they are from `CACHEMIRE_E2E_REDIS` and `CACHEMIRE_E2E_CLUSTER`.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -34,6 +34,56 @@ const FILTER: &str = "test(/(^|::)e2e::/)";
 /// [`FILTER`] without the cluster's tests, when no cluster could be started.
 const FILTER_NO_CLUSTER: &str = "test(/(^|::)e2e::/) and not test(/(^|::)e2e::cluster::/)";
 
+/// How the tests' server and cluster are started (`--server`).
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum Via {
+    /// Docker when it runs Linux containers, else a server on the PATH, else WSL's
+    Auto,
+    /// A `redis:7.4-alpine` container
+    Docker,
+    /// `redis-server`, `valkey-server` or `memurai` on the PATH
+    Native,
+    /// `redis-server` in WSL (Windows; the server only, the cluster's tests are skipped)
+    Wsl,
+}
+
+impl Via {
+    /// The ways tried, in order.
+    fn order(self) -> &'static [Via] {
+        match self {
+            Via::Auto => &[Via::Docker, Via::Native, Via::Wsl],
+            Via::Docker => &[Via::Docker],
+            Via::Native => &[Via::Native],
+            Via::Wsl => &[Via::Wsl],
+        }
+    }
+
+    /// The error when none of [`Via::order`] is there, naming what `cluster` needs (a server or a cluster).
+    fn missing(self, cluster: bool) -> String {
+        let (what, variable) = if cluster { ("cluster", E2E_CLUSTER) } else { ("server", E2E_REDIS) };
+        let wsl = if cfg!(windows) { ", or redis-server in WSL" } else { "" };
+        match self {
+            Via::Auto => format!(
+                "no Redis {what} to start: install Docker, or redis-server (or valkey-server){wsl}, or set {variable} \
+                 to one the tests may write into"
+            ),
+            Via::Docker => "--server docker: Docker doesn't answer, or doesn't run Linux containers".to_string(),
+            Via::Native => "--server native: no redis-server, valkey-server nor memurai on the PATH".to_string(),
+            Via::Wsl => "--server wsl: no redis-server in WSL".to_string(),
+        }
+    }
+}
+
+/// The first of `redis-server`, `valkey-server` and `memurai` on the PATH.
+fn native_server() -> Option<&'static str> {
+    ["redis-server", "valkey-server", "memurai"].into_iter().find(|program| works(program, "--version"))
+}
+
+/// Whether WSL (on Windows) has a `redis-server`.
+fn wsl_has_redis() -> bool {
+    cfg!(windows) && Command::new("wsl").args(["-e", "sh", "-c", "command -v redis-server"]).output().is_ok_and(|o| o.status.success())
+}
+
 /// A server started for the tests, stopped when dropped.
 enum Server {
     Process(Child),
@@ -54,7 +104,7 @@ impl Drop for Server {
     }
 }
 
-pub fn run_task(extra: Vec<String>) -> Result<()> {
+pub fn run_task(via: Via, extra: Vec<String>) -> Result<()> {
     let given = std::env::var(E2E_REDIS).ok().filter(|url| !url.is_empty());
     let (url, server) = match given {
         Some(url) => {
@@ -63,7 +113,7 @@ pub fn run_task(extra: Vec<String>) -> Result<()> {
         }
         None => {
             let port = free_port()?;
-            let server = start(port)?;
+            let server = start(port, via)?;
             let url = format!("redis://127.0.0.1:{port}");
             wait_until_up(port)?;
             println!("Redis is up at {url}");
@@ -78,7 +128,7 @@ pub fn run_task(extra: Vec<String>) -> Result<()> {
         }
         None => {
             let nodes = cluster_ports()?;
-            match start_cluster(&nodes)? {
+            match start_cluster(&nodes, via)? {
                 Some(servers) => {
                     let ports: Vec<u16> = nodes.iter().map(|(port, _)| *port).collect();
                     form_cluster(&nodes).inspect_err(|_| print_cluster_logs(&nodes))?;
@@ -130,36 +180,35 @@ fn free_port() -> Result<u16> {
     listener.local_addr().map(|a| a.port()).map_err(|e| format!("can't find a free port: {e}"))
 }
 
-/// Starts a server on `port` the first way this machine allows.
-fn start(port: u16) -> Result<Server> {
+/// Starts a server on `port` the first way of `via` this machine allows.
+fn start(port: u16, via: Via) -> Result<Server> {
     let port_text = port.to_string();
     let native = ["--port", &port_text, "--bind", "127.0.0.1"];
-    for program in ["redis-server", "valkey-server", "memurai"] {
-        if works(program, "--version") {
-            println!("Starting {program} on port {port}");
-            let child = Command::new(program).args(native).args(SERVER_ARGS).stdout(Stdio::null()).spawn();
-            return child.map(Server::Process).map_err(|e| format!("could not start {program}: {e}"));
+    for &way in via.order() {
+        match way {
+            Via::Docker if docker_runs_linux() => {
+                let name = format!("cachemire-e2e-{port}");
+                println!("Starting {IMAGE} in Docker on port {port} (container {name})");
+                let published = format!("127.0.0.1:{port}:6379");
+                run(Command::new("docker")
+                    .args(["run", "--detach", "--rm", "--name", &name, "--publish", &published, IMAGE, "redis-server"])
+                    .args(SERVER_ARGS))?;
+                return Ok(Server::Container(name));
+            }
+            Via::Native if let Some(program) = native_server() => {
+                println!("Starting {program} on port {port}");
+                let child = Command::new(program).args(native).args(SERVER_ARGS).stdout(Stdio::null()).spawn();
+                return child.map(Server::Process).map_err(|e| format!("could not start {program}: {e}"));
+            }
+            Via::Wsl if wsl_has_redis() => {
+                println!("Starting redis-server in WSL on port {port}");
+                let child = Command::new("wsl").args(["-e", "redis-server"]).args(native).args(SERVER_ARGS).stdout(Stdio::null()).spawn();
+                return child.map(Server::Process).map_err(|e| format!("could not start redis-server in WSL: {e}"));
+            }
+            _ => {}
         }
     }
-    if docker_runs_linux() {
-        let name = format!("cachemire-e2e-{port}");
-        println!("Starting {IMAGE} in Docker on port {port} (container {name})");
-        let published = format!("127.0.0.1:{port}:6379");
-        run(Command::new("docker")
-            .args(["run", "--detach", "--rm", "--name", &name, "--publish", &published, IMAGE, "redis-server"])
-            .args(SERVER_ARGS))?;
-        return Ok(Server::Container(name));
-    }
-    if cfg!(windows) && Command::new("wsl").args(["-e", "sh", "-c", "command -v redis-server"]).output().is_ok_and(|o| o.status.success()) {
-        println!("Starting redis-server in WSL on port {port}");
-        let child = Command::new("wsl").args(["-e", "redis-server"]).args(native).args(SERVER_ARGS).stdout(Stdio::null()).spawn();
-        return child.map(Server::Process).map_err(|e| format!("could not start redis-server in WSL: {e}"));
-    }
-    Err(format!(
-        "no Redis server to start: install redis-server (or valkey-server), or Docker{}, \
-         or set {E2E_REDIS} to a server whose databases the tests may empty",
-        if cfg!(windows) { ", or redis-server in WSL" } else { "" }
-    ))
+    Err(via.missing(false))
 }
 
 /// The client and cluster bus ports of each node of the tests' cluster, all different.
@@ -174,63 +223,65 @@ fn cluster_ports() -> Result<Vec<(u16, u16)>> {
     Ok(ports.chunks(2).map(|pair| (pair[0], pair[1])).collect())
 }
 
-/// Starts each node of the tests' cluster, `(port, bus port)`, the first way this machine allows:
-/// all of them in one Docker container, which publishes their ports. `None` with WSL alone (WSL 1
-/// on CI runners, where a cluster can stall the whole machine): the cluster's tests are skipped.
-fn start_cluster(nodes: &[(u16, u16)]) -> Result<Option<Vec<Server>>> {
+/// Starts each node of the tests' cluster, `(port, bus port)`, the first way of `via` this machine allows
+/// (in Docker, all of them in one container, which publishes their ports). `None` with WSL (WSL 1 on CI
+/// runners, where a cluster can stall the whole machine): the cluster's tests are skipped.
+fn start_cluster(nodes: &[(u16, u16)], via: Via) -> Result<Option<Vec<Server>>> {
     let node_args = |port: u16, bus: u16, nodes_file: String| {
         let mut args: Vec<String> = ["--port", &port.to_string(), "--cluster-port", &bus.to_string()].map(String::from).to_vec();
         args.extend(["--cluster-config-file".to_string(), nodes_file]);
         args.extend(CLUSTER_ARGS.map(String::from));
         args
     };
-    for program in ["redis-server", "valkey-server", "memurai"] {
-        if works(program, "--version") {
-            let dir = cluster_dir(nodes[0].0);
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
-            println!("Starting a cluster of {} {program} on ports {nodes:?} (files in {})", nodes.len(), dir.display());
-            let mut servers = Vec::new();
-            for &(port, bus) in nodes {
-                let nodes_file = dir.join(format!("nodes-{port}.conf")).display().to_string();
-                let log_file = dir.join(format!("node-{port}.log")).display().to_string();
-                let child = Command::new(program)
-                    .args(["--bind", "127.0.0.1", "--logfile", &log_file])
-                    .args(node_args(port, bus, nodes_file))
-                    .stdout(Stdio::null())
-                    .spawn();
-                servers.push(child.map(Server::Process).map_err(|e| format!("could not start {program}: {e}"))?);
+    for &way in via.order() {
+        match way {
+            Via::Docker if docker_runs_linux() => {
+                let name = format!("cachemire-e2e-cluster-{}", nodes[0].0);
+                println!("Starting a cluster of {} nodes in Docker ({IMAGE}) on ports {nodes:?} (container {name})", nodes.len());
+                let mut script = String::new();
+                for &(port, bus) in nodes {
+                    let args = node_args(port, bus, format!("nodes-{port}.conf"))
+                        .iter()
+                        .map(|arg| format!("'{arg}'"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    script.push_str(&format!("redis-server {args} --daemonize yes && "));
+                }
+                script.push_str("exec tail -f /dev/null");
+                let mut docker = Command::new("docker");
+                docker.args(["run", "--detach", "--rm", "--name", &name]);
+                for &(port, _) in nodes {
+                    docker.args(["--publish", &format!("127.0.0.1:{port}:{port}")]);
+                }
+                run(docker.args([IMAGE, "sh", "-c", &script]))?;
+                return Ok(Some(vec![Server::Container(name)]));
             }
-            return Ok(Some(servers));
+            Via::Native if let Some(program) = native_server() => {
+                let dir = cluster_dir(nodes[0].0);
+                let _ = std::fs::remove_dir_all(&dir);
+                std::fs::create_dir_all(&dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
+                println!("Starting a cluster of {} {program} on ports {nodes:?} (files in {})", nodes.len(), dir.display());
+                let mut servers = Vec::new();
+                for &(port, bus) in nodes {
+                    let nodes_file = dir.join(format!("nodes-{port}.conf")).display().to_string();
+                    let log_file = dir.join(format!("node-{port}.log")).display().to_string();
+                    let child = Command::new(program)
+                        .args(["--bind", "127.0.0.1", "--logfile", &log_file])
+                        .args(node_args(port, bus, nodes_file))
+                        .stdout(Stdio::null())
+                        .spawn();
+                    servers.push(child.map(Server::Process).map_err(|e| format!("could not start {program}: {e}"))?);
+                }
+                return Ok(Some(servers));
+            }
+            Via::Wsl if wsl_has_redis() => {
+                println!("No Redis cluster in WSL: the cluster's tests are skipped (set {E2E_CLUSTER} to run them against one)");
+                return Ok(None);
+            }
+            _ => {}
         }
     }
-    if docker_runs_linux() {
-        let name = format!("cachemire-e2e-cluster-{}", nodes[0].0);
-        println!("Starting a cluster of {} nodes in Docker ({IMAGE}) on ports {nodes:?} (container {name})", nodes.len());
-        let mut script = String::new();
-        for &(port, bus) in nodes {
-            let args =
-                node_args(port, bus, format!("nodes-{port}.conf")).iter().map(|arg| format!("'{arg}'")).collect::<Vec<_>>().join(" ");
-            script.push_str(&format!("redis-server {args} --daemonize yes && "));
-        }
-        script.push_str("exec tail -f /dev/null");
-        let mut docker = Command::new("docker");
-        docker.args(["run", "--detach", "--rm", "--name", &name]);
-        for &(port, _) in nodes {
-            docker.args(["--publish", &format!("127.0.0.1:{port}:{port}")]);
-        }
-        run(docker.args([IMAGE, "sh", "-c", &script]))?;
-        return Ok(Some(vec![Server::Container(name)]));
-    }
-    if cfg!(windows) && Command::new("wsl").args(["-e", "sh", "-c", "command -v redis-server"]).output().is_ok_and(|o| o.status.success()) {
-        println!("No Redis cluster in WSL: the cluster's tests are skipped (set {E2E_CLUSTER} to run them against one)");
-        return Ok(None);
-    }
-    Err(format!(
-        "no Redis cluster to start: install redis-server (or valkey-server), or Docker{}, \
-         or set {E2E_CLUSTER} to a node of a cluster the tests may write keys into",
-        if cfg!(windows) { ", or redis-server in WSL" } else { "" }
-    ))
+    Err(via.missing(true))
 }
 
 /// Where the nodes of a cluster started here keep their nodes files and logs: the system's temporary

@@ -91,8 +91,10 @@ Both e2e suites are `#[ignore = "needs a Redis server: cargo xtask e2e"]` (the c
 `cargo xtask e2e` (`crates/xtask/src/e2e.rs`):
 
 1. If `CACHEMIRE_E2E_REDIS` is set it uses that server (whose databases the tests empty).
-2. Otherwise it picks a free port and starts, in this order, a local `redis-server` (Valkey, Memurai) on the PATH, a Docker
-   container (`redis:7.4-alpine`), or a `redis-server` in WSL. The server runs with 10 000 databases and
+2. Otherwise it picks a free port and starts, in this order, a Docker container (`redis:7.4-alpine`, when
+   Docker runs Linux containers), a local `redis-server` (Valkey, Memurai) on the PATH, or a `redis-server` in
+   WSL. `--server docker|native|wsl` keeps to one of them (`e2e::Via`); CI passes `native`, as Docker Hub
+   refuses the runners' anonymous pulls past a rate limit. The server runs with 10 000 databases and
    no persistence.
 3. It waits until the server answers, then runs `cargo nextest run --run-ignored only -E 'test(/(^|::)e2e::/)'`
    (every test inside an `e2e` module of either crate) with the URL in the environment; without nextest it
@@ -131,7 +133,7 @@ cargo deny check                   (Linux): advisories, licences, sources
 cargo clippy --all-targets -- -D warnings
 cargo nextest run --no-run         build the tests, under cargo-llvm-cov's environment
 cargo nextest run --profile ci     unit + headless UI tests; results to target/nextest/ci/junit.xml
-xtask e2e -- --profile ci          end-to-end tests (Windows: a native Redis build on the PATH)
+xtask e2e --server native -- --profile ci-e2e   end-to-end tests (Ubuntu's redis-server; Windows: a native build)
 cargo llvm-cov report              coverage, test-only files excluded
 ```
 
@@ -147,7 +149,7 @@ them, so CI never runs them (the core crate's rule that wiki code blocks are ```
 | any Rust change | `cargo test`, then `cargo fmt --all`; last step before handing back: `cargo build --profile fast` |
 | `.slint` text (`@tr`) | `cargo xtask i18n` until nothing is untranslated; `i18n/tests.rs` is the safety net |
 | a new `t!` message or error variant | add the `app.yml` entry (tests fail otherwise) |
-| session, search, redisql execution, connection code | also `cargo xtask e2e` (needs Redis, Docker or WSL) |
+| session, search, redisql execution, connection code | also `cargo xtask e2e` (needs Docker, Redis or WSL) |
 | UI layout or callbacks | `cargo test` runs the headless tests; the project does not check the UI by launching the app |
 | docs or wiki | `cargo wiki` (alias for `cargo doc --no-deps --document-private-items`): broken intra-doc links fail |
 

@@ -31,7 +31,8 @@ OS keyring, Redisql query language. UI text is English + French.
 
 - Build/run: `cargo build --profile fast` / `cargo run --profile fast` (release without LTO, in `target/fast/`).
 - Test: `cargo test` (headless Slint UI tests in `crates/cachemire/src/ui_tests/` included).
-- E2E: `cargo xtask e2e` (needs redis-server, valkey-server, Docker or WSL; forwards args to nextest).
+- E2E: `cargo xtask e2e` (Docker, else redis-server/valkey-server, else WSL; `--server docker|native|wsl` picks one;
+  forwards args after `--` to nextest). CI uses `--server native`: Docker Hub rate-limits the runners' pulls.
 - Lint (CI): `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo deny check`.
 - Wiki (rustdoc guide + code docs of both crates): `cargo wiki --open` (= `cargo xtask wiki`); check links with
   `RUSTDOCFLAGS='-D warnings' cargo wiki`. Diagrams: ```` ```mermaid ```` (drawn in the browser) or ```` ```dot ```` (needs Graphviz).

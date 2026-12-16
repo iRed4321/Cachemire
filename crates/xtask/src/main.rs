@@ -22,9 +22,12 @@ struct Cli {
 enum Task {
     /// Extract the UI texts and merge them into each language's .po
     I18n,
-    /// Run the end-to-end tests against a throwaway Redis server and cluster: a local redis-server,
-    /// else Docker, else WSL's (or the ones `CACHEMIRE_E2E_REDIS` and `CACHEMIRE_E2E_CLUSTER` name)
+    /// Run the end-to-end tests against a throwaway Redis server and cluster: in Docker, else a local
+    /// redis-server, else WSL's (or the ones `CACHEMIRE_E2E_REDIS` and `CACHEMIRE_E2E_CLUSTER` name)
     E2e {
+        /// How to start the server and cluster
+        #[arg(long, value_enum, default_value = "auto")]
+        server: e2e::Via,
         /// More arguments for `cargo nextest run` (`-- --profile ci`, `-- --no-fail-fast`)
         #[arg(last = true)]
         nextest_args: Vec<String>,
@@ -52,7 +55,7 @@ enum Task {
 fn main() {
     let result = match Cli::parse().task {
         Task::I18n => i18n::run_task(),
-        Task::E2e { nextest_args } => e2e::run_task(nextest_args),
+        Task::E2e { server, nextest_args } => e2e::run_task(server, nextest_args),
         Task::BuildInstallerTest { version } => installer_test::run_task(&version),
         Task::Wiki { open } => wiki::run_task(open),
         Task::Install { skip_binary } => install::run_task(skip_binary),

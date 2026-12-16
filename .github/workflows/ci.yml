@@ -167,8 +167,20 @@ jobs:
       # test: the tools installed in the background above (and the runner's description)
       - name: Wait for the tools
         wait-all:
-      # the e2e tests' Redis on Windows (no Linux containers there): a native build, which `cargo xtask e2e`
-      # takes first, unzipped in the background during the tests' build. Not WSL: it can lock the runner up
+      # the e2e tests' Redis on Linux: Ubuntu's package, not Docker Hub's image, whose anonymous pulls
+      # it refuses past a rate limit (`xtask e2e --server native` below)
+      - name: Install Redis (Linux)
+        if: env.CODE && matrix.task == 'test' && runner.os == 'Linux'
+        background: true
+        timeout-minutes: 10
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo -E apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends redis-server
+          redis-server --version
+      # the e2e tests' Redis on Windows (no Linux containers there): a native build, unzipped in the
+      # background during the tests' build. Not WSL: it can lock the runner up
       - name: Install Redis
         if: env.CODE && matrix.task == 'test' && runner.os == 'Windows'
         background: true
@@ -194,7 +206,7 @@ jobs:
         run: |
           eval "$(cargo llvm-cov show-env --sh)"
           cargo nextest run --no-run --timings
-      # Redis's install (none on Linux, where this returns at once)
+      # Redis's install
       - name: Wait for Redis
         wait-all:
       # the tests the "Tests" step skips, against a Redis server started for them, in the background
@@ -208,7 +220,7 @@ jobs:
           mkdir -p target/test-output
           rm -f target/nextest/ci-e2e/junit.xml
           if [[ $RUNNER_OS == Windows ]]; then PATH="$(cygpath -u "$RUNNER_TEMP")/redis:$PATH"; fi
-          xtask e2e -- --profile ci-e2e || failed=1
+          xtask e2e --server native -- --profile ci-e2e || failed=1
           if [[ -f target/nextest/ci-e2e/junit.xml ]]; then cp target/nextest/ci-e2e/junit.xml target/test-output/e2e.xml; fi
           exit ${failed:-0}
       # every test, the headless UI ones (the real window on Slint's software renderer) included;
