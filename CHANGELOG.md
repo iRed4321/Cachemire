@@ -6,71 +6,42 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ### Added
 
-- **Connection list**: a setting (General) only shows the pinned AWS connections of the current AWS profile; the other pinned connections always show
-- **AppImage**: AppImageUpdate and similar tools can update it, from the version after this one
-- **Connection list**: drag a pinned connection or AWS profile to move it among the others
-- **Settings**: a button in About opens the log folder, and the Experimental page is now called Advanced
-- **Notifications**: messages in the window's bottom right corner, sliding out when dismissed or, without a button, after 5 seconds without the pointer on them: Cachemire was updated (with a link to the release), a key export ended, something failed, a link can't be opened yet, the install was switched
-- **Updates**: an update found at startup is offered in a notification, with its install button on Windows, instead of opening Settings; the last connection no longer waits for it
-- **Windows**: a first install is now for you only, with no administrator prompt; a box on its first page installs for every user
-- **Windows**: Settings, About can switch between an install for every user and one for you only, which needs no administrator to update
-- **Windows**: with an install for you only, or the portable version, updates can download and install themselves in the background
-- **Windows**: an update installed in the background puts a "Restart to update" button in the title bar, which opens the new version
-- **Table view**: edit a cell with the pencil shown on the selected one, or F2; only that cell changes in the value
-- **Theme**: pick a dark and a light theme; following the system (the default), Cachemire switches between them as its mode changes, or stays dark or light
-- **Kubernetes**: a setting (Tunnels) picks the image of the temporary relay pods of connections that name none
-- **Linux**: a Flatpak bundle is released beside the .deb and the AppImage
-- **Connections**: "Save and open" in the new connection form saves the connection and connects to it at once
+- **Notifications**: messages in the window's bottom right corner report updates, finished exports and failures
+- **Updates**: an update found at startup is offered in a notification instead of opening Settings
+- **Windows**: Cachemire installs for you only by default, with no administrator prompt; Settings, About switches to an install for every user
+- **Windows**: an install for you only, or the portable version, updates itself in the background, then offers "Restart to update" in the title bar
+- **Linux**: a Flatpak bundle is released beside the .deb and the AppImage, which AppImageUpdate can now update
+- **Theme**: pick a dark and a light theme; following the system, Cachemire switches between them
+- **Table view**: edit a cell in place with its pencil or F2
+- **Connection list**: drag pinned connections and AWS profiles to reorder them; a setting only shows the pinned AWS connections of the current profile
+- **Connections**: "Save and open" in the new connection form saves the connection and connects at once
+- **Kubernetes**: a setting (Tunnels) picks the image of temporary relay pods, busybox 1.38 by default
 
 ### Changed
 
-- **Refresh**: one refresh button, above the key tree, reloads both the keys and the open key; F5 does it too (changeable in Settings, Key bindings)
-- **Key header**: a copy button copies the key's name, in place of the refresh button; clicking the name only selects text now
-- **Key tabs**: when a key can't be loaded, a notification says why
-- **Settings**: the SSH profiles page is now called Tunnels
-- **Scrolling**: lists, pages and editors fade out at an edge with more to scroll to, even while their scroll bar is hidden
-- **Kubernetes**: temporary relay pods run busybox 1.38 by default
+- **Refresh**: one button above the key tree, or F5, reloads both the keys and the open key; the key header gets a copy-name button instead
+- **Scrolling**: lists, pages and editors fade out at an edge with more to scroll to
+- **Settings**: a button in About opens the log folder; SSH profiles is now Tunnels, Experimental is now Advanced
 
 ### Fixes
 
-- **Connection**: going back to a connection during a long export or search no longer reopens it, stopping that work
-- **Connection**: the first click after the server closed an idle connection, or after a sleep, no longer fails
-- **Connection**: switching to another connection stops the key listing still running for the one left
-- **Connection**: switching connection closes the one left, its SSH tunnel or relay pod included, once its work ends
-- **Connection**: connecting or disconnecting no longer fails when the connections file can't be written
-- **Connection form**: the buttons no longer run out of the window when confirming a deletion
-- **Connection import**: connections keep their profile (read-only, tint) and Kubernetes settings through an export and import
-- **Connection list**: pinned connections and AWS profiles can be edited, with a button next to their star
-- **Connection list**: an AWS profile's connections show as soon as they're listed, without reopening the list
-- **Connection profiles**: a deleted or lost profile now leaves its connections read-only; a profile AWS entries use can't be deleted
-- **Export**: "Export every field" and the table's CSV hold the whole key, not only the rows loaded
-- **Export**: the CSV gets a column for every key a row has, not only those all rows share
-- **Export**: JSON exports and copies keep numbers as stored (`10.10`, big integers); the view shows `1.0` and `1e300` as written
-- **Export**: cancelling or failing an export no longer deletes the file it was going to replace
-- **Key tabs**: a hash whose fields expire or are deleted while scrolling no longer repeats or skips fields
-- **Key tabs**: editing or renaming a hash field keeps the field's expiry (Redis 7.4+, Valkey 9)
-- **Key tabs**: listing a big hash's fields on Redis before 7.4 no longer downloads every value
-- **Key tabs**: an internal error while showing a hash page no longer stops the rest of the hash from loading
-- **Key tabs**: a JSON path applied while a hash is still loading keeps every page
-- **Key tabs**: a JSON path that matches nothing says so in the table view, not that there is nothing to show
-- **Key tree**: the right-click menu's delete confirmation fits in French too
-- **Key tree**: a folder delete, rename or new key acts on the connection it was asked on, even after switching
-- **Key tree**: the name dialog stays open while saving; renaming a key not yet saved checks the server first
-- **Key tree**: renaming a big folder is several times faster; a large open folder no longer slows the window
-- **Kubernetes**: after the computer sleeps, EKS and relay pod connections work again at once instead of failing for minutes
+- **Connection**: works at once after a sleep or idle timeout; switching connection stops the old one's work and closes its tunnel
+- **Connection list**: pinned connections and AWS profiles can be edited; AWS connections show as soon as they're listed
+- **Connection profiles**: kept through export and import; a deleted profile leaves its connections read-only
+- **Export**: CSV and "Export every field" hold the whole key, with a column for every field
+- **Export**: JSON keeps numbers as stored; a cancelled or failed export no longer deletes the file it replaces
+- **Key tabs**: big hashes no longer repeat or skip fields, keep field expiry when edited, and list faster before Redis 7.4
+- **Key tree**: folder actions apply to the right connection after switching; renaming a big folder is several times faster
+- **Kubernetes**: EKS and relay pod connections work again right after the computer wakes up
 - **Linux**: the .deb names the system libraries it needs, so it no longer installs where it can't start
-- **Redisql**: picking a completion right after an edit, or on names like `İstanbul`, no longer crashes the app
-- **Redisql**: `SELECT *, id` lists every field instead of an empty `*.*` column
-- **Search**: a key that changes type mid-search no longer hides its 49 neighbours; searches work through cluster proxies
+- **Redisql**: picking a completion no longer crashes the app; `SELECT *, id` lists every field
+- **Search**: a key changing type mid-search no longer hides others; searches work through cluster proxies
 - **Security**: on Linux the data and log folders are now readable by their owner only
-- **Settings**: saving settings and connections no longer pauses the window; a failed save shows a notification
-- **Title bar**: a long address no longer runs out of the connection's details
+- **Settings**: saving no longer pauses the window; a failed save shows a notification
 - **Tunnels**: one failed incoming connection no longer cuts a cluster node off for the rest of the session
-- **Value editor**: a number field changed to text is saved without quotes; Windows line ends survive editing as text
-- **Window**: tooltips and short messages raised from a dialog now show above it, not behind
-- **Window**: Ctrl+W, Ctrl+F, F5 and Ctrl+P no longer act on the window behind an open dialog
-- **Windows**: uninstalling with "delete my data" also removes the saved passwords from the Credential Manager
-- **Windows**: an update from Settings always checks its download, and says if the installer failed or was cancelled
+- **Value editor**: a number field changed to text saves without quotes; Windows line ends survive editing
+- **Window**: shortcuts no longer reach the window behind an open dialog, and its tooltips show above it
+- **Windows**: uninstalling with "delete my data" removes saved passwords; in-app updates check the download and report installer failures
 
 ## 3.4.1 - 2026-12-13
 
