@@ -327,7 +327,6 @@ export component MainWindow inherits Window {
                         vertical-stretch: 1;
                         ctrl-held: root.ctrl-held;
                         clipboard-has-text() => { return root.clipboard-has-text(); }
-                        memory: ConnectionState.view.connected ? ConnectionState.memory : "";
                         view <=> root.sidebar-view;
                         hide-sidebar-clicked => { root.sidebar-hidden = true; }
                         row-context-requested(name, x, y) => {

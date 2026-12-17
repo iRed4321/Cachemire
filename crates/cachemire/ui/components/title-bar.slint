@@ -532,6 +532,8 @@ component DetailLine inherits HorizontalLayout {
 export component ConnectionDetails inherits Rectangle {
     in property <ConnectionView> view: ConnectionState.view;
     in property <bool> read-only: ConnectionState.read-only;
+    // memory used by the server, read every few seconds ("" until known)
+    in property <string> memory: ConnectionState.memory;
     property <bool> lost: !view.connecting && view.status == ConnectionStatus.disconnected;
 
     width: Theme.px(320px);
@@ -592,6 +594,10 @@ export component ConnectionDetails inherits Rectangle {
         if root.view.connected && !root.lost: DetailLine {
             label: @tr("Access");
             value: root.read-only ? @tr("read-only") : @tr("read and write");
+        }
+        if root.view.connected && !root.lost && root.memory != "": DetailLine {
+            label: @tr("Memory");
+            value: @tr("{} used", root.memory);
         }
     }
 }

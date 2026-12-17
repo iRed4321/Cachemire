@@ -576,6 +576,10 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) -> KeyDetail 
         let ctx = ctx.clone();
         move |column, descending| ctx.sort_table(column, descending)
     });
+    window.global::<KeyPanel>().on_matching_columns(|columns, first, query| {
+        let matching = columns.iter().enumerate().filter(|(i, name)| crate::settings::found(&query, if *i == 0 { &first } else { name }));
+        ModelRc::new(VecModel::from(matching.map(|(i, _)| i as i32).collect::<Vec<_>>()))
+    });
 
     KeyDetail(ctx)
 }

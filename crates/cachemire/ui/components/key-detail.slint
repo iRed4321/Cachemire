@@ -438,6 +438,7 @@ export component KeyDetail inherits Rectangle {
             }
         }
         if root.loaded && root.view == KeyView.table: TableView {
+            clipboard-has-text() => { return root.clipboard-has-text(); }
             empty-message: root.json-filter-no-match ? @tr("No field matches this filter") : @tr("Nothing to show as a table: no rows, or the rows share no top-level keys");
             columns: root.table-columns;
             col-widths <=> root.table-col-widths;

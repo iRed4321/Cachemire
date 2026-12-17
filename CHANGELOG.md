@@ -4,6 +4,14 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+### Added
+
+- **Table view**: a Columns tab at the right lists the table's columns, with a filter; a click on one takes the focused cell to that column
+
+### Changed
+
+- **Connection**: the memory the server uses shows in the connection's details, on hovering its name in the title bar, instead of under the keys
+
 ## 3.5.0 - 2026-12-16
 
 ### Added

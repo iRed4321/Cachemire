@@ -338,6 +338,11 @@ left out (icons are, being `Path`s). The conventions:
   row, Space ticks the row, Enter opens it in the fields view. The menu key or Shift+F10 opens the row's
   menu in the tree and the table. The cursor's ring shows only once a key was used, not after a click,
   and the `FocusScope`'s accessible label follows the row it is on.
+- **The table's Columns tab** (`key-detail-table.slint`): a strip down the table's right edge whose button shows
+  or hides `ColumnsPanel` (hidden at start; open and width in the file's `ColumnsTab` global, for the session). Its
+  search field filters it as typed (`KeyPanel.matching-columns`, every word, like Settings' search; Down goes to the
+  list, Enter to the first match). The list is one Tab stop too (Up/Down, Enter, Escape back to the table); a pick puts the focused cell in that column,
+  on its row (else the first in sight), and bumps `TableRow.reveal-tick`, so the cell scrolls into sight again.
 - **Text boxes**: each `TextInput` has an `accessible-label` (the field's label, else its placeholder).
 - **Messages**: a toast, a form's error or test result and the connection pill's status line are
   `accessible-live-region` (`polite`, `assertive` for a form error), so a screen reader reads them when
@@ -386,7 +391,7 @@ left out (icons are, being `Path`s). The conventions:
   against spreadsheet formula injection). Shared by the key panel's table and the query tab.
 - [`crate::server_stats`]: one Tokio task polling `used_memory` every 3 s for the *active* connection,
   only if its pool is open (so it never connects by itself), and only touching the UI when the text
-  changed.
+  changed. The title bar's `ConnectionDetails` (the pill's hover card) shows it, as "Memory".
 - [`crate::value_actions`]: open a value in an external editor (temp file under `cachemire-values`,
   private permissions, files older than a day removed, tries a list of known GUI editors before the OS
   default), copy to clipboard (a process-wide `arboard::Clipboard` on Unix because X11 serves the

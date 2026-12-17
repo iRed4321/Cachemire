@@ -1,6 +1,5 @@
-//! Keeps the "memory used" figure next to the keyspace panel's key count
-//! current for the connected server, on a timer since it changes while the
-//! app just sits there.
+//! Keeps the "memory used" figure of the connection pill's details current for
+//! the connected server, on a timer since it changes while the app just sits there.
 
 use crate::app::App;
 use crate::{ConnectionState, MainWindow};

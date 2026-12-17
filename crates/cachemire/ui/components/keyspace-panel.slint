@@ -492,9 +492,6 @@ export component KeyspacePanel inherits FloatingCard {
     in property <[KeyspaceRowData]> rows: KeyTree.rows;
     in property <string> selected: KeyTree.selected;
     in property <string> footer: KeyTree.footer;
-    // memory used by the connected server ("" hides it), shown at the right
-    // of the footer
-    in property <string> memory: "";
     // full name of the key currently loading ("" when none): that leaf's row
     // shows a spinner in place of its glyph
     in property <string> loading-key: KeyTree.loading-key;
@@ -932,21 +929,12 @@ export component KeyspacePanel inherits FloatingCard {
 
                 HDivider { }
 
-                HorizontalLayout {
-                    spacing: Theme.px(8px);
-                    Text {
-                        text: footer;
-                        font-size: Theme.pt(11px);
-                        color: Theme.text-tertiary;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        overflow: elide;
-                    }
-                    if memory != "": Text {
-                        text: @tr("{} used", memory);
-                        font-size: Theme.pt(11px);
-                        color: Theme.text-tertiary;
-                    }
+                Text {
+                    text: footer;
+                    font-size: Theme.pt(11px);
+                    color: Theme.text-tertiary;
+                    min-width: 0px;
+                    overflow: elide;
                 }
             }
 

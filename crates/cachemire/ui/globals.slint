@@ -624,6 +624,8 @@ export global KeyPanel {
     callback sort-toggled();
     // a table header's triangle was clicked: Rust orders the rows by that column
     callback table-sort-requested(column: int, descending: bool);
+    // the table's columns whose name (the first one's: `first`) holds every word of `query`, by index
+    pure callback matching-columns(columns: [string], first: string, query: string) -> [int];
     // the smart box's list for its text; taking item `index`: a path's key comes back to the
     // box (a negative cursor: the box was acted on instead, its text already updated)
     callback suggest(text: string, cursor: int) -> bool;
