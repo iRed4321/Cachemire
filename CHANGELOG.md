@@ -6,7 +6,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ### Added
 
-- **Table view**: a Columns tab at the right lists the table's columns, with a filter; a click on one takes the focused cell to that column
+- **Table view**: a floating Columns button opens a panel listing the table's columns, with a filter; a click on one takes the focused cell to that column
 
 ### Changed
 

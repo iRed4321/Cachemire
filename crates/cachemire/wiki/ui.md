@@ -338,8 +338,8 @@ left out (icons are, being `Path`s). The conventions:
   row, Space ticks the row, Enter opens it in the fields view. The menu key or Shift+F10 opens the row's
   menu in the tree and the table. The cursor's ring shows only once a key was used, not after a click,
   and the `FocusScope`'s accessible label follows the row it is on.
-- **The table's Columns tab** (`key-detail-table.slint`): a strip down the table's right edge whose button shows
-  or hides `ColumnsPanel` (hidden at start; open and width in the file's `ColumnsTab` global, for the session). Its
+- **The table's Columns panel** (`key-detail-table.slint`): a round `FloatingButton` in the table's bottom right
+  corner (the "back to the top" one stacks above it) shows or hides `ColumnsPanel` (hidden at start; open and width in the file's `ColumnsTab` global, for the session). Its
   search field filters it as typed (`KeyPanel.matching-columns`, every word, like Settings' search; Down goes to the
   list, Enter to the first match). The list is one Tab stop too (Up/Down, Enter, Escape back to the table); a pick puts the focused cell in that column,
   on its row (else the first in sight), and bumps `TableRow.reveal-tick`, so the cell scrolls into sight again.

@@ -1,18 +1,18 @@
 import { Theme } from "theme.slint";
 import { HDivider, HResizeHandle, VScrollBar, HScrollBar, EdgeFade, WheelScroller, CheckBox, IconButton, KeyActivation, FocusRing } from "widgets.slint";
 import { KeyScroll, TableRowData } from "key-detail-types.slint";
-import { ScrollTopButton, SearchField } from "key-detail-widgets.slint";
+import { FloatingButton, ScrollTopButton, SearchField } from "key-detail-widgets.slint";
 import { KeyPanel } from "../globals.slint";
 import { IconPencil, IconSortTriangle, IconColumns } from "icons.slint";
 
-// The Columns tab, shared by every table of the session: whether its panel shows (not at start),
+// The Columns panel, shared by every table of the session: whether it shows (not at start),
 // and the panel's width in zoom-independent px.
 global ColumnsTab {
     in-out property <bool> open: false;
     in-out property <length> width: 220px;
 }
 
-// The Columns tab's panel, at the table's right: the name of every column, filtered by its search
+// The Columns panel, at the table's right: the name of every column, filtered by its search
 // field as it's typed. A click, or Enter on the keyboard's cursor, takes the table's focus to
 // that column (`picked`).
 component ColumnsPanel inherits Rectangle {
@@ -1043,10 +1043,22 @@ export component TableView inherits Rectangle {
                                 offset: table-flick.content-x;
                                 backdrop: Theme.bg-panel;
                             }
-                            // once scrolled down a little: back to the first row
-                            if root.view-top > Theme.px(120px): ScrollTopButton {
+                            // shows or hides the Columns panel, in the bottom right corner
+                            columns-button := FloatingButton {
                                 x: parent.width - self.width - Theme.px(25px);
                                 y: parent.height - self.height - Theme.px(23px);
+                                active: ColumnsTab.open;
+                                hint: ColumnsTab.open ? @tr("Hide the columns") : @tr("Columns");
+                                clicked => { ColumnsTab.open = !ColumnsTab.open; }
+                                IconColumns {
+                                    size: Theme.icon-sm;
+                                    tint: ColumnsTab.open ? Theme.accent-blue : columns-button.hovered ? Theme.text-primary : Theme.text-secondary;
+                                }
+                            }
+                            // once scrolled down a little, above it: back to the first row
+                            if root.view-top > Theme.px(120px): ScrollTopButton {
+                                x: columns-button.x;
+                                y: columns-button.y - self.height - Theme.px(10px);
                                 clicked => { table-flick.content-y = 0px; }
                             }
                         }
@@ -1077,21 +1089,6 @@ export component TableView inherits Rectangle {
                 clipboard-has-text() => { return root.clipboard-has-text(); }
                 init => { root.columns-typing = false; }
                 changed typing => { root.columns-typing = self.typing; }
-            }
-            // the tab itself: a strip down the table's right edge, its button showing or hiding the panel
-            Rectangle {
-                width: Theme.px(34px);
-                background: Theme.bg-panel;
-                Rectangle { x: 0px; width: 1px; height: parent.height; background: Theme.border; }
-                IconButton {
-                    x: (parent.width - self.width) / 2 + 0.5px;
-                    y: Theme.px(10px);
-                    box-size: Theme.px(26px);
-                    active: ColumnsTab.open;
-                    hint: ColumnsTab.open ? @tr("Hide the columns") : @tr("Columns");
-                    clicked => { ColumnsTab.open = !ColumnsTab.open; }
-                    IconColumns { size: Theme.icon-sm; tint: ColumnsTab.open ? Theme.text-primary : Theme.text-tertiary; }
-                }
             }
         }
     }

@@ -4,28 +4,28 @@ import { KeyView, SearchScope, ExportTarget } from "types.slint";
 import { IconCopy, IconDownload, IconExternalLink, IconSearch, IconFunnel, IconClose, IconChevron, IconCheck, IconLink } from "icons.slint";
 import { BadgeData, SuggestionRow } from "key-detail-types.slint";
 
-// The round button floating over a scrolled view's bottom right corner: it takes the view back to its start.
-// Its hover hint shows above it; a press hides it, as the button goes away with the scroll.
-export component ScrollTopButton inherits Rectangle {
+// A round button floating over a view, its icon (the children) centered; `active` outlines it.
+// Its hover hint shows above it; a press hides it.
+export component FloatingButton inherits Rectangle {
+    in property <string> hint;
+    in property <bool> active: false;
+    out property <bool> hovered: area.has-hover;
     callback clicked <=> area.clicked;
     width: Theme.px(36px);
     height: Theme.px(36px);
     border-radius: self.width / 2;
     border-width: 1px;
-    border-color: Theme.border-soft;
+    border-color: root.active ? Theme.accent-blue : Theme.border-soft;
     background: area.has-hover ? Theme.bg-hover-elevated : Theme.bg-elevated;
     drop-shadow-color: Theme.shadow-color;
     drop-shadow-blur: Theme.shadow-blur;
     drop-shadow-offset-y: Theme.shadow-offset-y;
-    IconChevron {
-        size: Theme.icon-lg;
-        up: true;
-        tint: area.has-hover ? Theme.text-primary : Theme.text-secondary;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
+    HorizontalLayout {
+        alignment: center;
+        cross-axis-alignment: center;
+        @children
     }
 
-    property <bool> hovered: area.has-hover;
     property <bool> hint-shown: false;
     function hide-hint() {
         if hint-shown {
@@ -34,16 +34,17 @@ export component ScrollTopButton inherits Rectangle {
         }
     }
     changed hovered => { if !hovered { hide-hint(); } }
+    changed hint => { hide-hint(); }
     Timer {
         interval: 500ms;
         running: root.hovered && !area.pressed && !root.hint-shown;
         triggered => {
             root.hint-shown = true;
-            Hint.show-above(@tr("Back to the top"), area.absolute-position.x, area.absolute-position.y - Theme.px(6px));
+            Hint.show-above(root.hint, area.absolute-position.x, area.absolute-position.y - Theme.px(6px));
         }
     }
     accessible-role: button;
-    accessible-label: @tr("Back to the top");
+    accessible-label: root.hint;
     accessible-action-default => { area.clicked(); }
     area := TouchArea {
         mouse-cursor: pointer;
@@ -57,6 +58,16 @@ export component ScrollTopButton inherits Rectangle {
         activated => { area.clicked(); }
     }
     FocusRing { shown: area-keys.has-focus; }
+}
+
+// The floating button over a scrolled view's bottom right corner: it takes the view back to its start.
+export component ScrollTopButton inherits FloatingButton {
+    hint: @tr("Back to the top");
+    IconChevron {
+        size: Theme.icon-lg;
+        up: true;
+        tint: root.hovered ? Theme.text-primary : Theme.text-secondary;
+    }
 }
 
 // the color of each scope the smart box's search can look in, which its badges take
