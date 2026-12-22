@@ -61,7 +61,9 @@ pub fn connector() -> TlsConnector {
     let config = CONFIG.get_or_init(|| {
         let mut roots = RootCertStore::empty();
         roots.add_parsable_certificates(trusted_roots().iter().cloned());
-        Arc::new(ClientConfig::builder().with_root_certificates(roots).with_no_client_auth())
+        let builder = ClientConfig::builder_with_provider(Arc::new(ring_provider()));
+        let builder = builder.with_safe_default_protocol_versions().expect("ring offers the default TLS versions");
+        Arc::new(builder.with_root_certificates(roots).with_no_client_auth())
     });
     TlsConnector::from(config.clone())
 }
