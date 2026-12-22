@@ -194,7 +194,7 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
     apply_theme(window, &state);
     apply_fonts(window, &state);
     window.global::<Preferences>().set_server_search(state.settings.lock().server_search());
-    window.global::<Preferences>().set_check_updates_at_startup(state.settings.lock().check_updates_at_startup());
+    window.global::<Preferences>().set_check_updates_automatically(state.settings.lock().check_updates_automatically());
     window.global::<Preferences>().set_restore_session(state.settings.lock().restore_session());
     window.global::<Preferences>().set_pins_by_cloud_profile(state.settings.lock().pins_by_cloud_profile());
     let hold_shutdown = state.settings.lock().hold_shutdown();
@@ -268,15 +268,15 @@ pub fn init(window: &MainWindow, state: Arc<AppState>, rt: Handle) {
         |w, _, on| w.global::<Preferences>().set_server_search(on),
     ));
 
-    // the update check at startup: saved, and done from the next start on
-    prefs.on_check_updates_at_startup_toggled(bind(
+    // the automatic update check: saved, followed by the next hourly check and the next start
+    prefs.on_check_updates_automatically_toggled(bind(
         window,
         &state,
-        |s, on: bool| s.settings.lock().set_check_updates_at_startup(on),
-        |w, _, on| w.global::<Preferences>().set_check_updates_at_startup(on),
+        |s, on: bool| s.settings.lock().set_check_updates_automatically(on),
+        |w, _, on| w.global::<Preferences>().set_check_updates_automatically(on),
     ));
 
-    // updates installed in the background (Windows): saved, and followed from the next start on
+    // updates installed in the background (Windows): saved, and followed from the next check on
     window.global::<Preferences>().set_background_updates(state.settings.lock().background_updates());
     prefs.on_background_updates_toggled(bind(
         window,

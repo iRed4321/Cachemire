@@ -85,8 +85,8 @@ comment):
 
 - preferences: `language`, `export_escaped`, `opening_view`, `last_view_table`, `restore_session`,
   `hold_shutdown` (Windows),
-  `check_updates_at_startup`, `update_channel`, `background_updates` (Windows: the update found at startup
-  installs itself for the next start), `accept_new_ssh_host_keys`, `relay_image` (the default image of
+  `check_updates_automatically` (at start and every hour; stored as `checkUpdatesAtStartup`), `update_channel`,
+  `background_updates` (Windows: the update found automatically installs itself for the next start), `accept_new_ssh_host_keys`, `relay_image` (the default image of
   temporary relay pods, "" for the app's own), `server_search`,
   `search_depth`, `zoom` (percent, 0 until chosen), `shortcuts`, `theme_mode`
   ([`ThemeMode`](crate::settings::ThemeMode), none until picked),

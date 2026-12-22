@@ -308,9 +308,9 @@ export global Preferences {
     in-out property <bool> server-search: false;
     callback server-search-toggled(enabled: bool);
     // looks for an update on the About page's channel each time the app starts
-    in-out property <bool> check-updates-at-startup: false;
-    callback check-updates-at-startup-toggled(enabled: bool);
-    // Windows: the update found at startup installs itself
+    in-out property <bool> check-updates-automatically: false;
+    callback check-updates-automatically-toggled(enabled: bool);
+    // Windows: the update found automatically installs itself
     in-out property <bool> background-updates: false;
     callback background-updates-toggled(enabled: bool);
     // trusts and remembers an SSH server's host key seen for the first time, without asking

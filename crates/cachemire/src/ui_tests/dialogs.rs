@@ -28,10 +28,10 @@ fn back_to_settings(h: &Harness) {
 }
 
 #[test]
-fn the_startup_update_check_box_saves_the_setting_both_ways() {
+fn the_automatic_update_check_box_saves_the_setting_both_ways() {
     let state = test_state();
     let (mut h, _rt) = settings_open(&state);
-    assert!(!h.window.global::<Preferences>().get_check_updates_at_startup(), "off by default");
+    assert!(!h.window.global::<Preferences>().get_check_updates_automatically(), "off by default");
 
     let to_about = |h: &Harness| {
         back_to_settings(h);
@@ -39,14 +39,14 @@ fn the_startup_update_check_box_saves_the_setting_both_ways() {
     };
     to_about(&h);
     h.frame();
-    let on = |h: &Harness| h.window.global::<Preferences>().get_check_updates_at_startup();
+    let on = |h: &Harness| h.window.global::<Preferences>().get_check_updates_automatically();
     // around the box, on the About page: each point clicked costs, so the area stays small
     let at = sweep(&mut h, 500..750, 150..270, 6, to_about, on).expect("the box was found and ticked");
-    assert!(state.settings.lock().check_updates_at_startup(), "ticking it saves it");
+    assert!(state.settings.lock().check_updates_automatically(), "ticking it saves it");
 
     h.click(at.0, at.1);
     assert!(!on(&h), "a second click unticks it");
-    assert!(!state.settings.lock().check_updates_at_startup());
+    assert!(!state.settings.lock().check_updates_automatically());
 }
 
 #[test]
@@ -54,14 +54,14 @@ fn the_settings_window_starts_on_what_is_saved() {
     let state = test_state();
     {
         let mut settings = state.settings.lock();
-        settings.set_check_updates_at_startup(true).unwrap();
+        settings.set_check_updates_automatically(true).unwrap();
         settings.set_search_depth(200).unwrap();
         settings.set_server_search(true).unwrap();
         settings.set_export_escaped(true).unwrap();
     }
     let (h, _rt) = settings_open(&state);
     let preferences = h.window.global::<Preferences>();
-    assert!(preferences.get_check_updates_at_startup());
+    assert!(preferences.get_check_updates_automatically());
     assert_eq!(preferences.get_search_depth(), 200);
     assert!(preferences.get_server_search());
     assert!(preferences.get_export_escaped());

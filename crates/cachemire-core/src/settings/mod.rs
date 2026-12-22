@@ -85,13 +85,13 @@ struct StoredSettings {
     // the release channel the update check follows ("" until one is picked: the running build's)
     #[serde(default)]
     update_channel: String,
-    // whether the app looks for an update on that channel each time it starts
-    #[serde(default)]
-    check_updates_at_startup: bool,
+    // whether the app looks for an update on that channel at start, then every hour
+    #[serde(default, rename = "checkUpdatesAtStartup")]
+    check_updates_automatically: bool,
     // the version that ran last, to tell that the app was updated since ("" until one ran)
     #[serde(default)]
     last_version: String,
-    // Windows: whether the update found at startup installs itself, for the next start
+    // Windows: whether the update found automatically installs itself, for the next start
     #[serde(default)]
     background_updates: bool,
     // whether the app reopens the last connection with its tabs and open folders
@@ -428,14 +428,14 @@ impl SettingsStore {
         self.commit(next, false)
     }
 
-    /// Whether the app looks for an update each time it starts.
-    pub fn check_updates_at_startup(&self) -> bool {
-        self.state.check_updates_at_startup
+    /// Whether the app looks for an update at start, then every hour.
+    pub fn check_updates_automatically(&self) -> bool {
+        self.state.check_updates_automatically
     }
 
-    pub fn set_check_updates_at_startup(&mut self, enabled: bool) -> Result<(), Error> {
+    pub fn set_check_updates_automatically(&mut self, enabled: bool) -> Result<(), Error> {
         let mut next = self.state.clone();
-        next.check_updates_at_startup = enabled;
+        next.check_updates_automatically = enabled;
         self.commit(next, false)
     }
 
@@ -450,7 +450,7 @@ impl SettingsStore {
         self.commit(next, false)
     }
 
-    /// Whether the update found at startup installs itself instead of being offered.
+    /// Whether the update found automatically installs itself instead of being offered.
     pub fn background_updates(&self) -> bool {
         self.state.background_updates
     }

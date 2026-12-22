@@ -11,6 +11,7 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 ### Changed
 
 - **Connection**: the memory the server uses shows in the connection's details, on hovering its name in the title bar, instead of under the keys
+- **Updates**: "Check for updates automatically" (was "at startup") also looks every hour while Cachemire is open
 
 ## 3.5.0 - 2026-12-16
 

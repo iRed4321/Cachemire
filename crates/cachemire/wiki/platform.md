@@ -164,7 +164,8 @@ build links with `active_link` and copy them to the clipboard.
 ## Update check
 
 [`updates::init`](crate::updates::init) sets the About page's version, channel toggle and button label, and when the
-setting asks and the build is not a dev build, looks for a release at startup.
+setting asks and the build is not a dev build, looks for a release at start, then every hour (a repeated `slint::Timer`
+that reads the setting each time).
 
 - Channels: [`Channel`](cachemire_core::updates::Channel) is derived from the version's pre-release: no
   suffix is `Stable`, `dev` is `Dev`, anything else `Beta`. Stable offers stable releases, Beta offers
@@ -175,7 +176,7 @@ setting asks and the build is not a dev build, looks for a release at startup.
   convention (`Cachemire-<v>-x64.msi`). Drafts are ignored; the newest offered version above the
   running one wins. The API's `digest` field is kept in `Release`, but what an install checks is the release's `SHA256SUMS`.
 - Off the UI thread: [`app::spawn_blocking`](crate::app::spawn_blocking) (ureq is blocking), a panic
-  ending as a failed check or download. At startup only a found update is shown: on the About page and in a notification,
+  ending as a failed check or download. An automatic check only shows a found update not offered yet (nor while the About page is busy): on the About page and in a notification,
   whose button (Windows) calls `About.download` and whose link opens the release page; other outcomes stay
   silent, and nothing waits for the check. The download a notification started reports its failure in
   another (`DOWNLOADING`). The result is kept in the thread-local `FOUND`; changing the channel clears it.
@@ -204,7 +205,7 @@ its entry in the list of installed apps, its shortcuts and its uninstaller.
 
 - Updates: `User` and `Portable` replace their own executable. `install::update` downloads the portable zip, checked against
   the release's `SHA256SUMS` (required), runs the new executable with `--check-version`, renames the running one to
-  `cachemire-old-….exe` and gives its name to the new one. "Update in the background" does it at startup without holding
+  `cachemire-old-….exe` and gives its name to the new one. "Update in the background" does it at the automatic check without holding
   the last session, then shows "Restart to update" in the title bar (`About.restart-ready`); the About page's button does
   it, then restarts the app. Every release must answer `--check-version`.
 - Switching: the app starts the user folder's executable as a helper (`--switch-to-user`, `--switch-to-system`) and closes.

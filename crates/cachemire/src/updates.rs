@@ -1,10 +1,11 @@
-//! The About page's update check, also made at startup when the setting asks (then offered in a
-//! notification): looks for a newer release on the picked channel (stable, or betas too), then installs
+//! The About page's update check, also made at start and every hour when the setting asks (then offered
+//! in a notification): looks for a newer release on the picked channel (stable, or betas too), then installs
 //! it (Windows: in the app's place for a user install, in the background if asked, else by its MSI).
 
 use crate::error::Localize;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::t;
 use semver::Version;
@@ -26,14 +27,17 @@ thread_local! {
     static DOWNLOADING: Cell<Option<i32>> = const { Cell::new(None) };
 }
 
+/// How often the automatic check looks again after the one at start.
+const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
+
 /// What looks for an update.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Asked {
     /// the About page's button
     ByButton,
-    /// the app's start, which offers what it finds in a notification
-    AtStartup,
-    /// the app's start, which installs what it finds without a word
+    /// the check at start or every hour, which offers what it finds in a notification
+    Automatically,
+    /// the check at start or every hour, which installs what it finds without a word
     InBackground,
 }
 
@@ -103,16 +107,16 @@ fn download(window: &MainWindow, rt: &tokio::runtime::Handle) {
     });
 }
 
-/// Offers `release` on the About page, and `at_startup` in a notification too: its button downloads
+/// Offers `release` on the About page, and with `notify` in a notification too: its button downloads
 /// and installs it (Windows), its link leads to the release's page.
-pub(crate) fn show_found(window: &MainWindow, release: Release, at_startup: bool) {
+pub(crate) fn show_found(window: &MainWindow, release: Release, notify: bool) {
     let about = window.global::<About>();
     let version = release.version.to_string();
     say(&about, t!("Version %{version} is available.", version = version).into_owned(), false);
     about.set_update_available(true);
     let page = release.page.clone();
     FOUND.set(Some(release));
-    if !at_startup {
+    if !notify {
         return;
     }
     let text = t!("You're on version %{version}.", version = env!("CARGO_PKG_VERSION"));
@@ -202,7 +206,7 @@ pub fn restart_if_updated() {
 }
 
 /// Looks for a newer release on `channel` off the UI thread, and shows what it found on the
-/// About page. At startup, only a newer release is shown, and it's offered in a notification or installs itself.
+/// About page. Automatically, only a newer release not offered yet is shown, in a notification, or installs itself.
 fn look_for_update(rt: &tokio::runtime::Handle, channel: Channel, asked: Asked) {
     let current = installed_version();
     let handle = rt.clone();
@@ -219,9 +223,11 @@ fn look_for_update(rt: &tokio::runtime::Handle, channel: Channel, asked: Asked) 
             // unless the About page is at work by now: the next start does it
             (Asked::InBackground, Ok(Some(release))) if !about.get_busy() => update(window, &handle, release, false),
             (Asked::InBackground, _) => {}
-            (_, Ok(Some(release))) => show_found(window, release, asked == Asked::AtStartup),
+            // the About page at work, or this release offered already
+            (Asked::Automatically, Ok(Some(release))) if about.get_busy() || offered(&release.version) => {}
+            (_, Ok(Some(release))) => show_found(window, release, asked == Asked::Automatically),
             // nothing to say unasked
-            (Asked::AtStartup, _) => {}
+            (Asked::Automatically, _) => {}
             (_, Ok(None)) => {
                 let text = UPDATED.with_borrow(|updated| updated.as_ref().map(ready));
                 say(&about, text.unwrap_or_else(|| t!("Cachemire is up to date.").into_owned()), false);
@@ -231,19 +237,35 @@ fn look_for_update(rt: &tokio::runtime::Handle, channel: Channel, asked: Asked) 
     });
 }
 
+/// Whether `version` is the release the About page offers already.
+fn offered(version: &Version) -> bool {
+    FOUND.with_borrow(|found| found.as_ref().is_some_and(|found| found.version == *version))
+}
+
+/// The check at start and every hour, when the setting asks: what it finds installs itself if
+/// updates in the background are on and the install can replace itself, else it's offered.
+fn check_automatically(state: &AppState, rt: &tokio::runtime::Handle) {
+    let settings = state.settings.lock();
+    if !settings.check_updates_automatically() {
+        return;
+    }
+    let asked = if settings.background_updates() && install::kind().updates_itself() { Asked::InBackground } else { Asked::Automatically };
+    drop(settings);
+    look_for_update(rt, channel(state), asked);
+}
+
 pub fn init(window: &MainWindow, state: Arc<AppState>, rt: tokio::runtime::Handle) {
     let about = window.global::<About>();
     about.set_version(env!("CARGO_PKG_VERSION").into());
     about.set_channel(segment(channel(&state)));
     about.set_download_label(if cfg!(windows) { t!("Download and install") } else { t!("Open the release page") }.as_ref().into());
 
-    if state.settings.lock().check_updates_at_startup() && Channel::of(&current_version()) != Channel::Dev {
-        let asked = if state.settings.lock().background_updates() && install::kind().updates_itself() {
-            Asked::InBackground
-        } else {
-            Asked::AtStartup
-        };
-        look_for_update(&rt, channel(&state), asked);
+    if Channel::of(&current_version()) != Channel::Dev {
+        check_automatically(&state, &rt);
+        let (state, rt) = (state.clone(), rt.clone());
+        let timer = slint::Timer::default();
+        timer.start(slint::TimerMode::Repeated, CHECK_EVERY, move || check_automatically(&state, &rt));
+        std::mem::forget(timer);
     }
 
     // the title bar's button, once an update is in place: closes, then opens as the new version

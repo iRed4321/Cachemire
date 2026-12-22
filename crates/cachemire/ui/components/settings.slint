@@ -634,7 +634,7 @@ global SettingTexts {
     out property <string> user-install-hint: @tr("Cachemire is installed for you only. Switching installs it for every user of this PC: it asks for an administrator, then reopens. Your connections and settings are kept.");
     out property <string> system-install-hint: @tr("Cachemire is installed for every user of this PC. Switching installs it for you only and removes it for the others: it asks for an administrator once, then reopens. Your connections and settings are kept.");
     out property <string> logs-hint: @tr("One file per day, kept for a week: useful to report a problem. They can hold host and key names.");
-    out property <string> updates-hint: @tr("Each time Cachemire starts, it looks for a newer version on the channel picked above, and opens it when there is one.");
+    out property <string> updates-hint: @tr("When Cachemire starts, then every hour, it looks for a newer version on the channel picked above, and offers it in a notification when there is one.");
     out property <string> server-search-hint: @tr("The global search lets Redis filter the data itself, so far less of it travels. It uses the server's CPU while it runs, needs permission to run scripts, and goes back to the normal search if the server refuses.");
     out property <string> ssh-hint: @tr("The active profile logs in to the SSH tunnels that have no username of their own. A connection that fills in its own username and password uses those instead.");
     out property <string> host-keys-hint: @tr("An SSH server whose host key isn't in the app's list or in ~/.ssh/known_hosts is normally shown with its fingerprint for you to trust. Turn this on to trust and remember it without asking; a key that changes is always refused.");
@@ -1379,9 +1379,9 @@ component AboutSettings inherits VerticalLayout {
     in property <bool> show-updates: true;
     in property <bool> show-install: true;
     in property <bool> show-logs: true;
-    // updates in the background go with the check at startup, and keep the app in the user's folder
-    property <bool> background-shown: About.install != InstallKind.other && Preferences.check-updates-at-startup;
-    property <bool> switch-blocked: About.install == InstallKind.user && Preferences.check-updates-at-startup && Preferences.background-updates;
+    // updates in the background go with the automatic check, and keep the app in the user's folder
+    property <bool> background-shown: About.install != InstallKind.other && Preferences.check-updates-automatically;
+    property <bool> switch-blocked: About.install == InstallKind.user && Preferences.check-updates-automatically && Preferences.background-updates;
 
     spacing: Theme.px(20px);
     if root.show-version: HorizontalLayout {
@@ -1456,9 +1456,9 @@ component AboutSettings inherits VerticalLayout {
                 alignment: center;
                 padding-left: Theme.px(8px);
                 CheckRow {
-                    text: @tr("Check for Updates at startup");
-                    checked: Preferences.check-updates-at-startup;
-                    toggled => { Preferences.check-updates-at-startup-toggled(!Preferences.check-updates-at-startup); }
+                    text: @tr("Check for updates automatically");
+                    checked: Preferences.check-updates-automatically;
+                    toggled => { Preferences.check-updates-automatically-toggled(!Preferences.check-updates-automatically); }
                 }
             }
         }
@@ -1751,7 +1751,7 @@ export component SettingsModal inherits Rectangle {
         && root.hit(@tr("General") + " " + @tr("Windows shutdown") + " " + @tr("Hold the shutdown while Cachemire is open") + " " + SettingTexts.shutdown-hint);
     property <bool> found-server-search: root.hit(@tr("Advanced") + " " + @tr("Search on the server (Lua script)") + " " + SettingTexts.server-search-hint);
     property <bool> found-version: root.hit(@tr("About") + " Cachemire Léo Parent " + About.version + " " + @tr("GitHub repository"));
-    property <bool> found-updates: root.hit(@tr("About") + " " + @tr("Updates") + " " + @tr("Stable") + " " + @tr("Beta") + " " + @tr("Check for updates") + " " + @tr("Check for Updates at startup") + " " + SettingTexts.updates-hint
+    property <bool> found-updates: root.hit(@tr("About") + " " + @tr("Updates") + " " + @tr("Stable") + " " + @tr("Beta") + " " + @tr("Check for updates") + " " + @tr("Check for updates automatically") + " " + SettingTexts.updates-hint
         + (About.install == InstallKind.other ? "" : " " + @tr("Update in the background") + " " + SettingTexts.background-hint));
     property <bool> found-install: (About.install == InstallKind.user || About.install == InstallKind.system)
         && root.hit(@tr("About") + " " + @tr("Installation") + " " + @tr("Switch to system install") + " " + @tr("Switch to user install") + " " + (About.install == InstallKind.user ? SettingTexts.user-install-hint : SettingTexts.system-install-hint));

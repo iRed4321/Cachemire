@@ -681,7 +681,7 @@ msgstr "Effacer la sélection"
 msgid "Sort by {}"
 msgstr "Trier par {}"
 
-#: crates/cachemire/ui/components/key-detail-table.slint:1091
+#: crates/cachemire/ui/components/key-detail-table.slint:1051
 msgid "Hide the columns"
 msgstr "Masquer les colonnes"
 
@@ -697,82 +697,81 @@ msgstr "Trier"
 msgid "Value"
 msgstr "Valeur"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:42
-#: crates/cachemire/ui/components/key-detail-widgets.slint:42
+#: crates/cachemire/ui/components/key-detail-widgets.slint:65
 msgid "Back to the top"
 msgstr "Revenir en haut"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:76
-#: crates/cachemire/ui/components/key-detail-widgets.slint:76
+#: crates/cachemire/ui/components/key-detail-widgets.slint:87
+#: crates/cachemire/ui/components/key-detail-widgets.slint:87
 msgid "Fields"
 msgstr "Champs"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:81
+#: crates/cachemire/ui/components/key-detail-widgets.slint:92
 msgid "All"
 msgstr "Tout"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:236
-#: crates/cachemire/ui/components/key-detail-widgets.slint:236
-#: crates/cachemire/ui/components/key-detail-widgets.slint:236
+#: crates/cachemire/ui/components/key-detail-widgets.slint:247
+#: crates/cachemire/ui/components/key-detail-widgets.slint:247
+#: crates/cachemire/ui/components/key-detail-widgets.slint:247
 msgid "Clear"
 msgstr "Effacer"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:342
-#: crates/cachemire/ui/components/key-detail-widgets.slint:342
+#: crates/cachemire/ui/components/key-detail-widgets.slint:353
+#: crates/cachemire/ui/components/key-detail-widgets.slint:353
 msgid "Remove"
 msgstr "Retirer"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:707
+#: crates/cachemire/ui/components/key-detail-widgets.slint:718
 msgid "Match case"
 msgstr "Respecter la casse"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
 msgid "JSON"
 msgstr "JSON"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
 msgid "JSON (escaped)"
 msgstr "JSON (échappé)"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
 msgid "YAML"
 msgstr "YAML"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
 msgid "XML"
 msgstr "XML"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
-#: crates/cachemire/ui/components/key-detail-widgets.slint:767
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
+#: crates/cachemire/ui/components/key-detail-widgets.slint:778
 msgid "Raw text"
 msgstr "Texte brut"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:774
-#: crates/cachemire/ui/components/key-detail-widgets.slint:774
+#: crates/cachemire/ui/components/key-detail-widgets.slint:785
+#: crates/cachemire/ui/components/key-detail-widgets.slint:785
 msgid "Show as"
 msgstr "Afficher en"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:950
+#: crates/cachemire/ui/components/key-detail-widgets.slint:961
 msgid "Export the {} selected rows as"
 msgstr "Exporter les {} lignes cochées en"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:950
+#: crates/cachemire/ui/components/key-detail-widgets.slint:961
 msgid "Export every field as"
 msgstr "Exporter tous les champs en"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:991
+#: crates/cachemire/ui/components/key-detail-widgets.slint:1002
 msgid "Export the table as CSV"
 msgstr "Exporter le tableau en CSV"
 
-#: crates/cachemire/ui/components/key-detail-widgets.slint:1054
+#: crates/cachemire/ui/components/key-detail-widgets.slint:1065
 msgid "Filter"
 msgstr "Filtre"
 
@@ -1243,11 +1242,12 @@ msgstr ""
 
 #: crates/cachemire/ui/components/settings.slint:637
 msgid ""
-"Each time Cachemire starts, it looks for a newer version on the channel "
-"picked above, and opens it when there is one."
+"When Cachemire starts, then every hour, it looks for a newer version on the "
+"channel picked above, and offers it in a notification when there is one."
 msgstr ""
-"À chaque démarrage, Cachemire cherche une version plus récente sur le "
-"canal choisi ci-dessus, et l’ouvre s’il y en a une."
+"Au démarrage de Cachemire, puis toutes les heures, il cherche une version "
+"plus récente sur le canal choisi ci-dessus, et la propose dans une "
+"notification quand il y en a une."
 
 #: crates/cachemire/ui/components/settings.slint:638
 msgid ""
@@ -1508,8 +1508,8 @@ msgstr "Rechercher des mises à jour"
 
 #: crates/cachemire/ui/components/settings.slint:1459
 #: crates/cachemire/ui/components/settings.slint:1459
-msgid "Check for Updates at startup"
-msgstr "Rechercher des mises à jour au démarrage"
+msgid "Check for updates automatically"
+msgstr "Rechercher les mises à jour automatiquement"
 
 #: crates/cachemire/ui/components/settings.slint:1470
 #: crates/cachemire/ui/components/settings.slint:1470

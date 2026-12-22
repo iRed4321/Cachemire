@@ -58,7 +58,7 @@ Key points of this design:
 | export escaped | `set_export_escaped` | updates `Preferences` only; `ExportPrefs` is seeded at startup |
 | opening view / last view | `set_opening_view`, `set_last_view_table` | `on_view_picked` saves quietly: a failure is only logged |
 | search depth, server search | `set_search_depth`, `set_server_search` | used by the next search |
-| check updates at startup | `set_check_updates_at_startup` | read at the next start by [`updates::init`](crate::updates::init) |
+| check updates automatically | `set_check_updates_automatically` | read at start by [`updates::init`](crate::updates::init), then by each hourly check |
 | accept new SSH host keys | `AppState::set_accept_new_ssh_host_keys` | also updates the live host-key checker at once |
 | default relay image (Tunnels page) | `set_relay_image` | saved as it is typed; the connection form's relay image placeholder follows |
 | restore session | `set_restore_session` | turning it off calls [`last_session::forget`](crate::last_session::forget) |
