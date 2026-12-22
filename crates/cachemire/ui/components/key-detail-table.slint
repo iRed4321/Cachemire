@@ -724,11 +724,12 @@ export component TableView inherits Rectangle {
             if root.focus-row < 0 || root.focus-row >= root.rows.length || event.modifiers.alt || event.modifiers.meta {
                 return reject;
             }
+            // Ctrl+Home/End: the first and the last cell, as in a spreadsheet
             if event.modifiers.control {
                 if event.text == Key.Home {
-                    root.move-focus(-root.rows.length, 0);
+                    root.move-focus(-root.rows.length, -root.columns.length);
                 } else if event.text == Key.End {
-                    root.move-focus(root.rows.length, 0);
+                    root.move-focus(root.rows.length, root.columns.length);
                 } else {
                     return reject;
                 }

@@ -6,11 +6,13 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ### Added
 
+- **Fields view**: once a row was clicked, Home/End (or Ctrl+Home/End) jump to the top or the bottom, Page Up/Down scroll a page
 - **Table view**: a floating Columns button opens a panel listing the table's columns, with a filter; a click on one takes the focused cell to that column
 
 ### Changed
 
 - **Connection**: the memory the server uses shows in the connection's details, on hovering its name in the title bar, instead of under the keys
+- **Table view**: Ctrl+Home and Ctrl+End go to the first and last cell (top left, bottom right), as in a spreadsheet
 - **Updates**: "Check for updates automatically" (was "at startup") also looks every hour while Cachemire is open
 
 ## 3.5.0 - 2026-12-16

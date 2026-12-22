@@ -335,9 +335,11 @@ left out (icons are, being `Path`s). The conventions:
   it or goes up to its folder (`KeyTree.parent-row`; the cursor finds its row again by name with
   `KeyTree.row-index`, since rows come and go above it), Enter or Space opens the row (Space ticks it in
   export mode). The table: Left/Right and Home/End go along the row, Ctrl+Home/End to the first and last
-  row, Space ticks the row, Enter opens it in the fields view. The menu key or Shift+F10 opens the row's
+  cell (top left, bottom right), Space ticks the row, Enter opens it in the fields view. The menu key or Shift+F10 opens the row's
   menu in the tree and the table. The cursor's ring shows only once a key was used, not after a click,
-  and the `FocusScope`'s accessible label follows the row it is on.
+  and the `FocusScope`'s accessible label follows the row it is on. The fields view has no cursor: once a
+  click on a row gave it the keys, Home/End (Ctrl or not) scroll to the top or bottom of what's loaded,
+  Page Up/Down by a page (`view-keys` in `key-detail-values.slint`, which gets what a row's text leaves).
 - **The table's Columns panel** (`key-detail-table.slint`): a round `FloatingButton` in the table's bottom right
   corner (the "back to the top" one stacks above it) shows or hides `ColumnsPanel` (hidden at start; open and width in the file's `ColumnsTab` global, for the session). Its
   search field filters it as typed (`KeyPanel.matching-columns`, every word, like Settings' search; Down goes to the

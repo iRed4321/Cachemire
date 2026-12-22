@@ -240,6 +240,8 @@ export component AllValuesRow inherits Rectangle {
     property <string> current-selection: "";
     // asks the table to scroll so this window-absolute y is in view
     callback reveal(abs-y: length);
+    // a click on the row away from its text: the view takes the keys
+    callback keys-wanted();
     // asks the table to scroll so this y (in its content coordinates, like
     // `row-y`) is at the top of the viewport, given that the content is about
     // to get `shrink` shorter (so the target can be kept within the new range)
@@ -602,6 +604,7 @@ export component AllValuesRow inherits Rectangle {
         // open row is only folded from its header or name pill, so a stray
         // click while selecting text never closes it
         clicked => {
+            root.keys-wanted();
             if !expanded && too-long == "" {
                 expanded = true;
             }
