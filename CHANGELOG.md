@@ -4,6 +4,12 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.5.2 - 2026-12-28
+
+### Fixes
+
+- **Dependencies**: the libraries it's built on are updated (aws-sdk-eks, aws-sdk-elasticache, aws-sdk-sso and 46 more)
+
 ## 3.5.1 - 2026-12-21
 
 ### Fixes
