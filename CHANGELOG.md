@@ -15,6 +15,12 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 - **Table view**: Ctrl+Home and Ctrl+End go to the first and last cell (top left, bottom right), as in a spreadsheet
 - **Updates**: "Check for updates automatically" (was "at startup") also looks every hour while Cachemire is open
 
+## 3.5.2 - 2026-12-28
+
+### Fixes
+
+- **Dependencies**: the libraries it's built on are updated (aws-sdk-eks, aws-sdk-elasticache, aws-sdk-sso and 46 more)
+
 ## 3.5.1 - 2026-12-21
 
 ### Fixes
