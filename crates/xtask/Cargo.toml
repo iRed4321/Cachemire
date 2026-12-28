@@ -10,7 +10,7 @@ description = "Cachemire's development tasks: translations, end-to-end tests, th
 [dependencies]
 semver.workspace = true
 clap = { version = "4", features = ["derive"] }
-rspolib = "0.1"
+rspolib = "0.2"
 
 [lints]
 workspace = true
