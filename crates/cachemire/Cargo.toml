@@ -56,7 +56,7 @@ slint-build = { git = "https://github.com/iRed4321/SlintFork.git", rev = "669793
 
 # the desktop's dark mode, asked to its settings portal (see theme/system.rs); Slint's own zbus
 [target.'cfg(unix)'.dependencies]
-zbus = { version = "5.14", default-features = false, features = ["async-io", "blocking-api"] }
+zbus = { version = "6.0", default-features = false, features = ["async-io", "blocking-api"] }
 
 # a message to the window that clears winit's drag latch (see drag_latch.rs), the registry (theme/system.rs)
 [target.'cfg(windows)'.dependencies]
