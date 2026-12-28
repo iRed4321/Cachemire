@@ -622,28 +622,28 @@ msgstr "Copier un lien vers ce champ"
 msgid "More actions"
 msgstr "Plus d'actions"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:659
+#: crates/cachemire/ui/components/key-detail-row.slint:662
 msgid "Value too long ({})"
 msgstr "Valeur trop longue ({})"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:669
-#: crates/cachemire/ui/components/key-detail-row.slint:669
-#: crates/cachemire/ui/components/key-detail-row.slint:669
+#: crates/cachemire/ui/components/key-detail-row.slint:672
+#: crates/cachemire/ui/components/key-detail-row.slint:672
+#: crates/cachemire/ui/components/key-detail-row.slint:672
 msgid "Open in a text editor"
 msgstr "Ouvrir dans un éditeur de texte"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:675
-#: crates/cachemire/ui/components/key-detail-row.slint:675
-#: crates/cachemire/ui/components/key-detail-row.slint:675
+#: crates/cachemire/ui/components/key-detail-row.slint:678
+#: crates/cachemire/ui/components/key-detail-row.slint:678
+#: crates/cachemire/ui/components/key-detail-row.slint:678
 msgid "Download"
 msgstr "Télécharger"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:693
-#: crates/cachemire/ui/components/key-detail-row.slint:693
+#: crates/cachemire/ui/components/key-detail-row.slint:696
+#: crates/cachemire/ui/components/key-detail-row.slint:696
 msgid "Try to load"
 msgstr "Essayer de charger"
 
-#: crates/cachemire/ui/components/key-detail-row.slint:756
+#: crates/cachemire/ui/components/key-detail-row.slint:759
 msgid "Formatting..."
 msgstr "Mise en forme..."
 
@@ -673,27 +673,27 @@ msgstr "Modifier (F2)"
 msgid "Field"
 msgstr "Champ"
 
-#: crates/cachemire/ui/components/key-detail-table.slint:967
+#: crates/cachemire/ui/components/key-detail-table.slint:968
 msgid "Clear selection"
 msgstr "Effacer la sélection"
 
-#: crates/cachemire/ui/components/key-detail-table.slint:1005
+#: crates/cachemire/ui/components/key-detail-table.slint:1006
 msgid "Sort by {}"
 msgstr "Trier par {}"
 
-#: crates/cachemire/ui/components/key-detail-table.slint:1051
+#: crates/cachemire/ui/components/key-detail-table.slint:1052
 msgid "Hide the columns"
 msgstr "Masquer les colonnes"
 
-#: crates/cachemire/ui/components/key-detail-values.slint:298
+#: crates/cachemire/ui/components/key-detail-values.slint:343
 msgid "Sort"
 msgstr "Trier"
 
-#: crates/cachemire/ui/components/key-detail-values.slint:317
-#: crates/cachemire/ui/components/key-detail-values.slint:317
-#: crates/cachemire/ui/components/key-detail-values.slint:317
-#: crates/cachemire/ui/components/key-detail-values.slint:317
-#: crates/cachemire/ui/components/key-detail-values.slint:317
+#: crates/cachemire/ui/components/key-detail-values.slint:362
+#: crates/cachemire/ui/components/key-detail-values.slint:362
+#: crates/cachemire/ui/components/key-detail-values.slint:362
+#: crates/cachemire/ui/components/key-detail-values.slint:362
+#: crates/cachemire/ui/components/key-detail-values.slint:362
 msgid "Value"
 msgstr "Valeur"
 

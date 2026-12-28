@@ -62,7 +62,7 @@ fn merge(pot: &Path, po: &Path) -> Result<()> {
             None => t.clone(),
         })
         .collect();
-    file.save(po.to_string_lossy().as_ref());
+    file.save(po.to_string_lossy().as_ref()).map_err(|e| format!("writing {}: {e:?}", po.display()))?;
 
     let untranslated: Vec<&POEntry> = file.untranslated_entries();
     println!("{}: {} translated, {} untranslated", po.display(), file.translated_entries().len(), untranslated.len());
