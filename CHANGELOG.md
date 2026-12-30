@@ -4,6 +4,13 @@ Every stable release of Cachemire; `Unreleased` is what the next one brings. Bet
 
 ## Unreleased
 
+## 3.5.3 - 2026-12-30
+
+### Fixes
+
+- **Dependencies**: the libraries it's built on are updated (zbus_macros and zvariant_utils)
+- **Security**: zbus and zvariant updated, fixing RUSTSEC-2026-0740 and RUSTSEC-2026-0741
+
 ## 3.5.2 - 2026-12-28
 
 ### Fixes
